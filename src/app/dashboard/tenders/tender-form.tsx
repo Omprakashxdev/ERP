@@ -36,6 +36,7 @@ import { FileUploadField } from "@/components/ui/file-upload-field";
 import { Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { ErrorBanner, useErrorHandler } from "@/components/error-handling";
+import { blockNegativeKeys, sanitizeNonNegativeValue } from "@/lib/non-negative-input";
 
 interface TenderFormProps {
   tender?: Tender;
@@ -89,15 +90,9 @@ function getInitialForm(tender?: Tender) {
       emdDate: "",
       emdMode: "",
       emdReturnCollectionDate: "",
-      l1ContractorName: "",
-      l1City: "",
-      l1Amount: "",
-      l2ContractorName: "",
-      l2City: "",
-      l2Amount: "",
-      l3ContractorName: "",
-      l3City: "",
-      l3Amount: "",
+      l1DocumentPath: "",
+      l2DocumentPath: "",
+      l3DocumentPath: "",
       negotiationMeeting: "",
       advertisementCopyPath: "",
       remarks: "",
@@ -127,15 +122,9 @@ function getInitialForm(tender?: Tender) {
     emdDate: toInputDate(tender.emdDate),
     emdMode: tender.emdMode ?? "",
     emdReturnCollectionDate: toInputDate(tender.emdReturnCollectionDate),
-    l1ContractorName: tender.l1ContractorName ?? "",
-    l1City: tender.l1City ?? "",
-    l1Amount: toMoneyString(tender.l1Amount),
-    l2ContractorName: tender.l2ContractorName ?? "",
-    l2City: tender.l2City ?? "",
-    l2Amount: toMoneyString(tender.l2Amount),
-    l3ContractorName: tender.l3ContractorName ?? "",
-    l3City: tender.l3City ?? "",
-    l3Amount: toMoneyString(tender.l3Amount),
+    l1DocumentPath: tender.l1DocumentPath ?? "",
+    l2DocumentPath: tender.l2DocumentPath ?? "",
+    l3DocumentPath: tender.l3DocumentPath ?? "",
     negotiationMeeting: tender.negotiationMeeting ?? "",
     advertisementCopyPath: tender.advertisementCopyPath ?? "",
     remarks: tender.remarks ?? "",
@@ -183,15 +172,9 @@ export function TenderForm({ tender, mode, masters, onClose }: TenderFormProps) 
       emdDate: form.emdDate || null,
       emdMode: emptyToNull(form.emdMode),
       emdReturnCollectionDate: form.emdReturnCollectionDate || null,
-      l1ContractorName: emptyToNull(form.l1ContractorName),
-      l1City: emptyToNull(form.l1City),
-      l1Amount: form.l1Amount || null,
-      l2ContractorName: emptyToNull(form.l2ContractorName),
-      l2City: emptyToNull(form.l2City),
-      l2Amount: form.l2Amount || null,
-      l3ContractorName: emptyToNull(form.l3ContractorName),
-      l3City: emptyToNull(form.l3City),
-      l3Amount: form.l3Amount || null,
+      l1DocumentPath: emptyToNull(form.l1DocumentPath),
+      l2DocumentPath: emptyToNull(form.l2DocumentPath),
+      l3DocumentPath: emptyToNull(form.l3DocumentPath),
       negotiationMeeting: emptyToNull(form.negotiationMeeting),
       advertisementCopyPath: emptyToNull(form.advertisementCopyPath),
       remarks: emptyToNull(form.remarks),
@@ -664,10 +647,12 @@ export function TenderForm({ tender, mode, masters, onClose }: TenderFormProps) 
                   <Input
                     id="tenderFeeAmount"
                     type="number"
+                    onKeyDown={blockNegativeKeys}
+                    min="0"
                     step="0.01"
                     value={form.tenderFeeAmount}
                     onChange={(e) =>
-                      updateField("tenderFeeAmount", e.target.value)
+                      updateField("tenderFeeAmount", sanitizeNonNegativeValue(e.target.value))
                     }
                   />
                 </div>
@@ -699,9 +684,11 @@ export function TenderForm({ tender, mode, masters, onClose }: TenderFormProps) 
                   <Input
                     id="emdAmount"
                     type="number"
+                    onKeyDown={blockNegativeKeys}
+                    min="0"
                     step="0.01"
                     value={form.emdAmount}
-                    onChange={(e) => updateField("emdAmount", e.target.value)
+                    onChange={(e) => updateField("emdAmount", sanitizeNonNegativeValue(e.target.value))
                     }
                   />
                 </div>
@@ -754,51 +741,22 @@ export function TenderForm({ tender, mode, masters, onClose }: TenderFormProps) 
             >
               <div className="space-y-6">
                 {[
-                  { level: "L1", prefix: "l1" },
-                  { level: "L2", prefix: "l2" },
-                  { level: "L3", prefix: "l3" },
-                ].map(({ level, prefix }) => {
-                  const nameKey = `${prefix}ContractorName` as keyof typeof form;
-                  const cityKey = `${prefix}City` as keyof typeof form;
-                  const amountKey = `${prefix}Amount` as keyof typeof form;
-
-                  return (
-                    <div key={level} className="space-y-3">
-                      <h4 className="text-sm font-medium">{level} dealer</h4>
-                      <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-                        <div className="space-y-1.5">
-                          <Label className="text-xs" htmlFor="tender-contractor-name">Contractor name</Label>
-                          <Input id="tender-contractor-name"
-                            value={form[nameKey] as string}
-                            onChange={(e) =>
-                              updateField(nameKey, e.target.value)
-                            }
-                          />
-                        </div>
-                        <div className="space-y-1.5">
-                          <Label className="text-xs" htmlFor="tender-city">City</Label>
-                          <Input id="tender-city"
-                            value={form[cityKey] as string}
-                            onChange={(e) =>
-                              updateField(cityKey, e.target.value)
-                            }
-                          />
-                        </div>
-                        <div className="space-y-1.5">
-                          <Label className="text-xs" htmlFor="tender-amount">Amount (₹)</Label>
-                          <Input id="tender-amount"
-                            type="number"
-                            step="0.01"
-                            value={form[amountKey] as string}
-                            onChange={(e) =>
-                              updateField(amountKey, e.target.value)
-                            }
-                          />
-                        </div>
-                      </div>
-                    </div>
-                  );
-                })}
+                  { level: "L1", key: "l1DocumentPath" },
+                  { level: "L2", key: "l2DocumentPath" },
+                  { level: "L3", key: "l3DocumentPath" },
+                ].map(({ level, key }) => (
+                  <FileUploadField
+                    key={level}
+                    id={`tender-${level.toLowerCase()}-document`}
+                    label={`${level} Stage Document`}
+                    value={form[key as keyof typeof form] as string}
+                    onChange={(v) =>
+                      updateField(key as keyof typeof form, v)
+                    }
+                    accept=".pdf,.jpg,.jpeg,.png,.doc,.docx,.xls,.xlsx,.ppt,.pptx"
+                    placeholder={`Upload ${level} stage document`}
+                  />
+                ))}
 
                 <div className="space-y-1.5">
                   <Label htmlFor="negotiationMeeting">Negotiation meeting details</Label>

@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { useRouter } from "next/navigation";
 import { Badge } from "@/components/ui/badge";
 import {
   Table,
@@ -11,8 +12,13 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { Button } from "@/components/ui/button";
-import { ChevronLeft, ChevronRight, Pencil, CheckCircle } from "lucide-react";
+import { ChevronLeft, ChevronRight, Pencil, CheckCircle, Send, Loader2 } from "lucide-react";
+import { submitTadaClaim } from "@/lib/actions/tada-bills";
+import { toast } from "sonner";
 import { TadaClaimEditForm, TadaApprovalActions } from "./tada-bills-form";
+import { useColumnVisibility } from "@/hooks/use-column-visibility";
+import { ColumnVisibilityMenu } from "@/components/ui/column-visibility-menu";
+import type { GridColumnDef } from "@/lib/column-visibility";
 
 interface TadaClaimRow {
   id: string;
@@ -55,6 +61,48 @@ const statusLabels: Record<string, string> = {
   PAID: "Paid",
 };
 
+
+const TADA_COLUMNS: GridColumnDef[] = [
+  {
+    key: "employee",
+    label: "Employee",
+    locked: true
+  },
+  {
+    key: "expSummary",
+    label: "Exp Summary"
+  },
+  {
+    key: "from",
+    label: "From"
+  },
+  {
+    key: "to",
+    label: "To"
+  },
+  {
+    key: "location",
+    label: "Location"
+  },
+  {
+    key: "total",
+    label: "Total ₹"
+  },
+  {
+    key: "advance",
+    label: "Advance ₹"
+  },
+  {
+    key: "status",
+    label: "Status",
+    locked: true
+  },
+  {
+    key: "actions",
+    label: "Actions",
+    locked: true
+  }
+];
 export function TadaClaimTable({
   claims,
   total,
@@ -76,7 +124,23 @@ export function TadaClaimTable({
 }) {
   const [editClaim, setEditClaim] = useState<TadaClaimRow | null>(null);
   const [approvalClaim, setApprovalClaim] = useState<TadaClaimRow | null>(null);
+  const [submittingId, setSubmittingId] = useState<string | null>(null);
+  const router = useRouter();
+  const visibility = useColumnVisibility("tada-bills", TADA_COLUMNS);
+
   const totalPages = Math.ceil(total / pageSize);
+
+  async function handleSubmitClaim(id: string) {
+    setSubmittingId(id);
+    const res = await submitTadaClaim(id);
+    setSubmittingId(null);
+    if (!res.success) {
+      toast.error(res.error ?? "Failed to submit claim");
+      return;
+    }
+    toast.success("Claim submitted for approval");
+    router.refresh();
+  }
 
   if (claims.length === 0) {
     return (
@@ -100,20 +164,41 @@ export function TadaClaimTable({
 
   return (
     <div className="space-y-3">
+      <div className="flex justify-end">
+        <ColumnVisibilityMenu columns={TADA_COLUMNS} visibility={visibility} />
+      </div>
       <div className="overflow-hidden rounded-lg border">
         <div className="max-h-[60vh] overflow-auto">
           <Table className="text-xs">
             <TableHeader className="sticky top-0 z-10 bg-white">
               <TableRow className="hover:bg-transparent">
-                <TableHead className="whitespace-nowrap">Employee</TableHead>
-                <TableHead className="whitespace-nowrap">Tour Purpose</TableHead>
-                <TableHead className="whitespace-nowrap">From</TableHead>
-                <TableHead className="whitespace-nowrap">To</TableHead>
-                <TableHead className="whitespace-nowrap">Location</TableHead>
-                <TableHead className="whitespace-nowrap">Total ₹</TableHead>
-                <TableHead className="whitespace-nowrap">Advance ₹</TableHead>
-                <TableHead className="whitespace-nowrap">Status</TableHead>
-                <TableHead className="whitespace-nowrap">Actions</TableHead>
+                {visibility.isVisible("employee") && (
+<TableHead className="whitespace-nowrap">Employee</TableHead>
+)}
+                {visibility.isVisible("expSummary") && (
+<TableHead className="whitespace-nowrap">Exp Summary</TableHead>
+)}
+                {visibility.isVisible("from") && (
+<TableHead className="whitespace-nowrap">From</TableHead>
+)}
+                {visibility.isVisible("to") && (
+<TableHead className="whitespace-nowrap">To</TableHead>
+)}
+                {visibility.isVisible("location") && (
+<TableHead className="whitespace-nowrap">Location</TableHead>
+)}
+                {visibility.isVisible("total") && (
+<TableHead className="whitespace-nowrap">Total ₹</TableHead>
+)}
+                {visibility.isVisible("advance") && (
+<TableHead className="whitespace-nowrap">Advance ₹</TableHead>
+)}
+                {visibility.isVisible("status") && (
+<TableHead className="whitespace-nowrap">Status</TableHead>
+)}
+                {visibility.isVisible("actions") && (
+<TableHead className="whitespace-nowrap">Actions</TableHead>
+)}
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -123,37 +208,74 @@ export function TadaClaimTable({
                   onClick={() => setEditClaim(claim)}
                   className="cursor-pointer hover:bg-zinc-50/70 transition-colors"
                 >
-                  <TableCell className="whitespace-nowrap font-medium text-zinc-900">
+                  {visibility.isVisible("employee") && (
+<TableCell className="whitespace-nowrap font-medium text-zinc-900">
                     {claim.staff.name}
                   </TableCell>
-                  <TableCell className="max-w-48 truncate">
+)}
+                  {visibility.isVisible("expSummary") && (
+<TableCell className="max-w-48 truncate">
                     {claim.tourPurpose}
                   </TableCell>
-                  <TableCell className="whitespace-nowrap text-zinc-500">
+)}
+                  {visibility.isVisible("from") && (
+<TableCell className="whitespace-nowrap text-zinc-500">
                     {new Date(claim.fromDate).toLocaleDateString("en-IN")}
                   </TableCell>
-                  <TableCell className="whitespace-nowrap text-zinc-500">
+)}
+                  {visibility.isVisible("to") && (
+<TableCell className="whitespace-nowrap text-zinc-500">
                     {new Date(claim.toDate).toLocaleDateString("en-IN")}
                   </TableCell>
-                  <TableCell className="whitespace-nowrap">{claim.location}</TableCell>
-                  <TableCell className="whitespace-nowrap font-medium">
+)}
+                  {visibility.isVisible("location") && (
+<TableCell className="whitespace-nowrap">{claim.location}</TableCell>
+)}
+                  {visibility.isVisible("total") && (
+<TableCell className="whitespace-nowrap font-medium">
                     {Number(claim.totalClaimAmount).toLocaleString("en-IN", { minimumFractionDigits: 2 })}
                   </TableCell>
-                  <TableCell className="whitespace-nowrap text-zinc-500">
+)}
+                  {visibility.isVisible("advance") && (
+<TableCell className="whitespace-nowrap text-zinc-500">
                     {claim.advanceAmount ? Number(claim.advanceAmount).toLocaleString("en-IN", { minimumFractionDigits: 2 }) : "—"}
                   </TableCell>
-                  <TableCell className="whitespace-nowrap">
+)}
+                  {visibility.isVisible("status") && (
+<TableCell className="whitespace-nowrap">
                     <span
                       className={`inline-flex rounded px-1.5 py-0.5 text-xs font-medium ${statusColors[claim.status] ?? "bg-zinc-100 text-zinc-600"}`}
                     >
                       {statusLabels[claim.status] ?? claim.status}
                     </span>
                   </TableCell>
-                  <TableCell
+)}
+                  {visibility.isVisible("actions") && (
+<TableCell
                     className="whitespace-nowrap"
                     onClick={(e) => e.stopPropagation()}
                   >
                     <div className="flex gap-1">
+                      {claim.status === "DRAFT" && (
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          className="h-8 px-2.5 text-emerald-700 border-emerald-200 hover:bg-emerald-50"
+                          disabled={submittingId === claim.id}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            handleSubmitClaim(claim.id);
+                          }}
+                          title="Submit claim for approval"
+                        >
+                          {submittingId === claim.id ? (
+                            <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                          ) : (
+                            <Send className="h-3.5 w-3.5 mr-1" />
+                          )}
+                          Submit
+                        </Button>
+                      )}
                       {canEdit(claim.status) && (
                         <Button
                           variant="outline"
@@ -184,6 +306,7 @@ export function TadaClaimTable({
                       )}
                     </div>
                   </TableCell>
+)}
                 </TableRow>
               ))}
             </TableBody>

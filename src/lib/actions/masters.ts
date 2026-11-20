@@ -25,11 +25,13 @@ export type MasterType =
   | "drawingMaster"
   | "workOrderMaster"
   | "contactMaster"
-  | "modeMaster";
+  | "modeMaster"
+  | "branchCode";
 
 interface MasterInput {
   id?: string;
   name?: string;
+  code?: string;
   isActive?: boolean;
   referenceNumber?: string;
   phone?: string;
@@ -50,6 +52,13 @@ export async function getMasterList(
     const where = search
       ? type === "dprMaster" || type === "tsAaMaster"
         ? { referenceNumber: { contains: search, mode: "insensitive" as const } }
+        : type === "branchCode"
+        ? {
+            OR: [
+              { name: { contains: search, mode: "insensitive" as const } },
+              { code: { contains: search, mode: "insensitive" as const } },
+            ],
+          }
         : { name: { contains: search, mode: "insensitive" as const } }
       : {};
 
@@ -70,11 +79,18 @@ export async function getMasterList(
       orderBy:
         type === "dprMaster" || type === "tsAaMaster"
           ? { referenceNumber: "asc" }
+          : type === "branchCode"
+          ? { code: "asc" }
           : { name: "asc" },
     });
 
     return items;
   });
+}
+
+function normalizeBranchCode(value: string | undefined | null): string {
+  const code = (value ?? "").trim().toUpperCase();
+  return /^[A-Z0-9-]{1,15}$/.test(code) ? code : "";
 }
 
 export async function createMaster(
@@ -95,6 +111,35 @@ export async function createMaster(
       });
       if (existing) {
         throw new Error(`Mode "${name}" already exists. Mode names must be unique.`);
+      }
+    } else if (type === "branchCode") {
+      // Codes become serial prefixes — normalize to a short uppercase
+      // alphanumeric (hyphens allowed) so issued serials stay clean and
+      // filename/URL safe.
+      const code = normalizeBranchCode(input.code);
+      if (!code) {
+        throw new Error(
+          "Branch code is required — use 1–15 uppercase letters, digits, or hyphens (e.g. HO, RJT, AMD)."
+        );
+      }
+      const name = input.name?.trim() ?? "";
+      if (!name) throw new Error("Branch name is required.");
+      data.code = code;
+      data.name = name;
+      const existing = await prisma.branchCode.findFirst({
+        where: {
+          OR: [
+            { code: { equals: code, mode: "insensitive" } },
+            { name: { equals: name, mode: "insensitive" } },
+          ],
+        },
+      });
+      if (existing) {
+        throw new Error(
+          existing.code.toUpperCase() === code
+            ? `Branch code "${code}" already exists.`
+            : `A branch named "${name}" already exists.`
+        );
       }
     } else {
       data.name = input.name;
@@ -154,6 +199,47 @@ export async function updateMaster(
     if (type === "platform" && rest.url !== undefined) data.url = rest.url;
     if (type === "city" && rest.stateId !== undefined) data.stateId = rest.stateId;
     if (type === "assetModel" && rest.makeId !== undefined) data.makeId = rest.makeId;
+
+    if (type === "branchCode") {
+      if (rest.code !== undefined) {
+        const code = normalizeBranchCode(rest.code);
+        if (!code) {
+          throw new Error(
+            "Branch code must be 1–15 uppercase letters, digits, or hyphens."
+          );
+        }
+        data.code = code;
+      }
+      if (rest.name !== undefined) {
+        const name = rest.name.trim();
+        if (!name) throw new Error("Branch name is required.");
+        data.name = name;
+      }
+      if (data.code !== undefined || data.name !== undefined) {
+        const existing = await prisma.branchCode.findFirst({
+          where: {
+            OR: [
+              ...(data.code !== undefined
+                ? [{ code: { equals: data.code as string, mode: "insensitive" as const } }]
+                : []),
+              ...(data.name !== undefined
+                ? [{ name: { equals: data.name as string, mode: "insensitive" as const } }]
+                : []),
+            ],
+            NOT: { id },
+          },
+        });
+        if (existing) {
+          throw new Error(
+            data.code !== undefined &&
+              existing.code.toUpperCase() === (data.code as string)
+              ? `Branch code "${data.code}" already exists.`
+              : `A branch named "${data.name}" already exists.`
+          );
+        }
+      }
+      if (rest.isActive !== undefined) data.isActive = rest.isActive;
+    }
 
     if (type === "modeMaster") {
       if (rest.name !== undefined) {

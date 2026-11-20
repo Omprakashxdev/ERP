@@ -269,7 +269,10 @@ export async function getAssets(
     const [rows, total] = await Promise.all([
       prisma.asset.findMany({
         where,
-        include: { currentHolder: true },
+        include: {
+          currentHolder: true,
+          region: { select: { id: true, name: true } },
+        },
         orderBy: { itemCode: "asc" },
         skip: (page - 1) * pageSize,
         take: pageSize,
@@ -298,6 +301,7 @@ export async function getAssetById(
       where: { id },
       include: {
         currentHolder: true,
+        region: { select: { id: true, name: true } },
         movements: {
           include: { fromStaff: true, toStaff: true },
           orderBy: { movementDate: "desc" },

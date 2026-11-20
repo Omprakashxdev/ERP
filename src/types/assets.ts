@@ -1,7 +1,8 @@
-import { Asset, AssetMovement, Staff } from "@prisma/client";
+import { Asset, AssetMovement, Region, Staff } from "@prisma/client";
 
 export type AssetListRow = Asset & {
   currentHolder?: Staff | null;
+  region?: Pick<Region, "id" | "name"> | null;
 };
 
 export type AssetWithComputed = AssetListRow & {

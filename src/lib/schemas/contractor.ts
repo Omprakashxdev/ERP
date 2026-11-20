@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { cleanedString, money } from "./shared";
+import { cleanedString, positiveMoney } from "./shared";
 
 export const contractorCreateSchema = z.object({
   name: cleanedString(200),
@@ -7,7 +7,7 @@ export const contractorCreateSchema = z.object({
   phone: cleanedString(20).optional().nullable(),
   email: z.string().email("Invalid email").max(120).optional().nullable(),
   address: cleanedString(500).optional().nullable(),
-  contractAmount: money.optional().nullable(),
+  contractAmount: positiveMoney.optional().nullable(),
   agreementDate: z.coerce.date().optional().nullable(),
   workOrderDate: z.coerce.date().optional().nullable(),
 
@@ -19,14 +19,14 @@ export const contractorCreateSchema = z.object({
   dprReference: cleanedString(120).optional().nullable(),
   tsAaReference: cleanedString(120).optional().nullable(),
 
-  scheduleBAmount: money.optional().nullable(),
+  scheduleBAmount: positiveMoney.optional().nullable(),
   scheduleBPath: cleanedString(500).optional().nullable(),
 
   raBillDetails: cleanedString(1000).optional().nullable(),
   raBillsPath: cleanedString(500).optional().nullable(),
 
-  finalProgressAmount: money.optional().nullable(),
-  finalProgressProjectExpense: money.optional().nullable(),
+  finalProgressAmount: positiveMoney.optional().nullable(),
+  finalProgressProjectExpense: positiveMoney.optional().nullable(),
   finalProgressPath: cleanedString(500).optional().nullable(),
 
   dprDocumentPath: cleanedString(500).optional().nullable(),

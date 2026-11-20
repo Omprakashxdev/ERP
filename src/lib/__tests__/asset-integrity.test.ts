@@ -5,7 +5,7 @@ import { Decimal } from "@prisma/client/runtime/library";
 
 vi.mock("@/lib/prisma", () => ({
   prisma: {
-    asset: { create: vi.fn(), update: vi.fn(), findUnique: vi.fn(), count: vi.fn(), delete: vi.fn() },
+    asset: { create: vi.fn(), update: vi.fn(), findUnique: vi.fn(), findMany: vi.fn(), count: vi.fn(), delete: vi.fn() },
     assetMovement: { count: vi.fn() },
     staff: { findFirst: vi.fn(), findUnique: vi.fn() },
     auditLog: { create: vi.fn() },
@@ -24,6 +24,7 @@ vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 const prismaMock = prisma as any;
 const ASSET_ID = "casst00000000000000000001";
 const STAFF_ID = "cstf00000000000000000001";
+const REGION_ID = "creg00000000000000000001";
 
 function mockSession(role = "ADMIN") {
   vi.mocked(withPermission).mockImplementation(async (_r: any, _a: any, fn: any) => {
@@ -87,6 +88,65 @@ describe("Asset integrity (Phase 4D)", () => {
     expect(res.success).toBe(false);
     expect(res.error).toContain("exceed");
     expect(prismaMock.asset.update).not.toHaveBeenCalled();
+  });
+
+  it("rejects negative assignedQuantity on create", async () => {
+    const { createAsset } = await import("../actions/asset");
+    const res = await createAsset({ name: "X", quantity: 2, assignedQuantity: -1 } as any);
+    expect(res.success).toBe(false);
+    expect(prismaMock.asset.create).not.toHaveBeenCalled();
+  });
+
+  it("persists regionId and trimmed office on create", async () => {
+    const { createAsset } = await import("../actions/asset");
+    prismaMock.asset.count.mockResolvedValue(0);
+    prismaMock.asset.create.mockResolvedValue({ id: ASSET_ID });
+
+    const res = await createAsset({
+      name: "Desk",
+      category: "Furniture",
+      quantity: 2,
+      regionId: REGION_ID,
+      office: "  Rajkot HO  ",
+    } as any);
+
+    expect(res.success).toBe(true);
+    const sent = prismaMock.asset.create.mock.calls[0][0].data;
+    expect(sent.regionId).toBe(REGION_ID);
+    expect(sent.office).toBe("Rajkot HO");
+  });
+
+  it("persists regionId and office on update", async () => {
+    const { updateAsset } = await import("../actions/asset");
+    prismaMock.asset.findUnique.mockResolvedValue({
+      id: ASSET_ID,
+      quantity: new Decimal(4),
+      assignedQuantity: new Decimal(0),
+    });
+    prismaMock.asset.update.mockResolvedValue({ id: ASSET_ID });
+
+    const res = await updateAsset({
+      id: ASSET_ID,
+      regionId: REGION_ID,
+      office: "  Ahmedabad Office ",
+    } as any);
+
+    expect(res.success).toBe(true);
+    const sent = prismaMock.asset.update.mock.calls[0][0].data;
+    expect(sent.regionId).toBe(REGION_ID);
+    expect(sent.office).toBe("Ahmedabad Office");
+  });
+
+  it("filters assets by regionId and includes region name in list reads", async () => {
+    const { getAssets } = await import("../actions/asset");
+    prismaMock.asset.findMany.mockResolvedValue([]);
+    prismaMock.asset.count.mockResolvedValue(0);
+
+    const res = await getAssets({ regionId: REGION_ID } as any);
+    expect(res.success).toBe(true);
+    const call = prismaMock.asset.findMany.mock.calls[0][0];
+    expect(call.where.AND).toContainEqual({ regionId: REGION_ID });
+    expect(call.include.region).toEqual({ select: { id: true, name: true } });
   });
 
   it("blocks delete when movement history exists — records preserved", async () => {

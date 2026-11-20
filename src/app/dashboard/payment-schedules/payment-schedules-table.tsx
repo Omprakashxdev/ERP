@@ -27,6 +27,9 @@ import {
   Pencil,
   Plus,
 } from "lucide-react";
+import { useColumnVisibility } from "@/hooks/use-column-visibility";
+import { ColumnVisibilityMenu } from "@/components/ui/column-visibility-menu";
+import type { GridColumnDef } from "@/lib/column-visibility";
 
 interface PaymentSchedulesTableProps {
   rows: unknown[];
@@ -82,6 +85,43 @@ function formatEnum(value: string | null | undefined): string {
   return value.toLowerCase().replace(/_/g, " ");
 }
 
+
+const PAYMENT_SCHEDULE_COLUMNS: GridColumnDef[] = [
+  {
+    key: "date",
+    label: "Date",
+    locked: true
+  },
+  {
+    key: "dueDate",
+    label: "Due Date"
+  },
+  {
+    key: "category",
+    label: "Category"
+  },
+  {
+    key: "paymentType",
+    label: "Payment Type"
+  },
+  {
+    key: "detail",
+    label: "Detail"
+  },
+  {
+    key: "amount",
+    label: "Amount"
+  },
+  {
+    key: "status",
+    label: "Status"
+  },
+  {
+    key: "actions",
+    label: "Actions",
+    locked: true
+  }
+];
 export function PaymentSchedulesTable({
   rows,
   page,
@@ -93,6 +133,8 @@ export function PaymentSchedulesTable({
   staff,
 }: PaymentSchedulesTableProps) {
   const router = useRouter();
+  const visibility = useColumnVisibility("payment-schedules", PAYMENT_SCHEDULE_COLUMNS);
+
   const [selectedSchedule, setSelectedSchedule] =
     useState<PaymentScheduleWithComputed | null>(null);
   const [createScheduleOpen, setCreateScheduleOpen] = useState(false);
@@ -120,6 +162,7 @@ export function PaymentSchedulesTable({
     <div className="space-y-4">
       <div className="flex items-center justify-between">
         <h2 className="text-sm font-medium text-zinc-600">Payment schedules</h2>
+        <ColumnVisibilityMenu columns={PAYMENT_SCHEDULE_COLUMNS} visibility={visibility} />
         <Button size="sm" onClick={() => setCreateScheduleOpen(true)}>
           <Plus className="mr-1.5 h-3.5 w-3.5" />
           New schedule
@@ -147,14 +190,30 @@ export function PaymentSchedulesTable({
           <Table className="text-xs">
             <TableHeader className="sticky top-0 z-10 bg-white">
               <TableRow className="hover:bg-transparent">
-                <TableHead className="whitespace-nowrap">Date</TableHead>
-                <TableHead className="whitespace-nowrap">Due Date</TableHead>
-                <TableHead className="whitespace-nowrap">Category</TableHead>
-                <TableHead className="whitespace-nowrap">Payment Type</TableHead>
-                <TableHead className="whitespace-nowrap">Detail</TableHead>
-                <TableHead className="whitespace-nowrap text-right">Amount</TableHead>
-                <TableHead className="whitespace-nowrap">Status</TableHead>
-                <TableHead className="whitespace-nowrap text-right">Actions</TableHead>
+                {visibility.isVisible("date") && (
+<TableHead className="whitespace-nowrap">Date</TableHead>
+)}
+                {visibility.isVisible("dueDate") && (
+<TableHead className="whitespace-nowrap">Due Date</TableHead>
+)}
+                {visibility.isVisible("category") && (
+<TableHead className="whitespace-nowrap">Category</TableHead>
+)}
+                {visibility.isVisible("paymentType") && (
+<TableHead className="whitespace-nowrap">Payment Type</TableHead>
+)}
+                {visibility.isVisible("detail") && (
+<TableHead className="whitespace-nowrap">Detail</TableHead>
+)}
+                {visibility.isVisible("amount") && (
+<TableHead className="whitespace-nowrap text-right">Amount</TableHead>
+)}
+                {visibility.isVisible("status") && (
+<TableHead className="whitespace-nowrap">Status</TableHead>
+)}
+                {visibility.isVisible("actions") && (
+<TableHead className="whitespace-nowrap text-right">Actions</TableHead>
+)}
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -164,13 +223,18 @@ export function PaymentSchedulesTable({
                   onClick={() => setSelectedSchedule(row)}
                   className="cursor-pointer hover:bg-zinc-50/70 transition-colors"
                 >
-                  <TableCell className="whitespace-nowrap font-medium text-zinc-900">
+                  {visibility.isVisible("date") && (
+<TableCell className="whitespace-nowrap font-medium text-zinc-900">
                     {formatDate(row.date)}
                   </TableCell>
-                  <TableCell className="whitespace-nowrap">
+)}
+                  {visibility.isVisible("dueDate") && (
+<TableCell className="whitespace-nowrap">
                     {formatDate(row.dueDate)}
                   </TableCell>
-                  <TableCell className="whitespace-nowrap">
+)}
+                  {visibility.isVisible("category") && (
+<TableCell className="whitespace-nowrap">
                     <Badge
                       variant="outline"
                       className={categoryVariantMap[row.category]}
@@ -178,16 +242,24 @@ export function PaymentSchedulesTable({
                       {formatEnum(row.category)}
                     </Badge>
                   </TableCell>
-                  <TableCell className="whitespace-nowrap">
+)}
+                  {visibility.isVisible("paymentType") && (
+<TableCell className="whitespace-nowrap">
                     {row.paymentType ?? "—"}
                   </TableCell>
-                  <TableCell className="max-w-xs truncate">
+)}
+                  {visibility.isVisible("detail") && (
+<TableCell className="max-w-xs truncate">
                     {row.detail ?? "—"}
                   </TableCell>
-                  <TableCell className="whitespace-nowrap text-right font-mono font-medium">
+)}
+                  {visibility.isVisible("amount") && (
+<TableCell className="whitespace-nowrap text-right font-mono font-medium">
                     {formatMoney(row.amount)}
                   </TableCell>
-                  <TableCell className="whitespace-nowrap">
+)}
+                  {visibility.isVisible("status") && (
+<TableCell className="whitespace-nowrap">
                     <Badge
                       variant="outline"
                       className={statusVariantMap[row.status]}
@@ -198,7 +270,9 @@ export function PaymentSchedulesTable({
                         : ""}
                     </Badge>
                   </TableCell>
-                  <TableCell
+)}
+                  {visibility.isVisible("actions") && (
+<TableCell
                     className="whitespace-nowrap text-right"
                     onClick={(e) => e.stopPropagation()}
                   >
@@ -215,6 +289,7 @@ export function PaymentSchedulesTable({
                       View / Edit
                     </Button>
                   </TableCell>
+)}
                 </TableRow>
               ))}
             </TableBody>

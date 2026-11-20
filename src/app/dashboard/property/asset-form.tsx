@@ -27,6 +27,7 @@ import {
 } from "@/lib/actions/asset";
 import { FileUploadField } from "@/components/ui/file-upload-field";
 import type { MasterData } from "@/lib/master-data";
+import { blockNegativeKeys, sanitizeNonNegativeValue } from "@/lib/non-negative-input";
 import { Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { ErrorBanner, useErrorHandler } from "@/components/error-handling";
@@ -36,8 +37,11 @@ interface AssetFormProps {
   mode: "create" | "edit";
   masters?: MasterData;
   staff?: { id: string; name: string }[];
+  regions?: { id: string; name: string }[];
   onClose: () => void;
 }
+
+const nonNegative = sanitizeNonNegativeValue;
 
 function toQuantityString(value: unknown): string {
   if (value == null) return "";
@@ -66,6 +70,8 @@ function getInitialForm(asset?: Asset) {
       assignedQuantity: "",
       responsiblePerson: "",
       responsiblePersonId: "",
+      regionId: "",
+      office: "",
       status: AssetStatus.AVAILABLE,
       remarks: "",
     };
@@ -85,6 +91,8 @@ function getInitialForm(asset?: Asset) {
     assignedQuantity: toQuantityString(asset.assignedQuantity),
     responsiblePerson: asset.responsiblePerson ?? "",
     responsiblePersonId: (asset as any).responsiblePersonId ?? "",
+    regionId: (asset as any).regionId ?? "",
+    office: (asset as any).office ?? "",
     status: asset.status,
     remarks: asset.remarks ?? "",
   };
@@ -95,6 +103,7 @@ export function AssetForm({
   mode,
   masters,
   staff = [],
+  regions = [],
   onClose,
 }: AssetFormProps) {
   const router = useRouter();
@@ -142,6 +151,8 @@ export function AssetForm({
       assignedQuantity: form.assignedQuantity || null,
       responsiblePerson: emptyToNull(form.responsiblePerson),
       responsiblePersonId: emptyToNull(form.responsiblePersonId),
+      regionId: emptyToNull(form.regionId),
+      office: emptyToNull(form.office),
       status: form.status,
       remarks: emptyToNull(form.remarks),
     };
@@ -331,6 +342,35 @@ export function AssetForm({
               </div>
 
               <div className="space-y-1.5">
+                <Label htmlFor="regionId">Region</Label>
+                <Select
+                  value={form.regionId}
+                  onValueChange={(v) => updateField("regionId", v ?? "")}
+                >
+                  <SelectTrigger id="regionId">
+                    <SelectValue placeholder="Select region" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {regions.map((r) => (
+                      <SelectItem key={r.id} value={r.id}>
+                        {r.name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+
+              <div className="space-y-1.5">
+                <Label htmlFor="office">Office / Location</Label>
+                <Input
+                  id="office"
+                  value={form.office}
+                  onChange={(e) => updateField("office", e.target.value)}
+                  placeholder="e.g. Head Office / Rajkot Branch"
+                />
+              </div>
+
+              <div className="space-y-1.5">
                 <Label htmlFor="quantity">Quantity</Label>
                 <Input
                   id="quantity"
@@ -338,7 +378,8 @@ export function AssetForm({
                   min={0}
                   step="0.01"
                   value={form.quantity}
-                  onChange={(e) => updateField("quantity", e.target.value)}
+                  onKeyDown={blockNegativeKeys}
+                  onChange={(e) => updateField("quantity", nonNegative(e.target.value))}
                 />
               </div>
 
@@ -422,7 +463,8 @@ export function AssetForm({
                   min={0}
                   step="0.01"
                   value={form.assignedQuantity}
-                  onChange={(e) => updateField("assignedQuantity", e.target.value)}
+                  onKeyDown={blockNegativeKeys}
+                  onChange={(e) => updateField("assignedQuantity", nonNegative(e.target.value))}
                 />
               </div>
 

@@ -215,6 +215,21 @@ export async function createInOutRegister(
         throw new Error("Selected mode is inactive and cannot be used for new entries");
       }
     }
+    // A chosen branch code prefixes the issued serial — it must exist and
+    // be active, and the lookup is resolved server-side so the client can
+    // never inject an arbitrary prefix.
+    let branchCode: string | null = null;
+    if (data.branchCodeId) {
+      const branch = await prisma.branchCode.findUnique({
+        where: { id: data.branchCodeId },
+        select: { code: true, isActive: true },
+      });
+      if (!branch) throw new Error("Selected branch code does not exist");
+      if (!branch.isActive) {
+        throw new Error("Selected branch code is inactive and cannot be used for new entries");
+      }
+      branchCode = branch.code;
+    }
     // "Received by" is a new staff link — only an existing, active
     // employee may be chosen on create.
     if (data.receivedByStaffId) {
@@ -239,7 +254,9 @@ export async function createInOutRegister(
     const entry = await prisma.$transaction(async (tx) => {
       const serialNo = await issueRegisterSerialNo(
         tx,
-        data.direction || "INWARD"
+        data.direction || "INWARD",
+        undefined,
+        branchCode
       );
       return tx.inOutRegister.create({
         data: {
@@ -333,6 +350,23 @@ export async function updateInOutRegister(
       if (!mode) throw new Error("Selected mode does not exist");
       if (!mode.isActive) {
         throw new Error("Selected mode is inactive and cannot be used for new entries");
+      }
+    }
+    // Same rule for branch code: a changed pick must exist and be active;
+    // an unchanged saved link is preserved (even if since deactivated).
+    // The already-issued serial number is never regenerated.
+    if (
+      data.branchCodeId !== undefined &&
+      data.branchCodeId !== null &&
+      data.branchCodeId !== existing.branchCodeId
+    ) {
+      const branch = await prisma.branchCode.findUnique({
+        where: { id: data.branchCodeId },
+        select: { isActive: true },
+      });
+      if (!branch) throw new Error("Selected branch code does not exist");
+      if (!branch.isActive) {
+        throw new Error("Selected branch code is inactive and cannot be used for new entries");
       }
     }
     // Same rule for "Received by": a changed pick must be an existing
@@ -518,6 +552,7 @@ export async function getInOutRegisters(
           receivedByStaff: { select: { id: true, name: true, isActive: true } },
           mode: { select: { id: true, name: true, isActive: true } },
           project: { select: { id: true, name: true, abbreviation: true } },
+          branchCode: { select: { id: true, code: true, name: true } },
           documents: true,
           ccStaff: {
             include: { staff: true },
@@ -561,6 +596,7 @@ export async function getInOutRegisterById(
         receivedByStaff: { select: { id: true, name: true, isActive: true } },
         mode: { select: { id: true, name: true, isActive: true } },
         project: { select: { id: true, name: true, abbreviation: true } },
+        branchCode: { select: { id: true, code: true, name: true } },
         documents: true,
         ccStaff: {
           include: { staff: true },
@@ -586,35 +622,50 @@ export async function getInOutRegisterById(
 
 export async function getNextRegisterRefNo(
   direction: "INWARD" | "OUTWARD",
+  branchCodeId?: string | null,
   dateInput?: string | Date | null
 ): Promise<ActionResult<{ refNo: string }>> {
   return withPermission("inOutRegister", "read", async () => {
     const fy = getIndianFinancialYear(dateInput || new Date());
-    const prefix = direction === "INWARD" ? `INW/${fy}/` : `OUT/${fy}/`;
+    const scopePrefix = direction === "INWARD" ? `INW/${fy}/` : `OUT/${fy}/`;
+
+    // Branch prefix for the preview — same code the server will embed at
+    // issue time, resolved server-side by id.
+    let branchPrefix = "";
+    if (branchCodeId) {
+      const branch = await prisma.branchCode.findUnique({
+        where: { id: branchCodeId },
+        select: { code: true },
+      });
+      if (branch) branchPrefix = `${branch.code}/`;
+    }
 
     // Non-authoritative preview for the form — the real serial is issued
     // server-side at create time. Reads the monotonic counter too so a
-    // deleted record doesn't preview a recycled number.
+    // deleted record doesn't preview a recycled number. Serials matching
+    // either the unprefixed (OUT/fy/NNN) or branch-prefixed
+    // (RJT/OUT/fy/NNN) form share the same sequence — the scope segment
+    // is matched anywhere so both count toward maxSeq.
     const [records, counter] = await Promise.all([
       prisma.inOutRegister.findMany({
         where: {
           direction,
           OR: [
-            { serialNo: { startsWith: prefix, mode: "insensitive" } },
-            { documentRefNo: { startsWith: prefix, mode: "insensitive" } },
+            { serialNo: { contains: scopePrefix, mode: "insensitive" } },
+            { documentRefNo: { contains: scopePrefix, mode: "insensitive" } },
           ],
         },
         select: { serialNo: true, documentRefNo: true },
       }),
       prisma.registerSerialCounter
-        .findUnique({ where: { scope: prefix.slice(0, -1) } })
+        .findUnique({ where: { scope: scopePrefix.slice(0, -1) } })
         .catch(() => null),
     ]);
 
     let maxSeq = counter?.lastSeq ?? 0;
     for (const rec of records) {
       for (const val of [rec.serialNo, rec.documentRefNo]) {
-        if (val && val.toUpperCase().startsWith(prefix.toUpperCase())) {
+        if (val && val.toUpperCase().includes(scopePrefix.toUpperCase())) {
           const parts = val.split("/");
           const lastPart = parts[parts.length - 1];
           const num = parseInt(lastPart, 10);
@@ -627,7 +678,7 @@ export async function getNextRegisterRefNo(
 
     const nextSeq = maxSeq + 1;
     const padded = String(nextSeq).padStart(3, "0");
-    return { refNo: `${prefix}${padded}` };
+    return { refNo: `${branchPrefix}${scopePrefix}${padded}` };
   });
 }
 

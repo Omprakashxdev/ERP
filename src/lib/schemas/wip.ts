@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { WipStatus, WipCoordinatorLevel } from "@prisma/client";
-import { money, months, optionalCuid, cleanedString } from "./shared";
+import { positiveMoney, months, optionalCuid, cleanedString } from "./shared";
 
 export const wipAssignmentSchema = z.object({
   staffId: z.string().cuid(),
@@ -24,49 +24,49 @@ export const wipCreateSchema = z.object({
   hoCoordinatorId: optionalCuid,
   roCoordinatorId: optionalCuid,
 
-  securityDepositAmount: money.optional().nullable(),
+  securityDepositAmount: positiveMoney.optional().nullable(),
   securityDepositStatus: cleanedString(40).optional().nullable(),
   securityDepositReturnDate: z.coerce.date().optional().nullable(),
   securityDepositCopyPath: cleanedString(500).optional().nullable(),
 
-  amountOfWorkDone: money.optional().nullable(),
-  finalProgressAmount: money.optional().nullable(),
+  amountOfWorkDone: positiveMoney.optional().nullable(),
+  finalProgressAmount: positiveMoney.optional().nullable(),
   finalProgressPath: cleanedString(500).optional().nullable(),
 
-  raBill1Amount: money.optional().nullable(),
+  raBill1Amount: positiveMoney.optional().nullable(),
   raBill1Date: z.coerce.date().optional().nullable(),
-  raBill1SaecFee: money.optional().nullable(),
-  raBill1ProjectExpense: money.optional().nullable(),
+  raBill1SaecFee: positiveMoney.optional().nullable(),
+  raBill1ProjectExpense: positiveMoney.optional().nullable(),
   raBill1Path: cleanedString(500).optional().nullable(),
   raBill1WoNo: cleanedString(120).optional().nullable(),
   raBill1Details: cleanedString(500).optional().nullable(),
   raBill1CertificatePath: cleanedString(500).optional().nullable(),
   raBill1TestCopyPath: cleanedString(500).optional().nullable(),
 
-  raBill2Amount: money.optional().nullable(),
+  raBill2Amount: positiveMoney.optional().nullable(),
   raBill2Date: z.coerce.date().optional().nullable(),
-  raBill2SaecFee: money.optional().nullable(),
-  raBill2ProjectExpense: money.optional().nullable(),
+  raBill2SaecFee: positiveMoney.optional().nullable(),
+  raBill2ProjectExpense: positiveMoney.optional().nullable(),
   raBill2Path: cleanedString(500).optional().nullable(),
   raBill2WoNo: cleanedString(120).optional().nullable(),
   raBill2Details: cleanedString(500).optional().nullable(),
   raBill2CertificatePath: cleanedString(500).optional().nullable(),
   raBill2TestCopyPath: cleanedString(500).optional().nullable(),
 
-  raBill3Amount: money.optional().nullable(),
+  raBill3Amount: positiveMoney.optional().nullable(),
   raBill3Date: z.coerce.date().optional().nullable(),
-  raBill3SaecFee: money.optional().nullable(),
-  raBill3ProjectExpense: money.optional().nullable(),
+  raBill3SaecFee: positiveMoney.optional().nullable(),
+  raBill3ProjectExpense: positiveMoney.optional().nullable(),
   raBill3Path: cleanedString(500).optional().nullable(),
   raBill3WoNo: cleanedString(120).optional().nullable(),
   raBill3Details: cleanedString(500).optional().nullable(),
   raBill3CertificatePath: cleanedString(500).optional().nullable(),
   raBill3TestCopyPath: cleanedString(500).optional().nullable(),
 
-  raBill4Amount: money.optional().nullable(),
+  raBill4Amount: positiveMoney.optional().nullable(),
   raBill4Date: z.coerce.date().optional().nullable(),
-  raBill4SaecFee: money.optional().nullable(),
-  raBill4ProjectExpense: money.optional().nullable(),
+  raBill4SaecFee: positiveMoney.optional().nullable(),
+  raBill4ProjectExpense: positiveMoney.optional().nullable(),
   raBill4Path: cleanedString(500).optional().nullable(),
   raBill4WoNo: cleanedString(120).optional().nullable(),
   raBill4Details: cleanedString(500).optional().nullable(),

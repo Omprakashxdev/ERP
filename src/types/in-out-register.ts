@@ -1,9 +1,10 @@
-import { InOutRegister, Client, Staff, ModeMaster, InOutRegisterDocument, InOutRegisterCcStaff } from "@prisma/client";
+import { InOutRegister, Client, Staff, ModeMaster, BranchCode, InOutRegisterDocument, InOutRegisterCcStaff } from "@prisma/client";
 
 export type InOutRegisterListRow = InOutRegister & {
   client: Client;
   actionSuggestedStaff: Staff | null;
   mode?: Pick<ModeMaster, "id" | "name" | "isActive"> | null;
+  branchCode?: Pick<BranchCode, "id" | "code" | "name"> | null;
   project?: { id: string; name: string; abbreviation?: string | null } | null;
   documents: InOutRegisterDocument[];
   ccStaff: (InOutRegisterCcStaff & { staff: Staff })[];

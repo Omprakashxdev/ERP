@@ -29,6 +29,9 @@ import {
   Pencil,
   Plus,
 } from "lucide-react";
+import { useColumnVisibility } from "@/hooks/use-column-visibility";
+import { ColumnVisibilityMenu } from "@/components/ui/column-visibility-menu";
+import type { GridColumnDef } from "@/lib/column-visibility";
 
 interface WipTableProps {
   rows: unknown[];
@@ -85,6 +88,103 @@ function getStaffByLevel(
   return assignment?.staff.name ?? "—";
 }
 
+
+const WIP_COLUMNS: GridColumnDef[] = [
+  {
+    key: "region",
+    label: "Region"
+  },
+  {
+    key: "client",
+    label: "Client"
+  },
+  {
+    key: "project",
+    label: "Project",
+    locked: true
+  },
+  {
+    key: "workOrder",
+    label: "Work Order"
+  },
+  {
+    key: "status",
+    label: "Status"
+  },
+  {
+    key: "timeLimit",
+    label: "Time Limit"
+  },
+  {
+    key: "stipulated",
+    label: "Stipulated"
+  },
+  {
+    key: "target",
+    label: "Target"
+  },
+  {
+    key: "hoCoordinator",
+    label: "HO Coordinator"
+  },
+  {
+    key: "roCoordinator",
+    label: "RO Coordinator"
+  },
+  {
+    key: "l1",
+    label: "L1"
+  },
+  {
+    key: "l2",
+    label: "L2"
+  },
+  {
+    key: "l3",
+    label: "L3"
+  },
+  {
+    key: "l4",
+    label: "L4"
+  },
+  {
+    key: "sdAmount",
+    label: "SD Amount"
+  },
+  {
+    key: "workDone",
+    label: "Work Done"
+  },
+  {
+    key: "ra1",
+    label: "RA 1"
+  },
+  {
+    key: "ra2",
+    label: "RA 2"
+  },
+  {
+    key: "ra3",
+    label: "RA 3"
+  },
+  {
+    key: "ra4",
+    label: "RA 4"
+  },
+  {
+    key: "finalProgress",
+    label: "Final Progress"
+  },
+  {
+    key: "completion",
+    label: "Completion"
+  },
+  {
+    key: "actions",
+    label: "Actions",
+    locked: true
+  }
+];
 export function WipTable({
   rows,
   page,
@@ -96,6 +196,8 @@ export function WipTable({
   staff,
 }: WipTableProps) {
   const router = useRouter();
+  const visibility = useColumnVisibility("wip", WIP_COLUMNS);
+
   const [selectedWip, setSelectedWip] = useState<WipWithComputed | null>(null);
   const [createWipOpen, setCreateWipOpen] = useState(false);
 
@@ -116,6 +218,7 @@ export function WipTable({
     <div className="space-y-4">
       <div className="flex items-center justify-between">
         <h2 className="text-sm font-medium text-zinc-600">WIP records</h2>
+        <ColumnVisibilityMenu columns={WIP_COLUMNS} visibility={visibility} />
         <Button size="sm" onClick={() => setCreateWipOpen(true)}>
           <Plus className="mr-1.5 h-3.5 w-3.5" />
           New WIP record
@@ -142,29 +245,75 @@ export function WipTable({
           <Table className="text-xs">
             <TableHeader className="sticky top-0 z-10 bg-white">
               <TableRow className="hover:bg-transparent">
-                <TableHead className="whitespace-nowrap">Region</TableHead>
-                <TableHead className="whitespace-nowrap">Client</TableHead>
-                <TableHead className="whitespace-nowrap">Project</TableHead>
-                <TableHead className="whitespace-nowrap">Work Order</TableHead>
-                <TableHead className="whitespace-nowrap">Status</TableHead>
-                <TableHead className="whitespace-nowrap text-right">Time Limit</TableHead>
-                <TableHead className="whitespace-nowrap">Stipulated</TableHead>
-                <TableHead className="whitespace-nowrap">Target</TableHead>
-                <TableHead className="whitespace-nowrap">HO Coordinator</TableHead>
-                <TableHead className="whitespace-nowrap">RO Coordinator</TableHead>
-                <TableHead className="whitespace-nowrap">L1</TableHead>
-                <TableHead className="whitespace-nowrap">L2</TableHead>
-                <TableHead className="whitespace-nowrap">L3</TableHead>
-                <TableHead className="whitespace-nowrap">L4</TableHead>
-                <TableHead className="whitespace-nowrap text-right">SD Amount</TableHead>
-                <TableHead className="whitespace-nowrap text-right">Work Done</TableHead>
-                <TableHead className="whitespace-nowrap text-right">RA 1</TableHead>
-                <TableHead className="whitespace-nowrap text-right">RA 2</TableHead>
-                <TableHead className="whitespace-nowrap text-right">RA 3</TableHead>
-                <TableHead className="whitespace-nowrap text-right">RA 4</TableHead>
-                <TableHead className="whitespace-nowrap text-right">Final Progress</TableHead>
-                <TableHead className="whitespace-nowrap">Completion</TableHead>
-                <TableHead className="whitespace-nowrap text-right">Actions</TableHead>
+                {visibility.isVisible("region") && (
+<TableHead className="whitespace-nowrap">Region</TableHead>
+)}
+                {visibility.isVisible("client") && (
+<TableHead className="whitespace-nowrap">Client</TableHead>
+)}
+                {visibility.isVisible("project") && (
+<TableHead className="whitespace-nowrap">Project</TableHead>
+)}
+                {visibility.isVisible("workOrder") && (
+<TableHead className="whitespace-nowrap">Work Order</TableHead>
+)}
+                {visibility.isVisible("status") && (
+<TableHead className="whitespace-nowrap">Status</TableHead>
+)}
+                {visibility.isVisible("timeLimit") && (
+<TableHead className="whitespace-nowrap text-right">Time Limit</TableHead>
+)}
+                {visibility.isVisible("stipulated") && (
+<TableHead className="whitespace-nowrap">Stipulated</TableHead>
+)}
+                {visibility.isVisible("target") && (
+<TableHead className="whitespace-nowrap">Target</TableHead>
+)}
+                {visibility.isVisible("hoCoordinator") && (
+<TableHead className="whitespace-nowrap">HO Coordinator</TableHead>
+)}
+                {visibility.isVisible("roCoordinator") && (
+<TableHead className="whitespace-nowrap">RO Coordinator</TableHead>
+)}
+                {visibility.isVisible("l1") && (
+<TableHead className="whitespace-nowrap">L1</TableHead>
+)}
+                {visibility.isVisible("l2") && (
+<TableHead className="whitespace-nowrap">L2</TableHead>
+)}
+                {visibility.isVisible("l3") && (
+<TableHead className="whitespace-nowrap">L3</TableHead>
+)}
+                {visibility.isVisible("l4") && (
+<TableHead className="whitespace-nowrap">L4</TableHead>
+)}
+                {visibility.isVisible("sdAmount") && (
+<TableHead className="whitespace-nowrap text-right">SD Amount</TableHead>
+)}
+                {visibility.isVisible("workDone") && (
+<TableHead className="whitespace-nowrap text-right">Work Done</TableHead>
+)}
+                {visibility.isVisible("ra1") && (
+<TableHead className="whitespace-nowrap text-right">RA 1</TableHead>
+)}
+                {visibility.isVisible("ra2") && (
+<TableHead className="whitespace-nowrap text-right">RA 2</TableHead>
+)}
+                {visibility.isVisible("ra3") && (
+<TableHead className="whitespace-nowrap text-right">RA 3</TableHead>
+)}
+                {visibility.isVisible("ra4") && (
+<TableHead className="whitespace-nowrap text-right">RA 4</TableHead>
+)}
+                {visibility.isVisible("finalProgress") && (
+<TableHead className="whitespace-nowrap text-right">Final Progress</TableHead>
+)}
+                {visibility.isVisible("completion") && (
+<TableHead className="whitespace-nowrap">Completion</TableHead>
+)}
+                {visibility.isVisible("actions") && (
+<TableHead className="whitespace-nowrap text-right">Actions</TableHead>
+)}
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -174,19 +323,28 @@ export function WipTable({
                   onClick={() => setSelectedWip(row)}
                   className="cursor-pointer hover:bg-zinc-50/70 transition-colors"
                 >
-                  <TableCell className="whitespace-nowrap font-medium">
+                  {visibility.isVisible("region") && (
+<TableCell className="whitespace-nowrap font-medium">
                     {row.project.region.name}
                   </TableCell>
-                  <TableCell className="whitespace-nowrap">
+)}
+                  {visibility.isVisible("client") && (
+<TableCell className="whitespace-nowrap">
                     {row.project.client.name}
                   </TableCell>
-                  <TableCell className="max-w-xs truncate font-medium text-zinc-900">
+)}
+                  {visibility.isVisible("project") && (
+<TableCell className="max-w-xs truncate font-medium text-zinc-900">
                     {row.project.name}
                   </TableCell>
-                  <TableCell className="whitespace-nowrap">
+)}
+                  {visibility.isVisible("workOrder") && (
+<TableCell className="whitespace-nowrap">
                     {formatDate(row.workOrderDate)}
                   </TableCell>
-                  <TableCell className="whitespace-nowrap">
+)}
+                  {visibility.isVisible("status") && (
+<TableCell className="whitespace-nowrap">
                     <Badge
                       variant="outline"
                       className={statusVariantMap[row.status]}
@@ -194,58 +352,94 @@ export function WipTable({
                       {row.status.toLowerCase().replace(/_/g, " ")}
                     </Badge>
                   </TableCell>
-                  <TableCell className="whitespace-nowrap text-right">
+)}
+                  {visibility.isVisible("timeLimit") && (
+<TableCell className="whitespace-nowrap text-right">
                     {formatMonths(row.timeLimitMonths)}
                   </TableCell>
-                  <TableCell className="whitespace-nowrap">
+)}
+                  {visibility.isVisible("stipulated") && (
+<TableCell className="whitespace-nowrap">
                     {formatDate(row.stipulatedCompletionDate)}
                   </TableCell>
-                  <TableCell className="whitespace-nowrap">
+)}
+                  {visibility.isVisible("target") && (
+<TableCell className="whitespace-nowrap">
                     {formatDate(row.targetCompletionDate)}
                   </TableCell>
-                  <TableCell className="whitespace-nowrap">
+)}
+                  {visibility.isVisible("hoCoordinator") && (
+<TableCell className="whitespace-nowrap">
                     {row.hoCoordinator?.name || "—"}
                   </TableCell>
-                  <TableCell className="whitespace-nowrap">
+)}
+                  {visibility.isVisible("roCoordinator") && (
+<TableCell className="whitespace-nowrap">
                     {row.roCoordinator?.name || "—"}
                   </TableCell>
-                  <TableCell className="whitespace-nowrap">
+)}
+                  {visibility.isVisible("l1") && (
+<TableCell className="whitespace-nowrap">
                     {getStaffByLevel(row, WipCoordinatorLevel.L1)}
                   </TableCell>
-                  <TableCell className="whitespace-nowrap">
+)}
+                  {visibility.isVisible("l2") && (
+<TableCell className="whitespace-nowrap">
                     {getStaffByLevel(row, WipCoordinatorLevel.L2)}
                   </TableCell>
-                  <TableCell className="whitespace-nowrap">
+)}
+                  {visibility.isVisible("l3") && (
+<TableCell className="whitespace-nowrap">
                     {getStaffByLevel(row, WipCoordinatorLevel.L3)}
                   </TableCell>
-                  <TableCell className="whitespace-nowrap">
+)}
+                  {visibility.isVisible("l4") && (
+<TableCell className="whitespace-nowrap">
                     {getStaffByLevel(row, WipCoordinatorLevel.L4)}
                   </TableCell>
-                  <TableCell className="whitespace-nowrap text-right font-mono">
+)}
+                  {visibility.isVisible("sdAmount") && (
+<TableCell className="whitespace-nowrap text-right font-mono">
                     {formatMoney(row.securityDepositAmount)}
                   </TableCell>
-                  <TableCell className="whitespace-nowrap text-right font-mono">
+)}
+                  {visibility.isVisible("workDone") && (
+<TableCell className="whitespace-nowrap text-right font-mono">
                     {formatMoney(row.amountOfWorkDone)}
                   </TableCell>
-                  <TableCell className="whitespace-nowrap text-right font-mono">
+)}
+                  {visibility.isVisible("ra1") && (
+<TableCell className="whitespace-nowrap text-right font-mono">
                     {formatMoney(row.raBill1Amount)}
                   </TableCell>
-                  <TableCell className="whitespace-nowrap text-right font-mono">
+)}
+                  {visibility.isVisible("ra2") && (
+<TableCell className="whitespace-nowrap text-right font-mono">
                     {formatMoney(row.raBill2Amount)}
                   </TableCell>
-                  <TableCell className="whitespace-nowrap text-right font-mono">
+)}
+                  {visibility.isVisible("ra3") && (
+<TableCell className="whitespace-nowrap text-right font-mono">
                     {formatMoney(row.raBill3Amount)}
                   </TableCell>
-                  <TableCell className="whitespace-nowrap text-right font-mono">
+)}
+                  {visibility.isVisible("ra4") && (
+<TableCell className="whitespace-nowrap text-right font-mono">
                     {formatMoney(row.raBill4Amount)}
                   </TableCell>
-                  <TableCell className="whitespace-nowrap text-right font-mono">
+)}
+                  {visibility.isVisible("finalProgress") && (
+<TableCell className="whitespace-nowrap text-right font-mono">
                     {formatMoney(row.finalProgressAmount)}
                   </TableCell>
-                  <TableCell className="whitespace-nowrap">
+)}
+                  {visibility.isVisible("completion") && (
+<TableCell className="whitespace-nowrap">
                     {formatDate(row.completionDate)}
                   </TableCell>
-                  <TableCell
+)}
+                  {visibility.isVisible("actions") && (
+<TableCell
                     className="whitespace-nowrap text-right"
                     onClick={(e) => e.stopPropagation()}
                   >
@@ -262,6 +456,7 @@ export function WipTable({
                       View / Edit
                     </Button>
                   </TableCell>
+)}
                 </TableRow>
               ))}
             </TableBody>

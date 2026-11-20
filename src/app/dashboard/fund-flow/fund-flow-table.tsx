@@ -45,6 +45,9 @@ import {
   FileSpreadsheet,
   Plus,
 } from "lucide-react";
+import { useColumnVisibility } from "@/hooks/use-column-visibility";
+import { ColumnVisibilityMenu } from "@/components/ui/column-visibility-menu";
+import type { GridColumnDef } from "@/lib/column-visibility";
 
 interface FundFlowTableProps {
   rows: unknown[];
@@ -89,6 +92,47 @@ function getStaffByRole(
   return assignment?.staff.name ?? "—";
 }
 
+
+const FUND_FLOW_COLUMNS: GridColumnDef[] = [
+  {
+    key: "region",
+    label: "Region"
+  },
+  {
+    key: "client",
+    label: "Client"
+  },
+  {
+    key: "project",
+    label: "Project",
+    locked: true
+  },
+  {
+    key: "totalCost",
+    label: "Total Cost"
+  },
+  {
+    key: "completedWork",
+    label: "Completed Work"
+  },
+  {
+    key: "remainingWork",
+    label: "Remaining Work"
+  },
+  {
+    key: "totalFee",
+    label: "Total Fee"
+  },
+  {
+    key: "status",
+    label: "Status"
+  },
+  {
+    key: "actions",
+    label: "Actions",
+    locked: true
+  }
+];
 export function FundFlowTable({
   rows,
   page,
@@ -99,6 +143,8 @@ export function FundFlowTable({
   canManageProjects = false,
 }: FundFlowTableProps) {
   const router = useRouter();
+  const visibility = useColumnVisibility("fund-flow", FUND_FLOW_COLUMNS);
+
   const [selectedFundFlow, setSelectedFundFlow] =
     useState<FundFlowWithComputed | null>(null);
 
@@ -122,8 +168,9 @@ export function FundFlowTable({
     <div className="space-y-4">
       <div className="flex items-center justify-between">
         <h2 className="text-sm font-medium text-zinc-600">Fund Flow records</h2>
-        {typedRows.length > 0 && (
-          <Button
+        <ColumnVisibilityMenu columns={FUND_FLOW_COLUMNS} visibility={visibility} />
+          {typedRows.length > 0 && (
+        <Button
             size="sm"
             className="bg-zinc-900 text-white hover:bg-zinc-800"
             onClick={() => {
@@ -152,15 +199,33 @@ export function FundFlowTable({
           <Table className="text-sm">
             <TableHeader className="bg-white">
               <TableRow className="hover:bg-transparent">
-                <TableHead>Region</TableHead>
-                <TableHead>Client</TableHead>
-                <TableHead>Project</TableHead>
-                <TableHead className="text-right">Total Cost</TableHead>
-                <TableHead className="text-right">Completed Work</TableHead>
-                <TableHead className="text-right">Remaining Work</TableHead>
-                <TableHead className="text-right">Total Fee</TableHead>
-                <TableHead>Status</TableHead>
-                <TableHead className="text-right">Actions</TableHead>
+                {visibility.isVisible("region") && (
+<TableHead>Region</TableHead>
+)}
+                {visibility.isVisible("client") && (
+<TableHead>Client</TableHead>
+)}
+                {visibility.isVisible("project") && (
+<TableHead>Project</TableHead>
+)}
+                {visibility.isVisible("totalCost") && (
+<TableHead className="text-right">Total Cost</TableHead>
+)}
+                {visibility.isVisible("completedWork") && (
+<TableHead className="text-right">Completed Work</TableHead>
+)}
+                {visibility.isVisible("remainingWork") && (
+<TableHead className="text-right">Remaining Work</TableHead>
+)}
+                {visibility.isVisible("totalFee") && (
+<TableHead className="text-right">Total Fee</TableHead>
+)}
+                {visibility.isVisible("status") && (
+<TableHead>Status</TableHead>
+)}
+                {visibility.isVisible("actions") && (
+<TableHead className="text-right">Actions</TableHead>
+)}
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -173,29 +238,44 @@ export function FundFlowTable({
                     onClick={() => setSelectedFundFlow(row)}
                     className="cursor-pointer hover:bg-zinc-50/70 transition-colors"
                   >
-                    <TableCell className="font-medium">
+                    {visibility.isVisible("region") && (
+<TableCell className="font-medium">
                       {row.region.name}
                     </TableCell>
-                    <TableCell>{row.client.name}</TableCell>
-                    <TableCell className="max-w-[16rem] font-medium text-zinc-900">
+)}
+                    {visibility.isVisible("client") && (
+<TableCell>{row.client.name}</TableCell>
+)}
+                    {visibility.isVisible("project") && (
+<TableCell className="max-w-[16rem] font-medium text-zinc-900">
                       <div className="truncate" title={row.name}>{row.name}</div>
                     </TableCell>
-                    <TableCell className="text-right font-mono whitespace-nowrap">
+)}
+                    {visibility.isVisible("totalCost") && (
+<TableCell className="text-right font-mono whitespace-nowrap">
                       {formatMoney(row.fundFlow?.totalProjectCost)}
                     </TableCell>
-                    <TableCell className="text-right font-mono whitespace-nowrap">
+)}
+                    {visibility.isVisible("completedWork") && (
+<TableCell className="text-right font-mono whitespace-nowrap">
                       {formatMoney(row.fundFlow?.completedWorkAmt)}
                     </TableCell>
-                    <TableCell className="text-right font-mono whitespace-nowrap">
+)}
+                    {visibility.isVisible("remainingWork") && (
+<TableCell className="text-right font-mono whitespace-nowrap">
                       {formatMoney(row.remainingWorkAmt)}
                     </TableCell>
-                    <TableCell
+)}
+                    {visibility.isVisible("totalFee") && (
+<TableCell
                       className="text-right font-mono whitespace-nowrap"
                       title={row.totalFee != null ? `Exact: ₹${formatMoney(row.totalFee, 6)}` : undefined}
                     >
                       {formatMoney(row.totalFee)}
                     </TableCell>
-                    <TableCell>
+)}
+                    {visibility.isVisible("status") && (
+<TableCell>
                       <Badge
                         variant="outline"
                         className={statusVariantMap[row.status]}
@@ -203,7 +283,9 @@ export function FundFlowTable({
                         {row.status.toLowerCase()}
                       </Badge>
                     </TableCell>
-                    <TableCell
+)}
+                    {visibility.isVisible("actions") && (
+<TableCell
                       className="text-right whitespace-nowrap"
                       onClick={(e) => e.stopPropagation()}
                     >
@@ -236,10 +318,11 @@ export function FundFlowTable({
                         </Button>
                       </div>
                     </TableCell>
+)}
                   </TableRow>
                   {expanded && (
                     <TableRow key={`${row.id}-details`} className="bg-zinc-50/60 hover:bg-zinc-50/60">
-                      <TableCell colSpan={9} className="p-0">
+                      <TableCell colSpan={visibility.visibleCount} className="p-0">
                         <div className="grid grid-cols-2 gap-x-6 gap-y-3 px-4 py-3 text-sm sm:grid-cols-3 lg:grid-cols-4">
                           <div>
                             <p className="text-xs text-zinc-500">Work order date</p>

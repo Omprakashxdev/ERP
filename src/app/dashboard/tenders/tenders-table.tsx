@@ -20,13 +20,18 @@ import { TenderFilterInput } from "@/lib/schemas/tender";
 import { TenderWithComputed } from "@/types/tender";
 import { TenderForm } from "./tender-form";
 import type { MasterData } from "@/lib/master-data";
+import { withBasePath } from "@/lib/base-path";
 import {
   ChevronLeft,
   ChevronRight,
+  Eye,
   FileSpreadsheet,
   Pencil,
   Plus,
 } from "lucide-react";
+import { useColumnVisibility } from "@/hooks/use-column-visibility";
+import { ColumnVisibilityMenu } from "@/components/ui/column-visibility-menu";
+import type { GridColumnDef } from "@/lib/column-visibility";
 
 interface TendersTableProps {
   rows: unknown[];
@@ -75,6 +80,83 @@ function formatEnum(value: string | null | undefined): string {
   return value.toLowerCase().replace(/_/g, " ");
 }
 
+
+const TENDER_COLUMNS: GridColumnDef[] = [
+  {
+    key: "date",
+    label: "Date"
+  },
+  {
+    key: "status",
+    label: "Status"
+  },
+  {
+    key: "tender",
+    label: "Tender",
+    locked: true
+  },
+  {
+    key: "tenderId",
+    label: "Tender ID"
+  },
+  {
+    key: "department",
+    label: "Department"
+  },
+  {
+    key: "location",
+    label: "Location"
+  },
+  {
+    key: "platform",
+    label: "Platform"
+  },
+  {
+    key: "workName",
+    label: "Work Name"
+  },
+  {
+    key: "type",
+    label: "Type"
+  },
+  {
+    key: "service",
+    label: "Service"
+  },
+  {
+    key: "biddingLastDate",
+    label: "Bidding Last Date"
+  },
+  {
+    key: "opening",
+    label: "Opening"
+  },
+  {
+    key: "tenderFee",
+    label: "Tender Fee"
+  },
+  {
+    key: "emd",
+    label: "EMD"
+  },
+  {
+    key: "l1Doc",
+    label: "L1"
+  },
+  {
+    key: "l2Doc",
+    label: "L2"
+  },
+  {
+    key: "l3Doc",
+    label: "L3"
+  },
+  {
+    key: "actions",
+    label: "Actions",
+    locked: true
+  }
+];
 export function TendersTable({
   rows,
   page,
@@ -85,6 +167,8 @@ export function TendersTable({
   masters,
 }: TendersTableProps) {
   const router = useRouter();
+  const visibility = useColumnVisibility("tenders", TENDER_COLUMNS);
+
   const [selectedTender, setSelectedTender] =
     useState<TenderWithComputed | null>(null);
   const [createTenderOpen, setCreateTenderOpen] = useState(false);
@@ -113,6 +197,7 @@ export function TendersTable({
     <div className="space-y-4">
       <div className="flex items-center justify-between">
         <h2 className="text-sm font-medium text-zinc-600">Tender records</h2>
+        <ColumnVisibilityMenu columns={TENDER_COLUMNS} visibility={visibility} />
         <Button size="sm" onClick={() => setCreateTenderOpen(true)}>
           <Plus className="mr-1.5 h-3.5 w-3.5" />
           New tender
@@ -139,38 +224,74 @@ export function TendersTable({
           <Table className="text-xs">
             <TableHeader className="sticky top-0 z-10 bg-white">
               <TableRow className="hover:bg-transparent">
-                <TableHead className="whitespace-nowrap">Date</TableHead>
-                <TableHead className="whitespace-nowrap">Status</TableHead>
-                <TableHead className="whitespace-nowrap">Tender</TableHead>
-                <TableHead className="whitespace-nowrap">Tender ID</TableHead>
-                <TableHead className="whitespace-nowrap">Department</TableHead>
-                <TableHead className="whitespace-nowrap">Location</TableHead>
-                <TableHead className="whitespace-nowrap">Platform</TableHead>
-                <TableHead className="whitespace-nowrap">Work Name</TableHead>
-                <TableHead className="whitespace-nowrap">Type</TableHead>
-                <TableHead className="whitespace-nowrap">Service</TableHead>
-                <TableHead className="whitespace-nowrap">
+                {visibility.isVisible("date") && (
+<TableHead className="whitespace-nowrap">Date</TableHead>
+)}
+                {visibility.isVisible("status") && (
+<TableHead className="whitespace-nowrap">Status</TableHead>
+)}
+                {visibility.isVisible("tender") && (
+<TableHead className="whitespace-nowrap">Tender</TableHead>
+)}
+                {visibility.isVisible("tenderId") && (
+<TableHead className="whitespace-nowrap">Tender ID</TableHead>
+)}
+                {visibility.isVisible("department") && (
+<TableHead className="whitespace-nowrap">Department</TableHead>
+)}
+                {visibility.isVisible("location") && (
+<TableHead className="whitespace-nowrap">Location</TableHead>
+)}
+                {visibility.isVisible("platform") && (
+<TableHead className="whitespace-nowrap">Platform</TableHead>
+)}
+                {visibility.isVisible("workName") && (
+<TableHead className="whitespace-nowrap">Work Name</TableHead>
+)}
+                {visibility.isVisible("type") && (
+<TableHead className="whitespace-nowrap">Type</TableHead>
+)}
+                {visibility.isVisible("service") && (
+<TableHead className="whitespace-nowrap">Service</TableHead>
+)}
+                {visibility.isVisible("biddingLastDate") && (
+<TableHead className="whitespace-nowrap">
                   Bidding Last Date
                 </TableHead>
-                <TableHead className="whitespace-nowrap">Opening</TableHead>
-                <TableHead className="whitespace-nowrap text-right">
+)}
+                {visibility.isVisible("opening") && (
+<TableHead className="whitespace-nowrap">Opening</TableHead>
+)}
+                {visibility.isVisible("tenderFee") && (
+<TableHead className="whitespace-nowrap text-right">
                   Tender Fee
                 </TableHead>
-                <TableHead className="whitespace-nowrap text-right">
+)}
+                {visibility.isVisible("emd") && (
+<TableHead className="whitespace-nowrap text-right">
                   EMD
                 </TableHead>
-                <TableHead className="whitespace-nowrap text-right">
+)}
+                {visibility.isVisible("l1Doc") && (
+<TableHead className="whitespace-nowrap text-right">
                   L1
                 </TableHead>
-                <TableHead className="whitespace-nowrap text-right">
+)}
+                {visibility.isVisible("l2Doc") && (
+<TableHead className="whitespace-nowrap text-right">
                   L2
                 </TableHead>
-                <TableHead className="whitespace-nowrap text-right">
+)}
+                {visibility.isVisible("l3Doc") && (
+<TableHead className="whitespace-nowrap text-right">
                   L3
                 </TableHead>
-                <TableHead className="whitespace-nowrap text-right">
+)}
+                {visibility.isVisible("actions") && (
+<TableHead className="whitespace-nowrap text-right">
                   Actions
                 </TableHead>
+)}
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -180,10 +301,13 @@ export function TendersTable({
                   onClick={() => setSelectedTender(row)}
                   className="cursor-pointer hover:bg-zinc-50/70 transition-colors"
                 >
-                  <TableCell className="whitespace-nowrap">
+                  {visibility.isVisible("date") && (
+<TableCell className="whitespace-nowrap">
                     {formatDate(row.tenderDate)}
                   </TableCell>
-                  <TableCell className="whitespace-nowrap">
+)}
+                  {visibility.isVisible("status") && (
+<TableCell className="whitespace-nowrap">
                     <Badge
                       variant="outline"
                       className={statusVariantMap[row.status]}
@@ -191,52 +315,104 @@ export function TendersTable({
                       {formatEnum(row.status)}
                     </Badge>
                   </TableCell>
-                  <TableCell className="max-w-xs truncate font-medium">
+)}
+                  {visibility.isVisible("tender") && (
+<TableCell className="max-w-xs truncate font-medium">
                     {row.name}
                   </TableCell>
-                  <TableCell className="whitespace-nowrap">
+)}
+                  {visibility.isVisible("tenderId") && (
+<TableCell className="whitespace-nowrap">
                     {row.tenderId ?? "—"}
                   </TableCell>
-                  <TableCell className="whitespace-nowrap">
+)}
+                  {visibility.isVisible("department") && (
+<TableCell className="whitespace-nowrap">
                     {row.department ?? "—"}
                   </TableCell>
-                  <TableCell className="whitespace-nowrap">
+)}
+                  {visibility.isVisible("location") && (
+<TableCell className="whitespace-nowrap">
                     {[row.city, row.state].filter(Boolean).join(", ") || "—"}
                   </TableCell>
-                  <TableCell className="whitespace-nowrap">
+)}
+                  {visibility.isVisible("platform") && (
+<TableCell className="whitespace-nowrap">
                     {row.platform ?? "—"}
                   </TableCell>
-                  <TableCell className="max-w-xs truncate">
+)}
+                  {visibility.isVisible("workName") && (
+<TableCell className="max-w-xs truncate">
                     {row.workName ?? "—"}
                   </TableCell>
-                  <TableCell className="whitespace-nowrap">
+)}
+                  {visibility.isVisible("type") && (
+<TableCell className="whitespace-nowrap">
                     {formatEnum(row.workType)}
                   </TableCell>
-                  <TableCell className="whitespace-nowrap">
+)}
+                  {visibility.isVisible("service") && (
+<TableCell className="whitespace-nowrap">
                     {formatEnum(row.serviceType)}
                   </TableCell>
-                  <TableCell className="whitespace-nowrap">
+)}
+                  {visibility.isVisible("biddingLastDate") && (
+<TableCell className="whitespace-nowrap">
                     {formatDate(row.biddingLastDate)}
                   </TableCell>
-                  <TableCell className="whitespace-nowrap">
+)}
+                  {visibility.isVisible("opening") && (
+<TableCell className="whitespace-nowrap">
                     {formatDate(row.dateOfOpening)}
                   </TableCell>
-                  <TableCell className="whitespace-nowrap text-right font-mono">
+)}
+                  {visibility.isVisible("tenderFee") && (
+<TableCell className="whitespace-nowrap text-right font-mono">
                     {formatMoney(row.tenderFeeAmount)}
                   </TableCell>
-                  <TableCell className="whitespace-nowrap text-right font-mono">
+)}
+                  {visibility.isVisible("emd") && (
+<TableCell className="whitespace-nowrap text-right font-mono">
                     {formatMoney(row.emdAmount)}
                   </TableCell>
-                  <TableCell className="whitespace-nowrap text-right font-mono">
-                    {formatMoney(row.l1Amount)}
-                  </TableCell>
-                  <TableCell className="whitespace-nowrap text-right font-mono">
-                    {formatMoney(row.l2Amount)}
-                  </TableCell>
-                  <TableCell className="whitespace-nowrap text-right font-mono">
-                    {formatMoney(row.l3Amount)}
-                  </TableCell>
-                  <TableCell 
+)}
+                  {([
+                    { level: "L1", docPath: row.l1DocumentPath },
+                    { level: "L2", docPath: row.l2DocumentPath },
+                    { level: "L3", docPath: row.l3DocumentPath },
+                  ] as const).map(({ level, docPath }) => (
+                    <>{visibility.isVisible(`${level.toLowerCase()}Doc`) && (
+<TableCell
+                      key={level}
+                      className="whitespace-nowrap text-center"
+                      onClick={(e) => e.stopPropagation()}
+                    >
+                      {docPath ? (
+                        <a
+                          href={withBasePath(
+                            `/api/tender-documents?path=${encodeURIComponent(docPath)}`
+                          )}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          title={`View ${level} Document`}
+                          onClick={(e) => e.stopPropagation()}
+                        >
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            className="h-7 w-7 p-0 text-blue-600 hover:text-blue-700"
+                          >
+                            <Eye className="h-4 w-4" />
+                          </Button>
+                        </a>
+                      ) : (
+                        "—"
+                      )}
+                    </TableCell>
+)}</>
+                  ))}
+                  {visibility.isVisible("actions") && (
+<TableCell
                     className="whitespace-nowrap text-right"
                     onClick={(e) => e.stopPropagation()}
                   >
@@ -253,6 +429,7 @@ export function TendersTable({
                       View / Edit
                     </Button>
                   </TableCell>
+)}
                 </TableRow>
               ))}
             </TableBody>

@@ -21,6 +21,9 @@ const assetBaseSchema = z.object({
   responsiblePerson: cleanedString(120).optional().nullable(),
   responsiblePersonId: cleanedString(50).optional().nullable(),
 
+  regionId: optionalCuid,
+  office: cleanedString(200).optional().nullable(),
+
   status: z.nativeEnum(AssetStatus).default(AssetStatus.AVAILABLE),
   remarks: cleanedString(500).optional().nullable(),
 });
@@ -62,6 +65,7 @@ export const assetFilterSchema = z.object({
   category: z.string().optional(),
   status: z.nativeEnum(AssetStatus).optional(),
   yearOfPurchase: z.coerce.number().int().min(1900).optional(),
+  regionId: optionalCuid,
 });
 
 export const assetMovementCreateSchema = z.object({

@@ -25,6 +25,9 @@ import { createClient, updateClient } from "@/lib/actions/client";
 import { Plus, Pencil, Loader2, X, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { ErrorBanner, useErrorHandler } from "@/components/error-handling";
+import { useColumnVisibility } from "@/hooks/use-column-visibility";
+import { ColumnVisibilityMenu } from "@/components/ui/column-visibility-menu";
+import type { GridColumnDef } from "@/lib/column-visibility";
 
 interface ClientContact {
   id?: string;
@@ -51,8 +54,39 @@ interface ClientsTableProps {
   canManage: boolean;
 }
 
+
+const CLIENT_COLUMNS: GridColumnDef[] = [
+  {
+    key: "client",
+    label: "Client",
+    locked: true
+  },
+  {
+    key: "abbreviation",
+    label: "Abbreviation"
+  },
+  {
+    key: "address",
+    label: "Address"
+  },
+  {
+    key: "projects",
+    label: "Projects"
+  },
+  {
+    key: "contacts",
+    label: "Contacts"
+  },
+  {
+    key: "actions",
+    label: "Actions",
+    locked: true
+  }
+];
 export function ClientsTable({ clients, canManage }: ClientsTableProps) {
   const router = useRouter();
+  const visibility = useColumnVisibility("clients", CLIENT_COLUMNS);
+
   const [search, setSearch] = useState("");
   const [selectedClient, setSelectedClient] = useState<ClientRow | null>(null);
   const [createOpen, setCreateOpen] = useState(false);
@@ -71,8 +105,9 @@ export function ClientsTable({ clients, canManage }: ClientsTableProps) {
           onChange={(e) => setSearch(e.target.value)}
           className="max-w-xs"
         />
-        {canManage && (
-          <Button size="sm" onClick={() => setCreateOpen(true)}>
+        <ColumnVisibilityMenu columns={CLIENT_COLUMNS} visibility={visibility} />
+          {canManage && (
+        <Button size="sm" onClick={() => setCreateOpen(true)}>
             <Plus className="mr-1.5 h-3.5 w-3.5" />
             New client
           </Button>
@@ -84,18 +119,30 @@ export function ClientsTable({ clients, canManage }: ClientsTableProps) {
           <Table className="text-xs">
             <TableHeader className="sticky top-0 z-10 bg-white">
               <TableRow className="hover:bg-transparent">
-                <TableHead className="whitespace-nowrap">Client</TableHead>
-                <TableHead className="whitespace-nowrap">Abbreviation</TableHead>
-                <TableHead className="whitespace-nowrap">Address</TableHead>
-                <TableHead className="whitespace-nowrap">Projects</TableHead>
-                <TableHead className="whitespace-nowrap">Contacts</TableHead>
-                <TableHead className="whitespace-nowrap text-right">Actions</TableHead>
+                {visibility.isVisible("client") && (
+<TableHead className="whitespace-nowrap">Client</TableHead>
+)}
+                {visibility.isVisible("abbreviation") && (
+<TableHead className="whitespace-nowrap">Abbreviation</TableHead>
+)}
+                {visibility.isVisible("address") && (
+<TableHead className="whitespace-nowrap">Address</TableHead>
+)}
+                {visibility.isVisible("projects") && (
+<TableHead className="whitespace-nowrap">Projects</TableHead>
+)}
+                {visibility.isVisible("contacts") && (
+<TableHead className="whitespace-nowrap">Contacts</TableHead>
+)}
+                {visibility.isVisible("actions") && (
+<TableHead className="whitespace-nowrap text-right">Actions</TableHead>
+)}
               </TableRow>
             </TableHeader>
             <TableBody>
               {filtered.length === 0 ? (
                 <TableRow>
-                  <TableCell colSpan={6} className="py-8 text-center text-zinc-500">
+                  <TableCell colSpan={visibility.visibleCount} className="py-8 text-center text-zinc-500">
                     No clients found.
                   </TableCell>
                 </TableRow>
@@ -106,14 +153,25 @@ export function ClientsTable({ clients, canManage }: ClientsTableProps) {
                     onClick={() => setSelectedClient(client)}
                     className="cursor-pointer hover:bg-zinc-50/70 transition-colors"
                   >
-                    <TableCell className="whitespace-nowrap font-medium text-zinc-900">{client.name}</TableCell>
-                    <TableCell className="whitespace-nowrap font-mono">{client.abbreviation ?? "—"}</TableCell>
-                    <TableCell className="max-w-xs truncate">{client.address ?? "—"}</TableCell>
-                    <TableCell className="whitespace-nowrap">{client._count.projects}</TableCell>
-                    <TableCell className="whitespace-nowrap">
+                    {visibility.isVisible("client") && (
+<TableCell className="whitespace-nowrap font-medium text-zinc-900">{client.name}</TableCell>
+)}
+                    {visibility.isVisible("abbreviation") && (
+<TableCell className="whitespace-nowrap font-mono">{client.abbreviation ?? "—"}</TableCell>
+)}
+                    {visibility.isVisible("address") && (
+<TableCell className="max-w-xs truncate">{client.address ?? "—"}</TableCell>
+)}
+                    {visibility.isVisible("projects") && (
+<TableCell className="whitespace-nowrap">{client._count.projects}</TableCell>
+)}
+                    {visibility.isVisible("contacts") && (
+<TableCell className="whitespace-nowrap">
                       {client.contacts.length}
                     </TableCell>
-                    <TableCell
+)}
+                    {visibility.isVisible("actions") && (
+<TableCell
                       className="whitespace-nowrap text-right"
                       onClick={(e) => e.stopPropagation()}
                     >
@@ -132,6 +190,7 @@ export function ClientsTable({ clients, canManage }: ClientsTableProps) {
                         </Button>
                       )}
                     </TableCell>
+)}
                   </TableRow>
                 ))
               )}

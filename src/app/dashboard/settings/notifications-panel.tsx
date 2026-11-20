@@ -22,6 +22,7 @@ import {
 import { Plus, Trash2, Loader2, Zap, Bell } from "lucide-react";
 import { toast } from "sonner";
 import { ErrorBanner, useErrorHandler } from "@/components/error-handling";
+import { blockNegativeKeys, sanitizeNonNegativeValue } from "@/lib/non-negative-input";
 
 interface Rule {
   id: string;
@@ -339,8 +340,9 @@ function NotificationRuleForm({
               </label>
               <input
                 type="number"
+                    onKeyDown={blockNegativeKeys}
                 value={thresholdDays}
-                onChange={(e) => setThresholdDays(e.target.value)}
+                onChange={(e) => setThresholdDays(sanitizeNonNegativeValue(e.target.value))}
                 min={1}
                 max={365}
                 className="h-8 w-full rounded-md border border-zinc-200 px-3 text-xs"

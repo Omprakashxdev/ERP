@@ -29,6 +29,7 @@ import { WipWithComputed } from "@/types/wip";
 import { Plus, Trash2, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { ErrorBanner, useErrorHandler } from "@/components/error-handling";
+import { blockNegativeKeys, sanitizeNonNegativeValue } from "@/lib/non-negative-input";
 
 interface WipFormProps {
   wip?: WipWithComputed;
@@ -512,10 +513,12 @@ export function WipForm({ wip, mode, projects, staff, onClose }: WipFormProps) {
                   <Input
                     id="timeLimitMonths"
                     type="number"
+                    onKeyDown={blockNegativeKeys}
+                    min="0"
                     step="0.01"
                     value={form.timeLimitMonths}
                     onChange={(e) =>
-                      updateField("timeLimitMonths", e.target.value)
+                      updateField("timeLimitMonths", sanitizeNonNegativeValue(e.target.value))
                     }
                   />
                 </div>
@@ -569,10 +572,12 @@ export function WipForm({ wip, mode, projects, staff, onClose }: WipFormProps) {
                   <Input
                     id="securityDepositAmount"
                     type="number"
+                    onKeyDown={blockNegativeKeys}
+                    min="0"
                     step="0.01"
                     value={form.securityDepositAmount}
                     onChange={(e) =>
-                      updateField("securityDepositAmount", e.target.value)
+                      updateField("securityDepositAmount", sanitizeNonNegativeValue(e.target.value))
                     }
                   />
                 </div>
@@ -604,10 +609,12 @@ export function WipForm({ wip, mode, projects, staff, onClose }: WipFormProps) {
                   <Input
                     id="amountOfWorkDone"
                     type="number"
+                    onKeyDown={blockNegativeKeys}
+                    min="0"
                     step="0.01"
                     value={form.amountOfWorkDone}
                     onChange={(e) =>
-                      updateField("amountOfWorkDone", e.target.value)
+                      updateField("amountOfWorkDone", sanitizeNonNegativeValue(e.target.value))
                     }
                   />
                 </div>
@@ -619,10 +626,12 @@ export function WipForm({ wip, mode, projects, staff, onClose }: WipFormProps) {
                   <Input
                     id="finalProgressAmount"
                     type="number"
+                    onKeyDown={blockNegativeKeys}
+                    min="0"
                     step="0.01"
                     value={form.finalProgressAmount}
                     onChange={(e) =>
-                      updateField("finalProgressAmount", e.target.value)
+                      updateField("finalProgressAmount", sanitizeNonNegativeValue(e.target.value))
                     }
                   />
                 </div>
@@ -763,10 +772,12 @@ export function WipForm({ wip, mode, projects, staff, onClose }: WipFormProps) {
                           <Label className="text-xs" htmlFor="wip-amount">Amount (₹)</Label>
                           <Input id="wip-amount"
                             type="number"
+                    onKeyDown={blockNegativeKeys}
+                    min="0"
                             step="0.01"
                             value={form[amountKey]}
                             onChange={(e) =>
-                              updateField(amountKey, e.target.value)
+                              updateField(amountKey, sanitizeNonNegativeValue(e.target.value))
                             }
                           />
                         </div>
@@ -784,10 +795,12 @@ export function WipForm({ wip, mode, projects, staff, onClose }: WipFormProps) {
                           <Label className="text-xs" htmlFor="wip-saec-fee">SAEC fee (₹)</Label>
                           <Input id="wip-saec-fee"
                             type="number"
+                    onKeyDown={blockNegativeKeys}
+                    min="0"
                             step="0.01"
                             value={form[feeKey]}
                             onChange={(e) =>
-                              updateField(feeKey, e.target.value)
+                              updateField(feeKey, sanitizeNonNegativeValue(e.target.value))
                             }
                           />
                         </div>
@@ -795,10 +808,12 @@ export function WipForm({ wip, mode, projects, staff, onClose }: WipFormProps) {
                           <Label className="text-xs" htmlFor="wip-project-exp">Project exp (₹)</Label>
                           <Input id="wip-project-exp"
                             type="number"
+                    onKeyDown={blockNegativeKeys}
+                    min="0"
                             step="0.01"
                             value={form[expenseKey]}
                             onChange={(e) =>
-                              updateField(expenseKey, e.target.value)
+                              updateField(expenseKey, sanitizeNonNegativeValue(e.target.value))
                             }
                           />
                         </div>

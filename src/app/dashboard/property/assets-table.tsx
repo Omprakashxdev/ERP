@@ -33,6 +33,9 @@ import {
   History,
   FileText,
 } from "lucide-react";
+import { useColumnVisibility } from "@/hooks/use-column-visibility";
+import { ColumnVisibilityMenu } from "@/components/ui/column-visibility-menu";
+import type { GridColumnDef } from "@/lib/column-visibility";
 
 interface AssetsTableProps {
   rows: unknown[];
@@ -43,6 +46,7 @@ interface AssetsTableProps {
   filter: AssetFilterInput;
   masters?: MasterData;
   staff?: { id: string; name: string }[];
+  regions?: { id: string; name: string }[];
 }
 
 const statusVariantMap: Record<AssetStatus, string> = {
@@ -70,6 +74,72 @@ function formatQuantity(
   });
 }
 
+
+const ASSET_COLUMNS: GridColumnDef[] = [
+  {
+    key: "itemCode",
+    label: "Item Code",
+    locked: true
+  },
+  {
+    key: "securityCode",
+    label: "Security Code"
+  },
+  {
+    key: "name",
+    label: "Name",
+    locked: true
+  },
+  {
+    key: "category",
+    label: "Category"
+  },
+  {
+    key: "makeModel",
+    label: "Make / Model"
+  },
+  {
+    key: "year",
+    label: "Year"
+  },
+  {
+    key: "qty",
+    label: "Qty"
+  },
+  {
+    key: "remaining",
+    label: "Remaining"
+  },
+  {
+    key: "regionOffice",
+    label: "Region / Office"
+  },
+  {
+    key: "assignee",
+    label: "Assignee"
+  },
+  {
+    key: "responsible",
+    label: "Responsible"
+  },
+  {
+    key: "currentHolder",
+    label: "Current Holder"
+  },
+  {
+    key: "billsWarranty",
+    label: "Bills & Warranty"
+  },
+  {
+    key: "status",
+    label: "Status"
+  },
+  {
+    key: "actions",
+    label: "Actions",
+    locked: true
+  }
+];
 export function AssetsTable({
   rows,
   page,
@@ -79,8 +149,11 @@ export function AssetsTable({
   filter,
   masters,
   staff,
+  regions,
 }: AssetsTableProps) {
   const router = useRouter();
+  const visibility = useColumnVisibility("assets", ASSET_COLUMNS);
+
   const [selectedAsset, setSelectedAsset] = useState<AssetWithComputed | null>(
     null
   );
@@ -97,6 +170,7 @@ export function AssetsTable({
     if (filter.status) params.set("status", filter.status);
     if (filter.yearOfPurchase)
       params.set("yearOfPurchase", String(filter.yearOfPurchase));
+    if (filter.regionId) params.set("regionId", filter.regionId);
     if (newPage > 1) params.set("page", String(newPage));
     return params.toString() ? `?${params.toString()}` : "";
   }
@@ -105,6 +179,7 @@ export function AssetsTable({
     <div className="space-y-4">
       <div className="flex items-center justify-between">
         <h2 className="text-sm font-medium text-zinc-600">Assets</h2>
+        <ColumnVisibilityMenu columns={ASSET_COLUMNS} visibility={visibility} />
         <Button size="sm" onClick={() => setCreateAssetOpen(true)}>
           <Plus className="mr-1.5 h-3.5 w-3.5" />
           New asset
@@ -132,20 +207,51 @@ export function AssetsTable({
           <Table className="text-xs">
             <TableHeader className="sticky top-0 z-10 bg-white">
               <TableRow className="hover:bg-transparent">
-                <TableHead className="whitespace-nowrap">Item Code</TableHead>
-                <TableHead className="whitespace-nowrap">Security Code</TableHead>
-                <TableHead className="whitespace-nowrap">Name</TableHead>
-                <TableHead className="whitespace-nowrap">Category</TableHead>
-                <TableHead className="whitespace-nowrap">Make / Model</TableHead>
-                <TableHead className="whitespace-nowrap">Year</TableHead>
-                <TableHead className="whitespace-nowrap text-right">Qty</TableHead>
-                <TableHead className="whitespace-nowrap text-right">Remaining</TableHead>
-                <TableHead className="whitespace-nowrap">Assignee</TableHead>
-                <TableHead className="whitespace-nowrap">Responsible</TableHead>
-                <TableHead className="whitespace-nowrap">Current Holder</TableHead>
-                <TableHead className="whitespace-nowrap">Bills & Warranty</TableHead>
-                <TableHead className="whitespace-nowrap">Status</TableHead>
-                <TableHead className="whitespace-nowrap text-right">Actions</TableHead>
+                {visibility.isVisible("itemCode") && (
+<TableHead className="whitespace-nowrap">Item Code</TableHead>
+)}
+                {visibility.isVisible("securityCode") && (
+<TableHead className="whitespace-nowrap">Security Code</TableHead>
+)}
+                {visibility.isVisible("name") && (
+<TableHead className="whitespace-nowrap">Name</TableHead>
+)}
+                {visibility.isVisible("category") && (
+<TableHead className="whitespace-nowrap">Category</TableHead>
+)}
+                {visibility.isVisible("makeModel") && (
+<TableHead className="whitespace-nowrap">Make / Model</TableHead>
+)}
+                {visibility.isVisible("year") && (
+<TableHead className="whitespace-nowrap">Year</TableHead>
+)}
+                {visibility.isVisible("qty") && (
+<TableHead className="whitespace-nowrap text-right">Qty</TableHead>
+)}
+                {visibility.isVisible("remaining") && (
+<TableHead className="whitespace-nowrap text-right">Remaining</TableHead>
+)}
+                {visibility.isVisible("regionOffice") && (
+<TableHead className="whitespace-nowrap">Region / Office</TableHead>
+)}
+                {visibility.isVisible("assignee") && (
+<TableHead className="whitespace-nowrap">Assignee</TableHead>
+)}
+                {visibility.isVisible("responsible") && (
+<TableHead className="whitespace-nowrap">Responsible</TableHead>
+)}
+                {visibility.isVisible("currentHolder") && (
+<TableHead className="whitespace-nowrap">Current Holder</TableHead>
+)}
+                {visibility.isVisible("billsWarranty") && (
+<TableHead className="whitespace-nowrap">Bills & Warranty</TableHead>
+)}
+                {visibility.isVisible("status") && (
+<TableHead className="whitespace-nowrap">Status</TableHead>
+)}
+                {visibility.isVisible("actions") && (
+<TableHead className="whitespace-nowrap text-right">Actions</TableHead>
+)}
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -155,26 +261,41 @@ export function AssetsTable({
                   onClick={() => setSelectedAsset(row)}
                   className="cursor-pointer hover:bg-zinc-50/70 transition-colors"
                 >
-                  <TableCell className="whitespace-nowrap font-medium">
+                  {visibility.isVisible("itemCode") && (
+<TableCell className="whitespace-nowrap font-medium">
                     {row.itemCode}
                   </TableCell>
-                  <TableCell className="whitespace-nowrap font-mono text-zinc-600">
+)}
+                  {visibility.isVisible("securityCode") && (
+<TableCell className="whitespace-nowrap font-mono text-zinc-600">
                     {row.securityCode || "—"}
                   </TableCell>
-                  <TableCell className="whitespace-nowrap font-medium text-zinc-900">{row.name}</TableCell>
-                  <TableCell className="whitespace-nowrap">
+)}
+                  {visibility.isVisible("name") && (
+<TableCell className="whitespace-nowrap font-medium text-zinc-900">{row.name}</TableCell>
+)}
+                  {visibility.isVisible("category") && (
+<TableCell className="whitespace-nowrap">
                     {row.category ?? "—"}
                   </TableCell>
-                  <TableCell className="whitespace-nowrap">
+)}
+                  {visibility.isVisible("makeModel") && (
+<TableCell className="whitespace-nowrap">
                     {[row.make, row.model].filter(Boolean).join(" / ") || "—"}
                   </TableCell>
-                  <TableCell className="whitespace-nowrap font-mono">
+)}
+                  {visibility.isVisible("year") && (
+<TableCell className="whitespace-nowrap font-mono">
                     {row.yearOfPurchase ?? "—"}
                   </TableCell>
-                  <TableCell className="whitespace-nowrap text-right font-mono">
+)}
+                  {visibility.isVisible("qty") && (
+<TableCell className="whitespace-nowrap text-right font-mono">
                     {formatQuantity(row.quantity)}
                   </TableCell>
-                  <TableCell className="whitespace-nowrap text-right font-mono">
+)}
+                  {visibility.isVisible("remaining") && (
+<TableCell className="whitespace-nowrap text-right font-mono">
                     <span
                       className={
                         Number(row.remainingQuantity) === 0
@@ -185,7 +306,21 @@ export function AssetsTable({
                       {formatQuantity(row.remainingQuantity)}
                     </span>
                   </TableCell>
-                  <TableCell className="whitespace-nowrap">
+)}
+                  {visibility.isVisible("regionOffice") && (
+<TableCell className="whitespace-nowrap">
+                    <div className="flex flex-col">
+                      <span className="font-medium text-zinc-800">
+                        {row.region?.name || "—"}
+                      </span>
+                      {row.office && (
+                        <span className="text-xs text-zinc-500">{row.office}</span>
+                      )}
+                    </div>
+                  </TableCell>
+)}
+                  {visibility.isVisible("assignee") && (
+<TableCell className="whitespace-nowrap">
                     <div className="flex flex-col">
                       <span className="font-medium text-zinc-800">
                         {row.assignee || "—"}
@@ -197,13 +332,19 @@ export function AssetsTable({
                       )}
                     </div>
                   </TableCell>
-                  <TableCell className="whitespace-nowrap">
+)}
+                  {visibility.isVisible("responsible") && (
+<TableCell className="whitespace-nowrap">
                     {row.responsiblePerson ?? "—"}
                   </TableCell>
-                  <TableCell className="whitespace-nowrap">
+)}
+                  {visibility.isVisible("currentHolder") && (
+<TableCell className="whitespace-nowrap">
                     {row.currentHolder?.name ?? "—"}
                   </TableCell>
-                  <TableCell
+)}
+                  {visibility.isVisible("billsWarranty") && (
+<TableCell
                     className="whitespace-nowrap"
                     onClick={(e) => e.stopPropagation()}
                   >
@@ -230,7 +371,9 @@ export function AssetsTable({
                       <span className="text-xs text-zinc-500">No doc</span>
                     )}
                   </TableCell>
-                  <TableCell className="whitespace-nowrap">
+)}
+                  {visibility.isVisible("status") && (
+<TableCell className="whitespace-nowrap">
                     <Badge
                       variant="outline"
                       className={statusVariantMap[row.status]}
@@ -238,7 +381,9 @@ export function AssetsTable({
                       {formatEnum(row.status)}
                     </Badge>
                   </TableCell>
-                  <TableCell
+)}
+                  {visibility.isVisible("actions") && (
+<TableCell
                     className="whitespace-nowrap text-right"
                     onClick={(e) => e.stopPropagation()}
                   >
@@ -281,6 +426,7 @@ export function AssetsTable({
                       </Button>
                     </div>
                   </TableCell>
+)}
                 </TableRow>
               ))}
             </TableBody>
@@ -328,6 +474,7 @@ export function AssetsTable({
           mode="edit"
           masters={masters}
           staff={staff}
+          regions={regions}
           onClose={() => setSelectedAsset(null)}
         />
       )}
@@ -349,7 +496,7 @@ export function AssetsTable({
       )}
 
       {createAssetOpen && (
-        <AssetForm mode="create" masters={masters} staff={staff} onClose={() => setCreateAssetOpen(false)} />
+        <AssetForm mode="create" masters={masters} staff={staff} regions={regions} onClose={() => setCreateAssetOpen(false)} />
       )}
     </div>
   );

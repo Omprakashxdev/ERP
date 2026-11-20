@@ -30,6 +30,7 @@ import {
   moveProgressTemplateItem,
 } from "@/lib/actions/progress-activity";
 import { toast } from "sonner";
+import { blockNegativeKeys, sanitizeNonNegativeValue } from "@/lib/non-negative-input";
 import {
   Plus,
   Pencil,
@@ -349,9 +350,10 @@ export function TemplateItems({
               <Input
                 id="ti-order"
                 type="number"
+                    onKeyDown={blockNegativeKeys}
                 min={0}
                 value={order}
-                onChange={(e) => setOrder(e.target.value)}
+                onChange={(e) => setOrder(sanitizeNonNegativeValue(e.target.value))}
               />
             </div>
             <div className="flex justify-end gap-2 border-t pt-4">

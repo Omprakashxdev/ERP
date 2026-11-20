@@ -1,20 +1,20 @@
 import { z } from "zod";
 import { Prisma, ProjectStatus } from "@prisma/client";
-import { money } from "./shared";
+import { positiveMoney } from "./shared";
 
 export const fundFlowCreateSchema = z.object({
   projectId: z.string().cuid(),
-  miscExp: money.default(new Prisma.Decimal("0.00")),
-  staffExp: money.default(new Prisma.Decimal("0.00")),
-  teamLeaderExp: money.default(new Prisma.Decimal("0.00")),
-  residentialEngineerExp: money.default(new Prisma.Decimal("0.00")),
-  designEngineerExp: money.default(new Prisma.Decimal("0.00")),
-  siteEngineerExp: money.default(new Prisma.Decimal("0.00")),
-  totalProjectCost: money.default(new Prisma.Decimal("0.00")),
-  completedWorkAmt: money.default(new Prisma.Decimal("0.00")),
+  miscExp: positiveMoney.default(new Prisma.Decimal("0.00")),
+  staffExp: positiveMoney.default(new Prisma.Decimal("0.00")),
+  teamLeaderExp: positiveMoney.default(new Prisma.Decimal("0.00")),
+  residentialEngineerExp: positiveMoney.default(new Prisma.Decimal("0.00")),
+  designEngineerExp: positiveMoney.default(new Prisma.Decimal("0.00")),
+  siteEngineerExp: positiveMoney.default(new Prisma.Decimal("0.00")),
+  totalProjectCost: positiveMoney.default(new Prisma.Decimal("0.00")),
+  completedWorkAmt: positiveMoney.default(new Prisma.Decimal("0.00")),
   feePercentage: z.number().min(0).max(100).optional().nullable(),
-  proposedDueBillAmount: money.default(new Prisma.Decimal("0.00")),
-  feeReceived: money.default(new Prisma.Decimal("0.00")),
+  proposedDueBillAmount: positiveMoney.default(new Prisma.Decimal("0.00")),
+  feeReceived: positiveMoney.default(new Prisma.Decimal("0.00")),
   distributionStartMonth: z.number().int().min(1).max(12).optional().nullable(),
   distributionStartYear: z.number().int().min(2020).max(2100).optional().nullable(),
 });

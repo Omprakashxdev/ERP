@@ -35,6 +35,7 @@ import type { MasterData } from "@/lib/master-data";
 import { Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { ErrorBanner, useErrorHandler } from "@/components/error-handling";
+import { blockNegativeKeys, sanitizeNonNegativeValue } from "@/lib/non-negative-input";
 
 interface PaymentScheduleFormProps {
   paymentSchedule?: PaymentSchedule;
@@ -297,10 +298,11 @@ export function PaymentScheduleForm({
                 <Input
                   id="amount"
                   type="number"
+                    onKeyDown={blockNegativeKeys}
                   step="0.01"
                   min="0"
                   value={form.amount}
-                  onChange={(e) => updateField("amount", e.target.value)}
+                  onChange={(e) => updateField("amount", sanitizeNonNegativeValue(e.target.value))}
                 />
               </div>
 

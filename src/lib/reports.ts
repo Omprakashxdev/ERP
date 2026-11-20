@@ -1165,14 +1165,14 @@ async function runTadaClaim(params?: { dateFrom?: Date; dateTo?: Date }) {
     take: 500,
   });
   return {
-    columns: ["Employee", "Designation", "From", "To", "Location", "Purpose", "Total ₹", "Status"],
+    columns: ["Employee", "Designation", "From", "To", "Location", "Exp Summary", "Total ₹", "Status"],
     rows: claims.map((c) => ({
       Employee: c.staff.name,
       Designation: c.staff.designation ?? "—",
       From: c.fromDate,
       To: c.toDate,
       Location: c.location,
-      Purpose: c.tourPurpose,
+      "Exp Summary": c.tourPurpose,
       "Total ₹": Number(c.totalClaimAmount),
       Status: c.status,
     })),
@@ -1192,10 +1192,10 @@ async function runTadaPendingApproval(_params?: { dateFrom?: Date; dateTo?: Date
     take: 500,
   });
   return {
-    columns: ["Employee", "Purpose", "Total ₹", "Status", "Submitted"],
+    columns: ["Employee", "Exp Summary", "Total ₹", "Status", "Submitted"],
     rows: claims.map((c) => ({
       Employee: c.staff.name,
-      Purpose: c.tourPurpose,
+      "Exp Summary": c.tourPurpose,
       "Total ₹": Number(c.totalClaimAmount),
       Status: c.status,
       Submitted: c.createdAt,
@@ -1909,11 +1909,11 @@ async function runTadaRejected(_params?: { dateFrom?: Date; dateTo?: Date }) {
     take: 500,
   });
   return {
-    columns: ["Employee", "Designation", "Purpose", "Total ₹", "Rejected Reason", "Date"],
+    columns: ["Employee", "Designation", "Exp Summary", "Total ₹", "Rejected Reason", "Date"],
     rows: claims.map((c) => ({
       Employee: c.staff.name,
       Designation: c.staff.designation ?? "—",
-      Purpose: c.tourPurpose,
+      "Exp Summary": c.tourPurpose,
       "Total ₹": Number(c.totalClaimAmount),
       "Rejected Reason": c.rejectedReason ?? "—",
       Date: c.createdAt,
@@ -1932,10 +1932,10 @@ async function runTadaApproved(_params?: { dateFrom?: Date; dateTo?: Date }) {
     orderBy: { managerApprovedAt: "desc" },
   });
   return {
-    columns: ["Employee", "Purpose", "Total ₹", "Status", "Approved At"],
+    columns: ["Employee", "Exp Summary", "Total ₹", "Status", "Approved At"],
     rows: claims.map((c) => ({
       Employee: c.staff.name,
-      Purpose: c.tourPurpose,
+      "Exp Summary": c.tourPurpose,
       "Total ₹": Number(c.totalClaimAmount),
       Status: c.status,
       "Approved At": c.managerApprovedAt ?? "—",
@@ -1953,10 +1953,10 @@ async function runTadaAdvanceAdjustment(_params?: { dateFrom?: Date; dateTo?: Da
     take: 500,
   });
   return {
-    columns: ["Employee", "Purpose", "Advance", "Adjusted", "Balance"],
+    columns: ["Employee", "Exp Summary", "Advance", "Adjusted", "Balance"],
     rows: claims.map((c) => ({
       Employee: c.staff.name,
-      Purpose: c.tourPurpose,
+      "Exp Summary": c.tourPurpose,
       Advance: c.advanceAmount ? Number(c.advanceAmount) : 0,
       Adjusted: c.adjustedAmount ? Number(c.adjustedAmount) : 0,
       Balance: c.balanceAmount ? Number(c.balanceAmount) : (c.advanceAmount ? Number(c.advanceAmount) - (c.adjustedAmount ? Number(c.adjustedAmount) : 0) : 0),
@@ -1978,11 +1978,11 @@ async function runTadaPayment(_params?: { dateFrom?: Date; dateTo?: Date }) {
     orderBy: { paidAt: "desc" },
   });
   return {
-    columns: ["Payment Date", "Employee", "Purpose", "Amount", "Payment Mode"],
+    columns: ["Payment Date", "Employee", "Exp Summary", "Amount", "Payment Mode"],
     rows: claims.map((c) => ({
       "Payment Date": c.paidAt ?? "—",
       Employee: c.staff.name,
-      Purpose: c.tourPurpose,
+      "Exp Summary": c.tourPurpose,
       Amount: Number(c.totalClaimAmount),
       "Payment Mode": c.paymentMode ?? "—",
     })),
@@ -2068,10 +2068,10 @@ async function runTadaOverdueClaim(_params?: { dateFrom?: Date; dateTo?: Date })
     take: 500,
   });
   return {
-    columns: ["Employee", "Purpose", "Tour End Date", "Days Since Tour", "Amount", "Status"],
+    columns: ["Employee", "Exp Summary", "Tour End Date", "Days Since Tour", "Amount", "Status"],
     rows: claims.map((c) => ({
       Employee: c.staff.name,
-      Purpose: c.tourPurpose,
+      "Exp Summary": c.tourPurpose,
       "Tour End Date": c.toDate,
       "Days Since Tour": Math.floor((now.getTime() - new Date(c.toDate).getTime()) / 86400000),
       Amount: Number(c.totalClaimAmount),

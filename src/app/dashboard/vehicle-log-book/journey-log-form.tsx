@@ -33,6 +33,7 @@ import { FileUploadField } from "@/components/ui/file-upload-field";
 import { Loader2, X, Plus } from "lucide-react";
 import { toast } from "sonner";
 import { ErrorBanner, useErrorHandler } from "@/components/error-handling";
+import { blockNegativeKeys, sanitizeNonNegativeValue } from "@/lib/non-negative-input";
 
 type FuelFillForm = {
   expense: string;
@@ -630,9 +631,11 @@ export function JourneyLogForm({
                 <Input
                   id="startKm"
                   type="number"
+                    onKeyDown={blockNegativeKeys}
+                    min="0"
                   step="0.01"
                   value={form.startKm}
-                  onChange={(e) => updateField("startKm", e.target.value)}
+                  onChange={(e) => updateField("startKm", sanitizeNonNegativeValue(e.target.value))}
                 />
               </div>
 
@@ -641,9 +644,11 @@ export function JourneyLogForm({
                 <Input
                   id="endKm"
                   type="number"
+                    onKeyDown={blockNegativeKeys}
+                    min="0"
                   step="0.01"
                   value={form.endKm}
-                  onChange={(e) => updateField("endKm", e.target.value)}
+                  onChange={(e) => updateField("endKm", sanitizeNonNegativeValue(e.target.value))}
                 />
               </div>
 
@@ -729,10 +734,12 @@ export function JourneyLogForm({
                             <Input
                               id={`fuel-expense-${index}`}
                               type="number"
+                    onKeyDown={blockNegativeKeys}
+                    min="0"
                               step="0.01"
                               value={fill.expense}
                               onChange={(e) =>
-                                updateFuelFill(index, "expense", e.target.value)
+                                updateFuelFill(index, "expense", sanitizeNonNegativeValue(e.target.value))
                               }
                             />
                           </div>
@@ -743,10 +750,12 @@ export function JourneyLogForm({
                             <Input
                               id={`fuel-litres-${index}`}
                               type="number"
+                    onKeyDown={blockNegativeKeys}
+                    min="0"
                               step="0.01"
                               value={fill.litres}
                               onChange={(e) =>
-                                updateFuelFill(index, "litres", e.target.value)
+                                updateFuelFill(index, "litres", sanitizeNonNegativeValue(e.target.value))
                               }
                             />
                           </div>
@@ -757,10 +766,12 @@ export function JourneyLogForm({
                             <Input
                               id={`fuel-rate-${index}`}
                               type="number"
+                    onKeyDown={blockNegativeKeys}
+                    min="0"
                               step="0.01"
                               value={fill.rate}
                               onChange={(e) =>
-                                updateFuelFill(index, "rate", e.target.value)
+                                updateFuelFill(index, "rate", sanitizeNonNegativeValue(e.target.value))
                               }
                             />
                           </div>
@@ -806,9 +817,11 @@ export function JourneyLogForm({
                 <Input
                   id="serviceExpense"
                   type="number"
+                    onKeyDown={blockNegativeKeys}
+                    min="0"
                   step="0.01"
                   value={form.serviceExpense}
-                  onChange={(e) => updateField("serviceExpense", e.target.value)}
+                  onChange={(e) => updateField("serviceExpense", sanitizeNonNegativeValue(e.target.value))}
                 />
               </div>
 
@@ -849,9 +862,11 @@ export function JourneyLogForm({
                 <Input
                   id="maintenanceExpense"
                   type="number"
+                    onKeyDown={blockNegativeKeys}
+                    min="0"
                   step="0.01"
                   value={form.maintenanceExpense}
-                  onChange={(e) => updateField("maintenanceExpense", e.target.value)}
+                  onChange={(e) => updateField("maintenanceExpense", sanitizeNonNegativeValue(e.target.value))}
                 />
               </div>
 
@@ -892,9 +907,11 @@ export function JourneyLogForm({
                 <Input
                   id="taxExpense"
                   type="number"
+                    onKeyDown={blockNegativeKeys}
+                    min="0"
                   step="0.01"
                   value={form.taxExpense}
-                  onChange={(e) => updateField("taxExpense", e.target.value)}
+                  onChange={(e) => updateField("taxExpense", sanitizeNonNegativeValue(e.target.value))}
                 />
               </div>
 
@@ -903,9 +920,11 @@ export function JourneyLogForm({
                 <Input
                   id="fastagBalance"
                   type="number"
+                    onKeyDown={blockNegativeKeys}
+                    min="0"
                   step="0.01"
                   value={form.fastagBalance}
-                  onChange={(e) => updateField("fastagBalance", e.target.value)}
+                  onChange={(e) => updateField("fastagBalance", sanitizeNonNegativeValue(e.target.value))}
                 />
               </div>
 

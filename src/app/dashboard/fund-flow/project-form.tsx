@@ -34,6 +34,7 @@ import { cn } from "@/lib/utils";
 import { Plus, Trash2, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { ErrorBanner, useErrorHandler } from "@/components/error-handling";
+import { blockNegativeKeys, sanitizeNonNegativeValue } from "@/lib/non-negative-input";
 
 interface ProjectFormProps {
   project?: FundFlowWithComputed;
@@ -642,10 +643,12 @@ export function ProjectForm({ project, mode, onClose, embedded }: ProjectFormPro
                     <Input
                       id="timeLimitMonths"
                       type="number"
+                    onKeyDown={blockNegativeKeys}
+                    min="0"
                       step="0.01"
                       value={form.timeLimitMonths}
                       onChange={(e) =>
-                        handleNumberInput("timeLimitMonths", e.target.value)
+                        handleNumberInput("timeLimitMonths", sanitizeNonNegativeValue(e.target.value))
                       }
                       required
                     />
@@ -658,10 +661,12 @@ export function ProjectForm({ project, mode, onClose, embedded }: ProjectFormPro
                     <Input
                       id="additionalTimeMonths"
                       type="number"
+                    onKeyDown={blockNegativeKeys}
+                    min="0"
                       step="0.01"
                       value={form.additionalTimeMonths}
                       onChange={(e) =>
-                        handleNumberInput("additionalTimeMonths", e.target.value)
+                        handleNumberInput("additionalTimeMonths", sanitizeNonNegativeValue(e.target.value))
                       }
                     />
                   </div>
@@ -714,10 +719,12 @@ export function ProjectForm({ project, mode, onClose, embedded }: ProjectFormPro
                     <Input
                       id="estimatedCost"
                       type="number"
+                    onKeyDown={blockNegativeKeys}
+                    min="0"
                       step="0.01"
                       value={form.estimatedCost}
                       onChange={(e) =>
-                        updateField("estimatedCost", e.target.value)
+                        updateField("estimatedCost", sanitizeNonNegativeValue(e.target.value))
                       }
                     />
                   </div>
@@ -807,12 +814,13 @@ export function ProjectForm({ project, mode, onClose, embedded }: ProjectFormPro
                         <Label className="text-xs">Allocation</Label>
                         <Input
                           type="number"
+                    onKeyDown={blockNegativeKeys}
                           step="0.01"
                           min="0"
                           max="1"
                           value={row.allocation}
                           onChange={(e) =>
-                            updateAssignment(index, { allocation: e.target.value })
+                            updateAssignment(index, { allocation: sanitizeNonNegativeValue(e.target.value) })
                           }
                           placeholder="0–1"
                         />
@@ -879,13 +887,14 @@ export function ProjectForm({ project, mode, onClose, embedded }: ProjectFormPro
                         <Label className="text-xs">%</Label>
                         <Input
                           type="number"
+                    onKeyDown={blockNegativeKeys}
                           step="0.01"
                           min="0"
                           max="100"
                           className="w-20"
                           value={row.percentage}
                           onChange={(e) =>
-                            updateFeeStage(index, { percentage: e.target.value })
+                            updateFeeStage(index, { percentage: sanitizeNonNegativeValue(e.target.value) })
                           }
                         />
                       </div>
@@ -894,11 +903,13 @@ export function ProjectForm({ project, mode, onClose, embedded }: ProjectFormPro
                         <Label className="text-xs">Amount (₹)</Label>
                         <Input
                           type="number"
+                    onKeyDown={blockNegativeKeys}
+                    min="0"
                           step="0.01"
                           className="w-28"
                           value={row.amount}
                           onChange={(e) =>
-                            updateFeeStage(index, { amount: e.target.value })
+                            updateFeeStage(index, { amount: sanitizeNonNegativeValue(e.target.value) })
                           }
                         />
                       </div>

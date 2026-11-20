@@ -1,6 +1,7 @@
 import { Suspense } from "react";
 import { redirect } from "next/navigation";
 import { auth } from "@/lib/auth";
+import { prisma } from "@/lib/prisma";
 import { getAssets } from "@/lib/actions/asset";
 import { getStaff } from "@/lib/actions/staff";
 import { serialize } from "@/lib/utils";
@@ -20,6 +21,7 @@ interface AssetsPageProps {
     category?: string;
     status?: string;
     yearOfPurchase?: string;
+    regionId?: string;
     page?: string;
   }>;
 }
@@ -43,12 +45,14 @@ export default async function AssetsPage({
     yearOfPurchase: params.yearOfPurchase
       ? Number(params.yearOfPurchase)
       : undefined,
+    regionId: params.regionId,
   };
 
-  const [assetsResult, masters, staffResult] = await Promise.all([
+  const [assetsResult, masters, staffResult, regions] = await Promise.all([
     getAssets(filter, page, pageSize),
     fetchAllMasters(),
     getStaff(),
+    prisma.region.findMany({ orderBy: { name: "asc" } }),
   ]);
   const masterData = masters as unknown as MasterData;
   const staff = staffResult.success ? (staffResult.data ?? []) : [];
@@ -77,7 +81,7 @@ export default async function AssetsPage({
 
       <Card className="shadow-sm">
         <CardContent className="p-4">
-          <AssetsFilters initialFilter={filter} />
+          <AssetsFilters initialFilter={filter} regions={serialize(regions) as never} />
         </CardContent>
       </Card>
 
@@ -91,6 +95,7 @@ export default async function AssetsPage({
           filter={filter}
           masters={masterData}
           staff={serialize(staff) as { id: string; name: string }[]}
+          regions={serialize(regions) as never}
         />
       ) : (
         <Card className="shadow-sm">

@@ -18,6 +18,7 @@ import {
   TadaClaimFilterInput,
   TadaApprovalInput,
 } from "@/lib/schemas/tada-bills";
+import { z } from "zod";
 import { buildTadaClaimWhere } from "@/lib/queries/tada-bills";
 import { TadaClaimStatus } from "@prisma/client";
 import { Prisma } from "@prisma/client";
@@ -59,17 +60,64 @@ export async function createTadaClaim(
         totalClaimAmount,
         adjustedAmount: parsed.advanceAmount ? new Prisma.Decimal("0.00") : null,
         balanceAmount,
-        status: TadaClaimStatus.SUBMITTED,
+        // New claims always start as drafts — the employee reviews and
+        // explicitly submits via submitTadaClaim, which performs the
+        // manager auto-route.
+        status: TadaClaimStatus.DRAFT,
       },
     });
 
+    await audit(user.id, "create", "TadaClaim", claim.id, {
+      staffId: parsed.staffId,
+      totalClaimAmount: totalClaimAmount.toString(),
+      autoRouted: false,
+    });
+
+    revalidatePath("/dashboard/tada-bills");
+    return { id: claim.id };
+  });
+}
+
+// Step 2 of the create flow: a saved DRAFT is explicitly submitted into
+// the approval queue. Only DRAFT claims may be submitted — claims in any
+// later stage stay untouched. The manager auto-route that previously ran
+// at create time now runs here so drafts never reach approvers.
+export async function submitTadaClaim(
+  id: string
+): Promise<ActionResult<{ id: string; status: string }>> {
+  return withPermission("tadaBills", "create", async (user) => {
+    if (!z.string().cuid().safeParse(id).success) {
+      throw new Error("Invalid claim id");
+    }
+    await checkRateLimit(user.id);
+
+    const existing = await prisma.tadaClaim.findUnique({
+      where: { id },
+      select: {
+        status: true,
+        staff: { select: { reportingManagerId: true } },
+      },
+    });
+    if (!existing) throw new Error("TADA claim not found");
+    if (existing.status !== TadaClaimStatus.DRAFT) {
+      throw new Error(
+        `Only draft claims can be submitted — this claim is currently ` +
+        `${existing.status.replace(/_/g, " ")}.`
+      );
+    }
+
+    const claim = await prisma.tadaClaim.update({
+      where: { id },
+      data: { status: TadaClaimStatus.SUBMITTED },
+    });
+
     // Auto-route to reporting manager
-    if (staffRecord?.reportingManagerId) {
+    if (existing.staff?.reportingManagerId) {
       await prisma.forwardRecord.create({
         data: {
           entityType: "TADA_CLAIM",
           entityId: claim.id,
-          toStaffId: staffRecord.reportingManagerId,
+          toStaffId: existing.staff.reportingManagerId,
           fromUserId: user.id,
           remarks: "Auto-routed to reporting manager",
           status: "PENDING",
@@ -77,14 +125,13 @@ export async function createTadaClaim(
       });
     }
 
-    await audit(user.id, "create", "TadaClaim", claim.id, {
-      staffId: parsed.staffId,
-      totalClaimAmount: totalClaimAmount.toString(),
-      autoRouted: true,
+    await audit(user.id, "update", "TadaClaim", claim.id, {
+      action: "submit",
+      status: claim.status,
     });
 
     revalidatePath("/dashboard/tada-bills");
-    return { id: claim.id };
+    return { id: claim.id, status: claim.status };
   });
 }
 

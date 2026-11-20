@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { tadaClaimCreateSchema } from "@/lib/schemas/tada-bills";
+import { tadaClaimCreateSchema, tadaClaimUpdateSchema } from "@/lib/schemas/tada-bills";
 
 const validBase = {
   staffId: "clxxxxxxxxxxxxxxxxxxxxxxxxx",
@@ -56,5 +56,55 @@ describe("Fix 1 (TADA): positiveMoney validation on TADA claims", () => {
       advanceAmount: -500,
     });
     expect(result.success).toBe(false);
+  });
+});
+
+describe("CR step 1 — non-negative validation on every TADA amount field", () => {
+  const amountFields = [
+    "travelExpense",
+    "accommodationExp",
+    "foodExpense",
+    "localConveyance",
+    "otherExpense",
+    "advanceAmount",
+  ] as const;
+
+  for (const field of amountFields) {
+    it(`create: negative ${field} fails`, () => {
+      const result = tadaClaimCreateSchema.safeParse({
+        ...validBase,
+        [field]: -26,
+      });
+      expect(result.success).toBe(false);
+    });
+
+    it(`create: string negative ${field} fails`, () => {
+      const result = tadaClaimCreateSchema.safeParse({
+        ...validBase,
+        [field]: "-1000",
+      });
+      expect(result.success).toBe(false);
+    });
+
+    it(`update: negative ${field} fails`, () => {
+      const result = tadaClaimUpdateSchema.safeParse({
+        id: "clxxxxxxxxxxxxxxxxxxxxxxxxx",
+        [field]: -0.01,
+      });
+      expect(result.success).toBe(false);
+    });
+  }
+
+  it("zero on every amount field still passes", () => {
+    const result = tadaClaimCreateSchema.safeParse({
+      ...validBase,
+      travelExpense: 0,
+      accommodationExp: 0,
+      foodExpense: 0,
+      localConveyance: 0,
+      otherExpense: 0,
+      advanceAmount: 0,
+    });
+    expect(result.success).toBe(true);
   });
 });

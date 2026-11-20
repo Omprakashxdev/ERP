@@ -34,6 +34,7 @@ import type { MasterData } from "@/lib/master-data";
 import { Loader2, FileText, Wrench, Phone, Receipt } from "lucide-react";
 import { toast } from "sonner";
 import { ErrorBanner, useErrorHandler } from "@/components/error-handling";
+import { blockNegativeKeys, sanitizeNonNegativeValue } from "@/lib/non-negative-input";
 
 interface ContractorFormProps {
   contractor?: Contractor;
@@ -462,9 +463,11 @@ export function ContractorForm({
                     <Input
                       id="contractAmount"
                       type="number"
+                    onKeyDown={blockNegativeKeys}
+                    min="0"
                       step="0.01"
                       value={form.contractAmount}
-                      onChange={(e) => updateField("contractAmount", e.target.value)}
+                      onChange={(e) => updateField("contractAmount", sanitizeNonNegativeValue(e.target.value))}
                       placeholder="Contract value in ₹"
                     />
                   </div>
@@ -764,9 +767,11 @@ export function ContractorForm({
                     <Input
                       id="scheduleBAmount"
                       type="number"
+                    onKeyDown={blockNegativeKeys}
+                    min="0"
                       step="0.01"
                       value={form.scheduleBAmount}
-                      onChange={(e) => updateField("scheduleBAmount", e.target.value)}
+                      onChange={(e) => updateField("scheduleBAmount", sanitizeNonNegativeValue(e.target.value))}
                       placeholder="Schedule B approved value"
                     />
                   </div>
@@ -815,9 +820,11 @@ export function ContractorForm({
                     <Input
                       id="finalProgressAmount"
                       type="number"
+                    onKeyDown={blockNegativeKeys}
+                    min="0"
                       step="0.01"
                       value={form.finalProgressAmount}
-                      onChange={(e) => updateField("finalProgressAmount", e.target.value)}
+                      onChange={(e) => updateField("finalProgressAmount", sanitizeNonNegativeValue(e.target.value))}
                       placeholder="Final work amount in ₹"
                     />
                   </div>
@@ -827,9 +834,11 @@ export function ContractorForm({
                     <Input
                       id="finalProgressProjectExpense"
                       type="number"
+                    onKeyDown={blockNegativeKeys}
+                    min="0"
                       step="0.01"
                       value={form.finalProgressProjectExpense}
-                      onChange={(e) => updateField("finalProgressProjectExpense", e.target.value)}
+                      onChange={(e) => updateField("finalProgressProjectExpense", sanitizeNonNegativeValue(e.target.value))}
                       placeholder="Total Project Exp in ₹"
                     />
                   </div>

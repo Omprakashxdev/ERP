@@ -21,9 +21,10 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { createTadaClaim, updateTadaClaim } from "@/lib/actions/tada-bills";
+import { createTadaClaim, updateTadaClaim, submitTadaClaim } from "@/lib/actions/tada-bills";
 import { FileUploadField } from "@/components/ui/file-upload-field";
-import { Plus, Loader2 } from "lucide-react";
+import { blockNegativeKeys, sanitizeNonNegativeValue } from "@/lib/non-negative-input";
+import { Plus, Loader2, Send } from "lucide-react";
 import { toast } from "sonner";
 import { ErrorBanner, useErrorHandler } from "@/components/error-handling";
 
@@ -75,6 +76,8 @@ function toMoneyString(value: unknown): string {
   return Number.isFinite(n) ? n.toFixed(2) : "";
 }
 
+const nonNegative = sanitizeNonNegativeValue;
+
 export function TadaClaimFormDialog({ staff, regions, cities }: { staff: StaffOption[]; regions: RegionOption[]; cities: CityOption[] }) {
   const [open, setOpen] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -117,7 +120,7 @@ export function TadaClaimFormDialog({ staff, regions, cities }: { staff: StaffOp
       } as never);
 
       if (res.success) {
-        toast.success("TADA claim created successfully");
+        toast.success("TADA claim saved as draft — submit it when ready");
         setOpen(false);
         window.location.reload();
       } else {
@@ -210,7 +213,7 @@ export function TadaClaimFormDialog({ staff, regions, cities }: { staff: StaffOp
               )}
             </div>
             <div className="col-span-2 space-y-1">
-              <Label className="text-xs" htmlFor="tada-bills-tour-purpose">Tour Purpose</Label>
+              <Label className="text-xs" htmlFor="tada-bills-tour-purpose">Exp Summary</Label>
               <Textarea
                 value={tourPurpose}
                 onChange={(e) => setTourPurpose(e.target.value)}
@@ -248,8 +251,10 @@ export function TadaClaimFormDialog({ staff, regions, cities }: { staff: StaffOp
               <Input id="tada-bills-travel"
                 type="number"
                 step="0.01"
+                min="0"
+                onKeyDown={blockNegativeKeys}
                 value={travelExpense}
-                onChange={(e) => setTravelExpense(e.target.value)}
+                onChange={(e) => setTravelExpense(nonNegative(e.target.value))}
               />
             </div>
             <div className="space-y-1">
@@ -257,8 +262,10 @@ export function TadaClaimFormDialog({ staff, regions, cities }: { staff: StaffOp
               <Input id="tada-bills-accommodation"
                 type="number"
                 step="0.01"
+                min="0"
+                onKeyDown={blockNegativeKeys}
                 value={accommodationExp}
-                onChange={(e) => setAccommodationExp(e.target.value)}
+                onChange={(e) => setAccommodationExp(nonNegative(e.target.value))}
               />
             </div>
             <div className="space-y-1">
@@ -266,8 +273,10 @@ export function TadaClaimFormDialog({ staff, regions, cities }: { staff: StaffOp
               <Input id="tada-bills-food"
                 type="number"
                 step="0.01"
+                min="0"
+                onKeyDown={blockNegativeKeys}
                 value={foodExpense}
-                onChange={(e) => setFoodExpense(e.target.value)}
+                onChange={(e) => setFoodExpense(nonNegative(e.target.value))}
               />
             </div>
             <div className="space-y-1">
@@ -275,8 +284,10 @@ export function TadaClaimFormDialog({ staff, regions, cities }: { staff: StaffOp
               <Input id="tada-bills-local-conveyance"
                 type="number"
                 step="0.01"
+                min="0"
+                onKeyDown={blockNegativeKeys}
                 value={localConveyance}
-                onChange={(e) => setLocalConveyance(e.target.value)}
+                onChange={(e) => setLocalConveyance(nonNegative(e.target.value))}
               />
             </div>
             <div className="space-y-1">
@@ -284,8 +295,10 @@ export function TadaClaimFormDialog({ staff, regions, cities }: { staff: StaffOp
               <Input id="tada-bills-other"
                 type="number"
                 step="0.01"
+                min="0"
+                onKeyDown={blockNegativeKeys}
                 value={otherExpense}
-                onChange={(e) => setOtherExpense(e.target.value)}
+                onChange={(e) => setOtherExpense(nonNegative(e.target.value))}
               />
             </div>
             <div className="space-y-1">
@@ -293,8 +306,10 @@ export function TadaClaimFormDialog({ staff, regions, cities }: { staff: StaffOp
               <Input id="tada-bills-advance"
                 type="number"
                 step="0.01"
+                min="0"
+                onKeyDown={blockNegativeKeys}
                 value={advanceAmount}
-                onChange={(e) => setAdvanceAmount(e.target.value)}
+                onChange={(e) => setAdvanceAmount(nonNegative(e.target.value))}
               />
             </div>
           </div>
@@ -357,7 +372,7 @@ export function TadaClaimFormDialog({ staff, regions, cities }: { staff: StaffOp
             </Button>
             <Button type="submit" size="sm" disabled={loading}>
               {loading && <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />}
-              Create Claim
+              Save as Draft
             </Button>
           </div>
         </form>
@@ -441,6 +456,57 @@ export function TadaClaimEditForm({
     }
 
     toast.success("TADA claim updated successfully");
+    router.refresh();
+    onClose();
+  }
+
+  // Draft flow: persist the edits, then transition DRAFT -> SUBMITTED in
+  // one click so reviewers never see an unsaved version.
+  async function handleSaveAndSubmit(e: React.MouseEvent) {
+    e.preventDefault();
+    setSubmitting(true);
+    setError(null);
+
+    try {
+      const saved = await updateTadaClaim({
+        id: claim.id,
+        staffId: form.staffId,
+        tourPurpose: form.tourPurpose,
+        fromDate: form.fromDate ? new Date(form.fromDate) : undefined,
+        toDate: form.toDate ? new Date(form.toDate) : undefined,
+        location: form.location,
+        regionId: form.regionId || undefined,
+        travelExpense: form.travelExpense || "0",
+        accommodationExp: form.accommodationExp || "0",
+        foodExpense: form.foodExpense || "0",
+        localConveyance: form.localConveyance || "0",
+        otherExpense: form.otherExpense || "0",
+        advanceAmount: form.advanceAmount || undefined,
+        billCopyPath: form.billCopyPath || undefined,
+      } as never);
+
+      if (!saved.success) {
+        setError(saved.error ?? "Failed to update claim");
+        toast.error(saved.error ?? "Failed to update claim");
+        return;
+      }
+
+      const res = await submitTadaClaim(claim.id);
+      if (!res.success) {
+        setError(res.error ?? "Failed to submit claim");
+        toast.error(res.error ?? "Failed to submit claim");
+        return;
+      }
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : "An unexpected error occurred.";
+      setError(msg);
+      toast.error(msg);
+      return;
+    } finally {
+      setSubmitting(false);
+    }
+
+    toast.success("TADA claim submitted for approval");
     router.refresh();
     onClose();
   }
@@ -540,7 +606,7 @@ export function TadaClaimEditForm({
             </div>
 
             <div className="space-y-1">
-              <Label className="text-xs" htmlFor="tada-bills-tour-purpose-2">Tour Purpose</Label>
+              <Label className="text-xs" htmlFor="tada-bills-tour-purpose-2">Exp Summary</Label>
               <Textarea
                 value={form.tourPurpose}
                 onChange={(e) => updateField("tourPurpose", e.target.value)}
@@ -581,8 +647,9 @@ export function TadaClaimEditForm({
                   type="number"
                   step="0.01"
                   min="0"
+                  onKeyDown={blockNegativeKeys}
                   value={form.travelExpense}
-                  onChange={(e) => updateField("travelExpense", e.target.value)}
+                  onChange={(e) => updateField("travelExpense", nonNegative(e.target.value))}
                 />
               </div>
               <div className="space-y-1">
@@ -591,8 +658,9 @@ export function TadaClaimEditForm({
                   type="number"
                   step="0.01"
                   min="0"
+                  onKeyDown={blockNegativeKeys}
                   value={form.accommodationExp}
-                  onChange={(e) => updateField("accommodationExp", e.target.value)}
+                  onChange={(e) => updateField("accommodationExp", nonNegative(e.target.value))}
                 />
               </div>
               <div className="space-y-1">
@@ -601,8 +669,9 @@ export function TadaClaimEditForm({
                   type="number"
                   step="0.01"
                   min="0"
+                  onKeyDown={blockNegativeKeys}
                   value={form.foodExpense}
-                  onChange={(e) => updateField("foodExpense", e.target.value)}
+                  onChange={(e) => updateField("foodExpense", nonNegative(e.target.value))}
                 />
               </div>
               <div className="space-y-1">
@@ -611,8 +680,9 @@ export function TadaClaimEditForm({
                   type="number"
                   step="0.01"
                   min="0"
+                  onKeyDown={blockNegativeKeys}
                   value={form.localConveyance}
-                  onChange={(e) => updateField("localConveyance", e.target.value)}
+                  onChange={(e) => updateField("localConveyance", nonNegative(e.target.value))}
                 />
               </div>
               <div className="space-y-1">
@@ -621,8 +691,9 @@ export function TadaClaimEditForm({
                   type="number"
                   step="0.01"
                   min="0"
+                  onKeyDown={blockNegativeKeys}
                   value={form.otherExpense}
-                  onChange={(e) => updateField("otherExpense", e.target.value)}
+                  onChange={(e) => updateField("otherExpense", nonNegative(e.target.value))}
                 />
               </div>
               <div className="space-y-1">
@@ -631,8 +702,9 @@ export function TadaClaimEditForm({
                   type="number"
                   step="0.01"
                   min="0"
+                  onKeyDown={blockNegativeKeys}
                   value={form.advanceAmount}
-                  onChange={(e) => updateField("advanceAmount", e.target.value)}
+                  onChange={(e) => updateField("advanceAmount", nonNegative(e.target.value))}
                 />
               </div>
             </div>
@@ -698,6 +770,18 @@ export function TadaClaimEditForm({
               {submitting && <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />}
               Save Changes
             </Button>
+            {claim.status === "DRAFT" && (
+              <Button
+                type="button"
+                size="sm"
+                className="bg-emerald-600 hover:bg-emerald-700"
+                disabled={submitting}
+                onClick={handleSaveAndSubmit}
+              >
+                <Send className="mr-1.5 h-3.5 w-3.5" />
+                Submit Claim
+              </Button>
+            )}
           </div>
         </form>
       </DialogContent>

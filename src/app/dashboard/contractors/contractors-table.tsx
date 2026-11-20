@@ -54,6 +54,9 @@ import {
   ShieldCheck,
   CheckCircle2,
 } from "lucide-react";
+import { useColumnVisibility } from "@/hooks/use-column-visibility";
+import { ColumnVisibilityMenu } from "@/components/ui/column-visibility-menu";
+import type { GridColumnDef } from "@/lib/column-visibility";
 
 interface ContractorsTableProps {
   rows: unknown[];
@@ -587,6 +590,63 @@ function ContractorViewDialog({
 /* ─────────────────────────────────────────────────────────────
    Main Contractors Table Component
 ───────────────────────────────────────────────────────────── */
+
+const CONTRACTOR_COLUMNS: GridColumnDef[] = [
+  {
+    key: "name",
+    label: "Name",
+    locked: true
+  },
+  {
+    key: "contactPerson",
+    label: "Contact Person"
+  },
+  {
+    key: "phone",
+    label: "Phone"
+  },
+  {
+    key: "email",
+    label: "Email"
+  },
+  {
+    key: "tenderId",
+    label: "Tender ID"
+  },
+  {
+    key: "workName",
+    label: "Work Name"
+  },
+  {
+    key: "type",
+    label: "Type"
+  },
+  {
+    key: "service",
+    label: "Service"
+  },
+  {
+    key: "contractAmount",
+    label: "Contract Amount"
+  },
+  {
+    key: "agreement",
+    label: "Agreement"
+  },
+  {
+    key: "workOrder",
+    label: "Work Order"
+  },
+  {
+    key: "projects",
+    label: "Projects"
+  },
+  {
+    key: "actions",
+    label: "Actions",
+    locked: true
+  }
+];
 export function ContractorsTable({
   rows,
   page,
@@ -597,6 +657,8 @@ export function ContractorsTable({
   masters,
 }: ContractorsTableProps) {
   const router = useRouter();
+  const visibility = useColumnVisibility("contractors", CONTRACTOR_COLUMNS);
+
   const [selectedContractor, setSelectedContractor] =
     useState<ContractorWithComputed | null>(null);
   const [viewContractor, setViewContractor] =
@@ -620,6 +682,7 @@ export function ContractorsTable({
     <div className="space-y-4">
       <div className="flex items-center justify-between">
         <h2 className="text-sm font-medium text-zinc-600">Contractor records ({total})</h2>
+        <ColumnVisibilityMenu columns={CONTRACTOR_COLUMNS} visibility={visibility} />
         <Button size="sm" onClick={() => setCreateContractorOpen(true)}>
           <Plus className="mr-1.5 h-3.5 w-3.5" />
           New contractor
@@ -649,19 +712,45 @@ export function ContractorsTable({
           <Table className="text-xs">
             <TableHeader className="sticky top-0 z-10 bg-white">
               <TableRow className="hover:bg-transparent">
-                <TableHead className="whitespace-nowrap">Name</TableHead>
-                <TableHead className="whitespace-nowrap">Contact Person</TableHead>
-                <TableHead className="whitespace-nowrap">Phone</TableHead>
-                <TableHead className="whitespace-nowrap">Email</TableHead>
-                <TableHead className="whitespace-nowrap">Tender ID</TableHead>
-                <TableHead className="whitespace-nowrap">Work Name</TableHead>
-                <TableHead className="whitespace-nowrap">Type</TableHead>
-                <TableHead className="whitespace-nowrap">Service</TableHead>
-                <TableHead className="whitespace-nowrap text-right">Contract Amount</TableHead>
-                <TableHead className="whitespace-nowrap">Agreement</TableHead>
-                <TableHead className="whitespace-nowrap">Work Order</TableHead>
-                <TableHead className="whitespace-nowrap text-right">Projects</TableHead>
-                <TableHead className="whitespace-nowrap text-right">Actions</TableHead>
+                {visibility.isVisible("name") && (
+<TableHead className="whitespace-nowrap">Name</TableHead>
+)}
+                {visibility.isVisible("contactPerson") && (
+<TableHead className="whitespace-nowrap">Contact Person</TableHead>
+)}
+                {visibility.isVisible("phone") && (
+<TableHead className="whitespace-nowrap">Phone</TableHead>
+)}
+                {visibility.isVisible("email") && (
+<TableHead className="whitespace-nowrap">Email</TableHead>
+)}
+                {visibility.isVisible("tenderId") && (
+<TableHead className="whitespace-nowrap">Tender ID</TableHead>
+)}
+                {visibility.isVisible("workName") && (
+<TableHead className="whitespace-nowrap">Work Name</TableHead>
+)}
+                {visibility.isVisible("type") && (
+<TableHead className="whitespace-nowrap">Type</TableHead>
+)}
+                {visibility.isVisible("service") && (
+<TableHead className="whitespace-nowrap">Service</TableHead>
+)}
+                {visibility.isVisible("contractAmount") && (
+<TableHead className="whitespace-nowrap text-right">Contract Amount</TableHead>
+)}
+                {visibility.isVisible("agreement") && (
+<TableHead className="whitespace-nowrap">Agreement</TableHead>
+)}
+                {visibility.isVisible("workOrder") && (
+<TableHead className="whitespace-nowrap">Work Order</TableHead>
+)}
+                {visibility.isVisible("projects") && (
+<TableHead className="whitespace-nowrap text-right">Projects</TableHead>
+)}
+                {visibility.isVisible("actions") && (
+<TableHead className="whitespace-nowrap text-right">Actions</TableHead>
+)}
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -671,48 +760,73 @@ export function ContractorsTable({
                   onClick={() => setViewContractor(row)}
                   className="cursor-pointer hover:bg-zinc-50/70 transition-colors"
                 >
-                  <TableCell className="whitespace-nowrap font-medium">
+                  {visibility.isVisible("name") && (
+<TableCell className="whitespace-nowrap font-medium">
                     <span className="font-semibold text-zinc-900">
                       {row.name}
                     </span>
                   </TableCell>
-                  <TableCell className="whitespace-nowrap">
+)}
+                  {visibility.isVisible("contactPerson") && (
+<TableCell className="whitespace-nowrap">
                     {row.contactPerson ?? "—"}
                   </TableCell>
-                  <TableCell className="whitespace-nowrap">
+)}
+                  {visibility.isVisible("phone") && (
+<TableCell className="whitespace-nowrap">
                     {row.phone ?? "—"}
                   </TableCell>
-                  <TableCell className="whitespace-nowrap">
+)}
+                  {visibility.isVisible("email") && (
+<TableCell className="whitespace-nowrap">
                     {row.email ?? "—"}
                   </TableCell>
-                  <TableCell className="whitespace-nowrap">
+)}
+                  {visibility.isVisible("tenderId") && (
+<TableCell className="whitespace-nowrap">
                     {row.tenderId ?? "—"}
                   </TableCell>
-                  <TableCell className="max-w-xs truncate">
+)}
+                  {visibility.isVisible("workName") && (
+<TableCell className="max-w-xs truncate">
                     {row.workName ?? "—"}
                   </TableCell>
-                  <TableCell className="whitespace-nowrap">
+)}
+                  {visibility.isVisible("type") && (
+<TableCell className="whitespace-nowrap">
                     {formatEnum(row.workType)}
                   </TableCell>
-                  <TableCell className="whitespace-nowrap">
+)}
+                  {visibility.isVisible("service") && (
+<TableCell className="whitespace-nowrap">
                     {formatEnum(row.serviceType)}
                   </TableCell>
-                  <TableCell className="whitespace-nowrap text-right font-mono font-medium">
+)}
+                  {visibility.isVisible("contractAmount") && (
+<TableCell className="whitespace-nowrap text-right font-mono font-medium">
                     {formatMoney(row.contractAmount)}
                   </TableCell>
-                  <TableCell className="whitespace-nowrap">
+)}
+                  {visibility.isVisible("agreement") && (
+<TableCell className="whitespace-nowrap">
                     {formatDate(row.agreementDate)}
                   </TableCell>
-                  <TableCell className="whitespace-nowrap">
+)}
+                  {visibility.isVisible("workOrder") && (
+<TableCell className="whitespace-nowrap">
                     {formatDate(row.workOrderDate)}
                   </TableCell>
-                  <TableCell className="whitespace-nowrap text-right">
+)}
+                  {visibility.isVisible("projects") && (
+<TableCell className="whitespace-nowrap text-right">
                     <div className="flex items-center justify-end gap-1.5">
                       <HardHat className="h-3.5 w-3.5 text-zinc-500" />
                       {row.projectCount ?? row._count.projects}
                     </div>
                   </TableCell>
-                  <TableCell
+)}
+                  {visibility.isVisible("actions") && (
+<TableCell
                     className="whitespace-nowrap text-right"
                     onClick={(e) => e.stopPropagation()}
                   >
@@ -755,6 +869,7 @@ export function ContractorsTable({
                       </Button>
                     </div>
                   </TableCell>
+)}
                 </TableRow>
               ))}
             </TableBody>

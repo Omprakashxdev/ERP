@@ -3,6 +3,8 @@ import * as xlsx from 'xlsx';
 import { getModuleTemplate, importModule } from './export-import';
 
 // Mock auth wrapper
+vi.mock("@/lib/authz", () => ({ hasPermissionWithOverrides: async () => true }));
+
 vi.mock('./wrapper', () => ({
   withPermission: async (resource: any, action: any, handler: any) => {
     try {

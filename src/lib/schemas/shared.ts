@@ -55,6 +55,11 @@ export const moneyHighPrecision = z
   })
   .transform((value) => new Prisma.Decimal(value.trim()));
 
+export const positiveMoneyHighPrecision = moneyHighPrecision.refine(
+  (v) => Number(v.toString()) >= 0,
+  "Amount must be non-negative"
+);
+
 export const months = z
   .union([z.string(), z.number()])
   .transform(toNumber)

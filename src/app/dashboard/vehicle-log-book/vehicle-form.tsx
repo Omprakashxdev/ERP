@@ -27,6 +27,7 @@ import { FileUploadField } from "@/components/ui/file-upload-field";
 import { Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { ErrorBanner, useErrorHandler } from "@/components/error-handling";
+import { blockNegativeKeys, sanitizeNonNegativeValue } from "@/lib/non-negative-input";
 
 interface VehicleFormProps {
   vehicle?: Vehicle;
@@ -228,8 +229,10 @@ export function VehicleForm({ vehicle, mode, onClose }: VehicleFormProps) {
                   <Input
                     id="year"
                     type="number"
+                    onKeyDown={blockNegativeKeys}
+                    min="0"
                     value={form.year}
-                    onChange={(e) => updateField("year", e.target.value)}
+                    onChange={(e) => updateField("year", sanitizeNonNegativeValue(e.target.value))}
                   />
                 </div>
 

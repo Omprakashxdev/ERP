@@ -71,6 +71,7 @@ export default async function InOutRegisterPage({
     staff,
     allStaff,
     modes,
+    branchCodes,
     allCount,
     inwardCount,
     outwardCount,
@@ -103,6 +104,11 @@ export default async function InOutRegisterPage({
       where: { isActive: true },
       select: { id: true, name: true },
       orderBy: { name: "asc" },
+    }),
+    prisma.branchCode.findMany({
+      where: { isActive: true },
+      select: { id: true, code: true, name: true },
+      orderBy: { code: "asc" },
     }),
     prisma.inOutRegister.count(),
     prisma.inOutRegister.count({ where: { direction: "INWARD" } }),
@@ -175,6 +181,7 @@ export default async function InOutRegisterPage({
           staff={serialize(staff) as { id: string; name: string; employeeCode: string | null }[]}
           allStaff={serialize(allStaff) as { id: string; name: string; employeeCode: string | null; isActive: boolean }[]}
           modes={serialize(modes) as { id: string; name: string }[]}
+          branchCodes={serialize(branchCodes) as { id: string; code: string; name: string }[]}
           canDelete={session.user.role === "ADMIN"}
         />
       ) : (

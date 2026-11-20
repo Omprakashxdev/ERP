@@ -4,7 +4,7 @@ import {
   ProjectRole,
   ProjectStatus,
 } from "@prisma/client";
-import { cleanedString, money, moneyHighPrecision, months, optionalCuid } from "./shared";
+import { cleanedString, positiveMoney, positiveMoneyHighPrecision, months, optionalCuid } from "./shared";
 
 export const projectAssignmentSchema = z.object({
   staffId: z.string().cuid(),
@@ -26,7 +26,7 @@ export const projectFeeStageSchema = z.object({
     .max(100, "Percentage must be at most 100")
     .optional()
     .nullable(),
-  amount: money,
+  amount: positiveMoney,
   dueDate: z.coerce.date().optional().nullable(),
 });
 
@@ -43,8 +43,8 @@ export const projectCreateSchema = z.object({
   targetTimeLimitMonths: months.optional().nullable(),
   stipulatedCompletionDate: z.coerce.date().optional().nullable(),
   targetCompletionDate: z.coerce.date().optional().nullable(),
-  estimatedCost: money.default(new Prisma.Decimal("0.00")),
-  totalFee: moneyHighPrecision.default(new Prisma.Decimal("0.00")),
+  estimatedCost: positiveMoney.default(new Prisma.Decimal("0.00")),
+  totalFee: positiveMoneyHighPrecision.default(new Prisma.Decimal("0.00")),
   status: z.nativeEnum(ProjectStatus).default(ProjectStatus.ACTIVE),
   workType: z.string(),
   serviceType: z.string(),

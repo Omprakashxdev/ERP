@@ -36,6 +36,7 @@ const inOutRegisterBaseFields = z.object({
   replyDueDate: z.coerce.date().optional().nullable(),
   parentInwardId: z.string().cuid().optional().nullable(),
   projectId: z.string().cuid().optional().nullable(),
+  branchCodeId: z.string().cuid().optional().nullable(),
 });
 
 export const inOutRegisterCreateSchema = inOutRegisterBaseFields

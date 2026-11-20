@@ -4,7 +4,7 @@ import {
   VehicleStatus,
   JourneyApprovalStatus,
 } from "@prisma/client";
-import { cleanedString, money, cuid } from "./shared";
+import { cleanedString, positiveMoney, cuid } from "./shared";
 
 export const vehicleCreateSchema = z.object({
   registrationNumber: cleanedString(50),
@@ -67,26 +67,26 @@ export const journeyLogCreateSchema = z.object({
   startKmPhotoPath: cleanedString(500).optional().nullable(),
   endKmPhotoPath: cleanedString(500).optional().nullable(),
 
-  fuelExpense: money.optional().nullable(),
-  fuelLitre: money.optional().nullable(),
-  fuelRate: money.optional().nullable(),
+  fuelExpense: positiveMoney.optional().nullable(),
+  fuelLitre: positiveMoney.optional().nullable(),
+  fuelRate: positiveMoney.optional().nullable(),
   fuelBillPath: cleanedString(500).optional().nullable(),
   fuelOdometerPhotoPath: cleanedString(500).optional().nullable(),
 
   serviceParticulars: cleanedString(500).optional().nullable(),
-  serviceExpense: money.optional().nullable(),
+  serviceExpense: positiveMoney.optional().nullable(),
   serviceBillPath: cleanedString(500).optional().nullable(),
   serviceOdometerPhotoPath: cleanedString(500).optional().nullable(),
 
   maintenanceParticulars: cleanedString(500).optional().nullable(),
-  maintenanceExpense: money.optional().nullable(),
+  maintenanceExpense: positiveMoney.optional().nullable(),
   maintenanceBillPath: cleanedString(500).optional().nullable(),
   maintenanceOdometerPhotoPath: cleanedString(500).optional().nullable(),
 
   taxParticulars: cleanedString(500).optional().nullable(),
-  taxExpense: money.optional().nullable(),
+  taxExpense: positiveMoney.optional().nullable(),
   taxReceiptPath: cleanedString(500).optional().nullable(),
-  fastagBalance: money.optional().nullable(),
+  fastagBalance: positiveMoney.optional().nullable(),
 
   personsTravelling: cleanedString(500).optional().nullable(),
   travellerStaffIds: z.array(z.string()).optional(),
@@ -114,9 +114,9 @@ export const journeyLogCreateSchema = z.object({
   fuelFills: z
     .array(
       z.object({
-        expense: money.optional().nullable(),
-        litres: money.optional().nullable(),
-        rate: money.optional().nullable(),
+        expense: positiveMoney.optional().nullable(),
+        litres: positiveMoney.optional().nullable(),
+        rate: positiveMoney.optional().nullable(),
         billPath: cleanedString(500).optional().nullable(),
         odometerPhotoPath: cleanedString(500).optional().nullable(),
       })

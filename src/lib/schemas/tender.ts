@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { TenderStatus } from "@prisma/client";
-import { cleanedString, money } from "./shared";
+import { cleanedString, positiveMoney } from "./shared";
 
 export const tenderCreateSchema = z.object({
   status: z.nativeEnum(TenderStatus).default(TenderStatus.UNDER_PREPARATION),
@@ -24,26 +24,29 @@ export const tenderCreateSchema = z.object({
   biddingLastDate: z.coerce.date().optional().nullable(),
   dateOfOpening: z.coerce.date().optional().nullable(),
 
-  tenderFeeAmount: money.optional().nullable(),
+  tenderFeeAmount: positiveMoney.optional().nullable(),
   tenderFeeDate: z.coerce.date().optional().nullable(),
   tenderFeeMode: cleanedString(40).optional().nullable(),
 
-  emdAmount: money.optional().nullable(),
+  emdAmount: positiveMoney.optional().nullable(),
   emdDate: z.coerce.date().optional().nullable(),
   emdMode: cleanedString(40).optional().nullable(),
   emdReturnCollectionDate: z.coerce.date().optional().nullable(),
 
   l1ContractorName: cleanedString(200).optional().nullable(),
   l1City: cleanedString(120).optional().nullable(),
-  l1Amount: money.optional().nullable(),
+  l1Amount: positiveMoney.optional().nullable(),
 
   l2ContractorName: cleanedString(200).optional().nullable(),
   l2City: cleanedString(120).optional().nullable(),
-  l2Amount: money.optional().nullable(),
+  l2Amount: positiveMoney.optional().nullable(),
 
   l3ContractorName: cleanedString(200).optional().nullable(),
   l3City: cleanedString(120).optional().nullable(),
-  l3Amount: money.optional().nullable(),
+  l3Amount: positiveMoney.optional().nullable(),
+  l1DocumentPath: cleanedString(500).optional().nullable(),
+  l2DocumentPath: cleanedString(500).optional().nullable(),
+  l3DocumentPath: cleanedString(500).optional().nullable(),
   ratesCopyPath: cleanedString(500).optional().nullable(),
 
   priceComparison: cleanedString(1000).optional().nullable(),

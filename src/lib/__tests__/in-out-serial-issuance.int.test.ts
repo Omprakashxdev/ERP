@@ -197,12 +197,11 @@ async function serialOf(id: string) {
     ).rejects.toThrow(/unique/i);
   });
 
-  it("preview getNextRegisterRefNo matches the next counter", async () => {
-    const fy = currentFy();
+  it("preview getNextRegisterRefNo matches the next counter", async () => {    const fy = currentFy();
     const counter = await prisma.registerSerialCounter.findUnique({
       where: { scope: `OUT/${fy}` },
     });
-    const r = await getNextRegisterRefNo("OUTWARD", new Date());
+    const r = await getNextRegisterRefNo("OUTWARD", null, new Date());
     expect(r.data!.refNo).toBe(
       `OUT/${fy}/${String(counter!.lastSeq + 1).padStart(3, "0")}`
     );
@@ -270,6 +269,35 @@ async function serialOf(id: string) {
       issueRegisterSerialNo(tx, "INWARD")
     );
     expect(next).toBe(`INW/${currentFy()}/778`); // initialized from max
+  });
+
+  it("branch-prefixed serials share the direction+FY sequence monotonically", async () => {
+    const rjt = await prisma.branchCode.create({
+      data: { code: `RJT${Date.now() % 1000}`, name: "Rajkot HO Test" },
+    });
+    const amd = await prisma.branchCode.create({
+      data: { code: `AMD${Date.now() % 1000}`, name: "Ahmedabad Test" },
+    });
+    const scope = `OUT/${currentFy()}`;
+    const before = (await prisma.registerSerialCounter.findUnique({
+      where: { scope },
+    }))!.lastSeq;
+
+    const unprefixed = await createEntry("OUTWARD");
+    const s1 = await serialOf(unprefixed.data!.id);
+    const withRjt = await createEntry("OUTWARD", { branchCodeId: rjt.id });
+    const s2 = await serialOf(withRjt.data!.id);
+    const withAmd = await createEntry("OUTWARD", { branchCodeId: amd.id });
+    const s3 = await serialOf(withAmd.data!.id);
+
+    expect(s1).toBe(`OUT/${currentFy()}/${String(before + 1).padStart(3, "0")}`);
+    expect(s2).toBe(`${rjt.code}/OUT/${currentFy()}/${String(before + 2).padStart(3, "0")}`);
+    expect(s3).toBe(`${amd.code}/OUT/${currentFy()}/${String(before + 3).padStart(3, "0")}`);
+
+    const preview = await getNextRegisterRefNo("OUTWARD", rjt.id);
+    expect(preview.data!.refNo).toBe(
+      `${rjt.code}/OUT/${currentFy()}/${String(before + 4).padStart(3, "0")}`
+    );
   });
 
   it("manual documentRefNo with serial-like pattern does not change counters", async () => {

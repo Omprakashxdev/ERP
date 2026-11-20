@@ -1,16 +1,16 @@
 import { z } from "zod";
 import { Prisma, DueBillStatus } from "@prisma/client";
-import { money, cleanedString } from "./shared";
+import { positiveMoney, cleanedString } from "./shared";
 
 export const dueBillCreateSchema = z.object({
   projectId: z.string().cuid(),
   scheme: cleanedString(100),
-  grossAmount: money.default(new Prisma.Decimal("0.00")),
-  sgst: money.default(new Prisma.Decimal("0.00")),
-  cgst: money.default(new Prisma.Decimal("0.00")),
-  chequeAmount: money.default(new Prisma.Decimal("0.00")),
-  sd: money.default(new Prisma.Decimal("0.00")),
-  itTds: money.default(new Prisma.Decimal("0.00")),
+  grossAmount: positiveMoney.default(new Prisma.Decimal("0.00")),
+  sgst: positiveMoney.default(new Prisma.Decimal("0.00")),
+  cgst: positiveMoney.default(new Prisma.Decimal("0.00")),
+  chequeAmount: positiveMoney.default(new Prisma.Decimal("0.00")),
+  sd: positiveMoney.default(new Prisma.Decimal("0.00")),
+  itTds: positiveMoney.default(new Prisma.Decimal("0.00")),
   billDate: z.coerce.date().optional().nullable(),
   receiveDate: z.coerce.date().optional().nullable(),
   status: z.nativeEnum(DueBillStatus).default(DueBillStatus.PENDING),

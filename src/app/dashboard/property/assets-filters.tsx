@@ -14,12 +14,14 @@ import {
 } from "@/components/ui/select";
 import { AssetFilterInput } from "@/lib/schemas/asset";
 import { Search, X } from "lucide-react";
+import { blockNegativeKeys, sanitizeNonNegativeValue } from "@/lib/non-negative-input";
 
 interface AssetsFiltersProps {
   initialFilter: AssetFilterInput;
+  regions?: { id: string; name: string }[];
 }
 
-export function AssetsFilters({ initialFilter }: AssetsFiltersProps) {
+export function AssetsFilters({ initialFilter, regions = [] }: AssetsFiltersProps) {
   const router = useRouter();
   const [search, setSearch] = useState(initialFilter.search ?? "");
   const [category, setCategory] = useState(initialFilter.category ?? "");
@@ -27,6 +29,7 @@ export function AssetsFilters({ initialFilter }: AssetsFiltersProps) {
   const [yearOfPurchase, setYearOfPurchase] = useState(
     initialFilter.yearOfPurchase ? String(initialFilter.yearOfPurchase) : ""
   );
+  const [regionId, setRegionId] = useState(initialFilter.regionId ?? "");
 
   function buildQueryString(): string {
     const params = new URLSearchParams();
@@ -34,6 +37,7 @@ export function AssetsFilters({ initialFilter }: AssetsFiltersProps) {
     if (category) params.set("category", category);
     if (status) params.set("status", status);
     if (yearOfPurchase) params.set("yearOfPurchase", yearOfPurchase);
+    if (regionId) params.set("regionId", regionId);
     return params.toString() ? `?${params.toString()}` : "";
   }
 
@@ -47,6 +51,7 @@ export function AssetsFilters({ initialFilter }: AssetsFiltersProps) {
     setCategory("");
     setStatus("");
     setYearOfPurchase("");
+    setRegionId("");
     router.push("/dashboard/property");
   }
 
@@ -98,13 +103,32 @@ export function AssetsFilters({ initialFilter }: AssetsFiltersProps) {
         </Select>
       </div>
 
+      <div className="flex min-w-40 flex-col gap-1.5">
+        <label className="text-xs font-medium text-zinc-600" htmlFor="assets-region">Region</label>
+        <Select value={regionId} onValueChange={(v) => setRegionId(v ?? "")}>
+          <SelectTrigger id="assets-region" className="w-full min-w-40" size="sm">
+            <SelectValue placeholder="All regions" />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="">All regions</SelectItem>
+            {regions.map((r) => (
+              <SelectItem key={r.id} value={r.id}>
+                {r.name}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </div>
+
       <div className="flex min-w-32 flex-col gap-1.5">
         <label className="text-xs font-medium text-zinc-600" htmlFor="assets-year">Year</label>
         <Input id="assets-year"
           type="number"
+                    onKeyDown={blockNegativeKeys}
+                    min="0"
           placeholder="e.g. 2023"
           value={yearOfPurchase}
-          onChange={(e) => setYearOfPurchase(e.target.value)}
+          onChange={(e) => setYearOfPurchase(sanitizeNonNegativeValue(e.target.value))}
           className="h-8"
         />
       </div>

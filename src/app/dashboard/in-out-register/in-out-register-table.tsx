@@ -41,6 +41,9 @@ import {
   CheckCircle2,
   Trash2,
 } from "lucide-react";
+import { useColumnVisibility } from "@/hooks/use-column-visibility";
+import { ColumnVisibilityMenu } from "@/components/ui/column-visibility-menu";
+import type { GridColumnDef } from "@/lib/column-visibility";
 
 interface InOutRegisterTableProps {
   rows: unknown[];
@@ -55,6 +58,7 @@ interface InOutRegisterTableProps {
   staff: { id: string; name: string; employeeCode: string | null }[];
   allStaff?: { id: string; name: string; employeeCode: string | null; isActive: boolean }[];
   modes?: { id: string; name: string }[];
+  branchCodes?: { id: string; code: string; name: string }[];
   canDelete?: boolean;
 }
 
@@ -72,6 +76,68 @@ function truncate(value: string | null | undefined, max = 40): string {
   return value.length > max ? `${value.slice(0, max)}…` : value;
 }
 
+
+const INOUT_COLUMNS: GridColumnDef[] = [
+  {
+    key: "srNo",
+    label: "Sr. No.",
+    locked: true
+  },
+  {
+    key: "docDate",
+    label: "Doc Date"
+  },
+  {
+    key: "recSentDate",
+    label: "Rec. / Sent Date"
+  },
+  {
+    key: "docRefNo",
+    label: "Doc Ref. No",
+    locked: true
+  },
+  {
+    key: "direction",
+    label: "Direction"
+  },
+  {
+    key: "fromTo",
+    label: "From / To"
+  },
+  {
+    key: "project",
+    label: "Project"
+  },
+  {
+    key: "deptDivision",
+    label: "Dept / Division"
+  },
+  {
+    key: "details",
+    label: "Details"
+  },
+  {
+    key: "ccMarking",
+    label: "CC marking"
+  },
+  {
+    key: "action",
+    label: "Action"
+  },
+  {
+    key: "dueDate",
+    label: "Due Date"
+  },
+  {
+    key: "status",
+    label: "Status"
+  },
+  {
+    key: "actions",
+    label: "Actions",
+    locked: true
+  }
+];
 export function InOutRegisterTable({
   rows,
   page,
@@ -85,9 +151,12 @@ export function InOutRegisterTable({
   staff,
   allStaff,
   modes,
+  branchCodes,
   canDelete,
 }: InOutRegisterTableProps) {
   const router = useRouter();
+  const visibility = useColumnVisibility("in-out-register", INOUT_COLUMNS);
+
   const [selectedEntry, setSelectedEntry] =
     useState<InOutRegisterWithComputed | null>(null);
   const [createEntryOpen, setCreateEntryOpen] = useState(false);
@@ -151,6 +220,7 @@ export function InOutRegisterTable({
       <div className="flex items-center justify-between">
         <h2 className="text-sm font-medium text-zinc-600">Register Records</h2>
         <div className="flex items-center gap-2">
+          <ColumnVisibilityMenu columns={INOUT_COLUMNS} visibility={visibility} />
           {filter.direction !== "INWARD" && (
             <Button
               size="sm"
@@ -256,20 +326,48 @@ export function InOutRegisterTable({
           <Table className="text-xs">
             <TableHeader className="sticky top-0 z-10 bg-white">
               <TableRow className="hover:bg-transparent">
-                <TableHead className="w-14 text-center whitespace-nowrap">Sr. No.</TableHead>
-                <TableHead className="whitespace-nowrap">Doc Date</TableHead>
-                <TableHead className="whitespace-nowrap">Rec. / Sent Date</TableHead>
-                <TableHead className="whitespace-nowrap">Doc Ref. No</TableHead>
-                <TableHead className="whitespace-nowrap">Direction</TableHead>
-                <TableHead className="whitespace-nowrap">From / To</TableHead>
-                <TableHead className="whitespace-nowrap">Project</TableHead>
-                <TableHead className="whitespace-nowrap">Dept / Division</TableHead>
-                <TableHead className="whitespace-nowrap">Details</TableHead>
-                <TableHead className="whitespace-nowrap">CC marking</TableHead>
-                <TableHead className="whitespace-nowrap">Action</TableHead>
-                <TableHead className="whitespace-nowrap">Due Date</TableHead>
-                <TableHead className="whitespace-nowrap">Status</TableHead>
-                <TableHead className="whitespace-nowrap text-right">Actions</TableHead>
+                {visibility.isVisible("srNo") && (
+<TableHead className="w-14 text-center whitespace-nowrap">Sr. No.</TableHead>
+)}
+                {visibility.isVisible("docDate") && (
+<TableHead className="whitespace-nowrap">Doc Date</TableHead>
+)}
+                {visibility.isVisible("recSentDate") && (
+<TableHead className="whitespace-nowrap">Rec. / Sent Date</TableHead>
+)}
+                {visibility.isVisible("docRefNo") && (
+<TableHead className="whitespace-nowrap">Doc Ref. No</TableHead>
+)}
+                {visibility.isVisible("direction") && (
+<TableHead className="whitespace-nowrap">Direction</TableHead>
+)}
+                {visibility.isVisible("fromTo") && (
+<TableHead className="whitespace-nowrap">From / To</TableHead>
+)}
+                {visibility.isVisible("project") && (
+<TableHead className="whitespace-nowrap">Project</TableHead>
+)}
+                {visibility.isVisible("deptDivision") && (
+<TableHead className="whitespace-nowrap">Dept / Division</TableHead>
+)}
+                {visibility.isVisible("details") && (
+<TableHead className="whitespace-nowrap">Details</TableHead>
+)}
+                {visibility.isVisible("ccMarking") && (
+<TableHead className="whitespace-nowrap">CC marking</TableHead>
+)}
+                {visibility.isVisible("action") && (
+<TableHead className="whitespace-nowrap">Action</TableHead>
+)}
+                {visibility.isVisible("dueDate") && (
+<TableHead className="whitespace-nowrap">Due Date</TableHead>
+)}
+                {visibility.isVisible("status") && (
+<TableHead className="whitespace-nowrap">Status</TableHead>
+)}
+                {visibility.isVisible("actions") && (
+<TableHead className="whitespace-nowrap text-right">Actions</TableHead>
+)}
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -279,16 +377,23 @@ export function InOutRegisterTable({
                   onClick={() => setSelectedEntry(row)}
                   className="cursor-pointer hover:bg-zinc-50/70 transition-colors"
                 >
-                  <TableCell className="text-center font-mono font-medium text-zinc-700 whitespace-nowrap">
+                  {visibility.isVisible("srNo") && (
+<TableCell className="text-center font-mono font-medium text-zinc-700 whitespace-nowrap">
                     {row.serialNo ?? (page - 1) * pageSize + index + 1}
                   </TableCell>
-                  <TableCell className="whitespace-nowrap">
+)}
+                  {visibility.isVisible("docDate") && (
+<TableCell className="whitespace-nowrap">
                     {formatDate(row.documentDate)}
                   </TableCell>
-                  <TableCell className="whitespace-nowrap">
+)}
+                  {visibility.isVisible("recSentDate") && (
+<TableCell className="whitespace-nowrap">
                     {formatDate(row.receivedDate)}
                   </TableCell>
-                  <TableCell className="whitespace-nowrap font-medium text-zinc-900">
+)}
+                  {visibility.isVisible("docRefNo") && (
+<TableCell className="whitespace-nowrap font-medium text-zinc-900">
                     <div className="flex flex-col gap-0.5">
                       <span>{row.documentRefNo || "—"}</span>
                       {row.direction === "INWARD" && row.replies && row.replies.length > 0 && (
@@ -334,7 +439,9 @@ export function InOutRegisterTable({
                       )}
                     </div>
                   </TableCell>
-                  <TableCell className="whitespace-nowrap">
+)}
+                  {visibility.isVisible("direction") && (
+<TableCell className="whitespace-nowrap">
                     <Badge
                       variant="outline"
                       className={
@@ -352,10 +459,14 @@ export function InOutRegisterTable({
                         : "Unclassified"}
                     </Badge>
                   </TableCell>
-                  <TableCell className="whitespace-nowrap font-medium text-zinc-800">
+)}
+                  {visibility.isVisible("fromTo") && (
+<TableCell className="whitespace-nowrap font-medium text-zinc-800">
                     {row.client.name}
                   </TableCell>
-                  <TableCell className="whitespace-nowrap text-zinc-600 max-w-40 truncate" title={row.project?.name ?? row.parentInward?.project?.name ?? undefined}>
+)}
+                  {visibility.isVisible("project") && (
+<TableCell className="whitespace-nowrap text-zinc-600 max-w-40 truncate" title={row.project?.name ?? row.parentInward?.project?.name ?? undefined}>
                     {row.project?.name ? (
                       row.project.name
                     ) : row.direction === "OUTWARD" && row.parentInward?.project?.name ? (
@@ -366,19 +477,29 @@ export function InOutRegisterTable({
                       "—"
                     )}
                   </TableCell>
-                  <TableCell className="whitespace-nowrap text-zinc-600">
+)}
+                  {visibility.isVisible("deptDivision") && (
+<TableCell className="whitespace-nowrap text-zinc-600">
                     {row.department || "—"}
                   </TableCell>
-                  <TableCell className="max-w-xs truncate">
+)}
+                  {visibility.isVisible("details") && (
+<TableCell className="max-w-xs truncate">
                     {truncate(row.details)}
                   </TableCell>
-                  <TableCell className="max-w-xs truncate">
+)}
+                  {visibility.isVisible("ccMarking") && (
+<TableCell className="max-w-xs truncate">
                     {row.ccStaffNames || "—"}
                   </TableCell>
-                  <TableCell className="whitespace-nowrap">
+)}
+                  {visibility.isVisible("action") && (
+<TableCell className="whitespace-nowrap">
                     {row.actionSuggestedStaff?.name ?? "—"}
                   </TableCell>
-                  <TableCell className="whitespace-nowrap">
+)}
+                  {visibility.isVisible("dueDate") && (
+<TableCell className="whitespace-nowrap">
                     {row.replyDueDate ? (
                       <span className="text-xs text-amber-800 font-medium">
                         Due: {formatDate(row.replyDueDate)}
@@ -387,7 +508,9 @@ export function InOutRegisterTable({
                       "—"
                     )}
                   </TableCell>
-                  <TableCell className="whitespace-nowrap">
+)}
+                  {visibility.isVisible("status") && (
+<TableCell className="whitespace-nowrap">
                     {row.direction === "OUTWARD" ? (
                       <Badge variant="outline" className="border-blue-200 text-blue-700 bg-blue-50 font-medium">
                         Dispatched
@@ -411,7 +534,9 @@ export function InOutRegisterTable({
                       </Badge>
                     )}
                   </TableCell>
-                  <TableCell
+)}
+                  {visibility.isVisible("actions") && (
+<TableCell
                     className="whitespace-nowrap text-right"
                     onClick={(e) => e.stopPropagation()}
                   >
@@ -471,6 +596,7 @@ export function InOutRegisterTable({
                       )}
                     </div>
                   </TableCell>
+)}
                 </TableRow>
               ))}
             </TableBody>
@@ -520,6 +646,7 @@ export function InOutRegisterTable({
           staff={staff}
           allStaff={allStaff}
           modes={modes}
+          branchCodes={branchCodes}
           mode="edit"
           onClose={() => setSelectedEntry(null)}
         />
@@ -535,6 +662,7 @@ export function InOutRegisterTable({
           staff={staff}
           allStaff={allStaff}
           modes={modes}
+          branchCodes={branchCodes}
           mode="create"
           onClose={() => {
             setCreateEntryOpen(false);

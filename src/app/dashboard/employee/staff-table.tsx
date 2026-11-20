@@ -57,6 +57,10 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { ErrorBanner, useErrorHandler } from "@/components/error-handling";
+import { blockNegativeKeys, sanitizeNonNegativeValue } from "@/lib/non-negative-input";
+import { useColumnVisibility } from "@/hooks/use-column-visibility";
+import { ColumnVisibilityMenu } from "@/components/ui/column-visibility-menu";
+import type { GridColumnDef } from "@/lib/column-visibility";
 
 type StaffWithDetails = Staff & {
   region?: Region | null;
@@ -77,6 +81,52 @@ function emptyToNull(value: string): string | null {
   return value.trim() || null;
 }
 
+
+const STAFF_COLUMNS: GridColumnDef[] = [
+  {
+    key: "srNo",
+    label: "Sr. No"
+  },
+  {
+    key: "empCode",
+    label: "Emp Code",
+    locked: true
+  },
+  {
+    key: "name",
+    label: "Name",
+    locked: true
+  },
+  {
+    key: "designation",
+    label: "Designation"
+  },
+  {
+    key: "department",
+    label: "Department"
+  },
+  {
+    key: "email",
+    label: "Email"
+  },
+  {
+    key: "phone",
+    label: "Phone"
+  },
+  {
+    key: "region",
+    label: "Region"
+  },
+  {
+    key: "status",
+    label: "Status"
+  },
+  {
+    key: "actions",
+    label: "Actions",
+    locked: true
+  }
+];
 export function StaffTable({
   staff,
   regions,
@@ -86,6 +136,8 @@ export function StaffTable({
   canManage,
 }: StaffTableProps) {
   const router = useRouter();
+  const visibility = useColumnVisibility("staff", STAFF_COLUMNS);
+
   const [search, setSearch] = useState("");
   const [viewStaff, setViewStaff] = useState<StaffWithDetails | null>(null);
   const [selectedStaff, setSelectedStaff] = useState<StaffWithDetails | null>(null);
@@ -116,8 +168,9 @@ export function StaffTable({
             className="pl-8"
           />
         </div>
-        {canManage && (
-          <Button size="sm" onClick={() => setCreateOpen(true)}>
+        <ColumnVisibilityMenu columns={STAFF_COLUMNS} visibility={visibility} />
+          {canManage && (
+        <Button size="sm" onClick={() => setCreateOpen(true)}>
             <Plus className="mr-1.5 h-3.5 w-3.5" />
             New Staff
           </Button>
@@ -128,22 +181,42 @@ export function StaffTable({
         <Table className="text-sm">
           <TableHeader className="sticky top-0 bg-white">
             <TableRow className="hover:bg-transparent">
-              <TableHead className="w-14 text-center">Sr. No</TableHead>
-              <TableHead>Emp Code</TableHead>
-              <TableHead>Name</TableHead>
-              <TableHead>Designation</TableHead>
-              <TableHead>Department</TableHead>
-              <TableHead>Email</TableHead>
-              <TableHead>Phone</TableHead>
-              <TableHead>Region</TableHead>
-              <TableHead>Status</TableHead>
-              <TableHead className="text-right">Actions</TableHead>
+              {visibility.isVisible("srNo") && (
+<TableHead className="w-14 text-center">Sr. No</TableHead>
+)}
+              {visibility.isVisible("empCode") && (
+<TableHead>Emp Code</TableHead>
+)}
+              {visibility.isVisible("name") && (
+<TableHead>Name</TableHead>
+)}
+              {visibility.isVisible("designation") && (
+<TableHead>Designation</TableHead>
+)}
+              {visibility.isVisible("department") && (
+<TableHead>Department</TableHead>
+)}
+              {visibility.isVisible("email") && (
+<TableHead>Email</TableHead>
+)}
+              {visibility.isVisible("phone") && (
+<TableHead>Phone</TableHead>
+)}
+              {visibility.isVisible("region") && (
+<TableHead>Region</TableHead>
+)}
+              {visibility.isVisible("status") && (
+<TableHead>Status</TableHead>
+)}
+              {visibility.isVisible("actions") && (
+<TableHead className="text-right">Actions</TableHead>
+)}
             </TableRow>
           </TableHeader>
           <TableBody>
             {filtered.length === 0 ? (
               <TableRow>
-                <TableCell colSpan={10} className="py-8 text-center text-zinc-400">
+                <TableCell colSpan={visibility.visibleCount} className="py-8 text-center text-zinc-400">
                   No staff found
                 </TableCell>
               </TableRow>
@@ -154,23 +227,40 @@ export function StaffTable({
                   onClick={() => setViewStaff(s)}
                   className="cursor-pointer hover:bg-zinc-50/70 transition-colors"
                 >
-                  <TableCell className="text-center font-mono text-xs text-zinc-500">
+                  {visibility.isVisible("srNo") && (
+<TableCell className="text-center font-mono text-xs text-zinc-500">
                     {index + 1}
                   </TableCell>
-                  <TableCell className="font-mono text-xs font-semibold text-zinc-800">
+)}
+                  {visibility.isVisible("empCode") && (
+<TableCell className="font-mono text-xs font-semibold text-zinc-800">
                     {s.employeeCode ?? "—"}
                   </TableCell>
-                  <TableCell>
+)}
+                  {visibility.isVisible("name") && (
+<TableCell>
                     <span className="font-semibold text-zinc-900">
                       {s.name}
                     </span>
                   </TableCell>
-                  <TableCell>{s.designation ?? "—"}</TableCell>
-                  <TableCell>{s.employeeDetail?.department ?? "—"}</TableCell>
-                  <TableCell className="text-xs">{s.email ?? "—"}</TableCell>
-                  <TableCell className="text-xs">{s.phone ?? "—"}</TableCell>
-                  <TableCell>{s.region?.name ?? "—"}</TableCell>
-                  <TableCell>
+)}
+                  {visibility.isVisible("designation") && (
+<TableCell>{s.designation ?? "—"}</TableCell>
+)}
+                  {visibility.isVisible("department") && (
+<TableCell>{s.employeeDetail?.department ?? "—"}</TableCell>
+)}
+                  {visibility.isVisible("email") && (
+<TableCell className="text-xs">{s.email ?? "—"}</TableCell>
+)}
+                  {visibility.isVisible("phone") && (
+<TableCell className="text-xs">{s.phone ?? "—"}</TableCell>
+)}
+                  {visibility.isVisible("region") && (
+<TableCell>{s.region?.name ?? "—"}</TableCell>
+)}
+                  {visibility.isVisible("status") && (
+<TableCell>
                     <Badge
                       variant="outline"
                       className={s.isActive ? "bg-emerald-50 text-emerald-700 border-emerald-200" : "bg-zinc-100 text-zinc-600 border-zinc-200"}
@@ -178,7 +268,9 @@ export function StaffTable({
                       {s.isActive ? "Active" : "Inactive"}
                     </Badge>
                   </TableCell>
-                  <TableCell
+)}
+                  {visibility.isVisible("actions") && (
+<TableCell
                     className="text-right"
                     onClick={(e) => e.stopPropagation()}
                   >
@@ -199,6 +291,7 @@ export function StaffTable({
                       )}
                     </div>
                   </TableCell>
+)}
                 </TableRow>
               ))
             )}
@@ -1063,8 +1156,10 @@ function StaffFormDialog({
                     <Input
                       id="passOutYear"
                       type="number"
+                    onKeyDown={blockNegativeKeys}
+                    min="0"
                       value={form.passOutYear}
-                      onChange={(e) => updateField("passOutYear", e.target.value)}
+                      onChange={(e) => updateField("passOutYear", sanitizeNonNegativeValue(e.target.value))}
                       placeholder="e.g. 2020"
                     />
                   </div>
@@ -1084,8 +1179,10 @@ function StaffFormDialog({
                     <Input
                       id="otherPassOutYear"
                       type="number"
+                    onKeyDown={blockNegativeKeys}
+                    min="0"
                       value={form.otherPassOutYear}
-                      onChange={(e) => updateField("otherPassOutYear", e.target.value)}
+                      onChange={(e) => updateField("otherPassOutYear", sanitizeNonNegativeValue(e.target.value))}
                       placeholder="e.g. 2022"
                     />
                   </div>

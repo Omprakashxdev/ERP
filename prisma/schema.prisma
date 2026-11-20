@@ -184,6 +184,7 @@ model Region {
   staff     Staff[]
   tadaClaims TadaClaim[] @relation("TadaClaimRegion")
   registrationRequests RegistrationRequest[] @relation("RegistrationRegion")
+  assets    Asset[]
 }
 
 model Client {
@@ -359,6 +360,9 @@ model Tender {
   l3ContractorName      String?
   l3City                String?
   l3Amount              Decimal?      @db.Decimal(19, 2)
+  l1DocumentPath        String?
+  l2DocumentPath        String?
+  l3DocumentPath        String?
   ratesCopyPath         String?
 
   priceComparison       String?
@@ -571,6 +575,8 @@ model Asset {
   responsiblePersonId String?   // stable staff identity (Phase P3)
 
   currentHolderId   String?
+  regionId          String?
+  office            String?
   status            AssetStatus @default(AVAILABLE)
   remarks           String?
 
@@ -580,11 +586,13 @@ model Asset {
   movements         AssetMovement[]
   currentHolder     Staff?      @relation("AssetCurrentHolder", fields: [currentHolderId], references: [id], onDelete: SetNull)
   responsibleStaff  Staff?      @relation("AssetResponsiblePerson", fields: [responsiblePersonId], references: [id], onDelete: SetNull)
+  region            Region?     @relation(fields: [regionId], references: [id], onDelete: SetNull)
 
   @@index([category])
   @@index([status])
   @@index([itemCode])
   @@index([currentHolderId])
+  @@index([regionId])
 }
 
 model AssetMovement {
@@ -636,6 +644,7 @@ model InOutRegister {
   parentInwardId         String?
   projectId              String?
   createdByUserId        String?
+  branchCodeId           String?
 
   createdAt              DateTime                @default(now())
   updatedAt              DateTime                @updatedAt
@@ -648,6 +657,7 @@ model InOutRegister {
   parentInward           InOutRegister?          @relation("InwardOutwardLink", fields: [parentInwardId], references: [id], onDelete: SetNull)
   replies                InOutRegister[]         @relation("InwardOutwardLink")
   project                Project?               @relation(fields: [projectId], references: [id], onDelete: SetNull)
+  branchCode             BranchCode?            @relation(fields: [branchCodeId], references: [id], onDelete: SetNull)
   documents              InOutRegisterDocument[]
   ccStaff                InOutRegisterCcStaff[]
 
@@ -664,6 +674,7 @@ model InOutRegister {
   @@index([replyDate])
   @@index([parentInwardId])
   @@index([createdByUserId])
+  @@index([branchCodeId])
 }
 
 // Monotonic serial counter for In-Out Register — one row per
@@ -1387,6 +1398,19 @@ model WorkOrderMaster {
 
 model ModeMaster {
   id        String   @id @default(cuid())
+  name      String
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  inOutRegisters InOutRegister[]
+
+  @@index([name])
+}
+
+model BranchCode {
+  id        String   @id @default(cuid())
+  code      String   @unique
   name      String
   isActive  Boolean  @default(true)
   createdAt DateTime @default(now())

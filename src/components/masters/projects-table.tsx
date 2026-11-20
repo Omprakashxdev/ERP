@@ -33,6 +33,9 @@ import type { FundFlowWithComputed } from "@/types/fund-flow";
 import { ProjectForm } from "@/app/dashboard/fund-flow/project-form";
 import { ProjectSummaryView } from "./project-summary-view";
 import { Plus, Pencil, Eye } from "lucide-react";
+import { useColumnVisibility } from "@/hooks/use-column-visibility";
+import { ColumnVisibilityMenu } from "@/components/ui/column-visibility-menu";
+import type { GridColumnDef } from "@/lib/column-visibility";
 
 const statusVariantMap: Record<ProjectStatus, string> = {
   [ProjectStatus.ACTIVE]: "bg-emerald-50 text-emerald-700 border-emerald-200",
@@ -62,11 +65,54 @@ interface ProjectsTableProps {
   initialEditProjectId?: string;
 }
 
+
+const PROJECT_COLUMNS: GridColumnDef[] = [
+  {
+    key: "project",
+    label: "Project",
+    locked: true
+  },
+  {
+    key: "client",
+    label: "Client"
+  },
+  {
+    key: "region",
+    label: "Region"
+  },
+  {
+    key: "workService",
+    label: "Work / Service"
+  },
+  {
+    key: "workOrder",
+    label: "Work Order"
+  },
+  {
+    key: "timeLimit",
+    label: "Time Limit (Mo)"
+  },
+  {
+    key: "estimatedCost",
+    label: "Estimated Cost"
+  },
+  {
+    key: "status",
+    label: "Status"
+  },
+  {
+    key: "actions",
+    label: "Actions",
+    locked: true
+  }
+];
 export function ProjectsTable({
   projects,
   canManage,
   initialEditProjectId,
 }: ProjectsTableProps) {
+  const visibility = useColumnVisibility("projects", PROJECT_COLUMNS);
+
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState<string>("ALL");
   const [selectedProject, setSelectedProject] =
@@ -125,8 +171,9 @@ export function ProjectsTable({
           </Select>
         </div>
 
-        {canManage && (
-          <Button size="sm" onClick={() => setCreateOpen(true)}>
+        <ColumnVisibilityMenu columns={PROJECT_COLUMNS} visibility={visibility} />
+          {canManage && (
+        <Button size="sm" onClick={() => setCreateOpen(true)}>
             <Plus className="mr-1.5 h-3.5 w-3.5" />
             New project
           </Button>
@@ -138,21 +185,39 @@ export function ProjectsTable({
           <Table className="text-xs">
             <TableHeader className="sticky top-0 z-10 bg-white">
               <TableRow className="hover:bg-transparent">
-                <TableHead className="whitespace-nowrap">Project</TableHead>
-                <TableHead className="whitespace-nowrap">Client</TableHead>
-                <TableHead className="whitespace-nowrap">Region</TableHead>
-                <TableHead className="whitespace-nowrap">Work / Service</TableHead>
-                <TableHead className="whitespace-nowrap">Work Order</TableHead>
-                <TableHead className="whitespace-nowrap text-right">Time Limit (Mo)</TableHead>
-                <TableHead className="whitespace-nowrap text-right">Estimated Cost</TableHead>
-                <TableHead className="whitespace-nowrap">Status</TableHead>
-                <TableHead className="whitespace-nowrap text-right">Actions</TableHead>
+                {visibility.isVisible("project") && (
+<TableHead className="whitespace-nowrap">Project</TableHead>
+)}
+                {visibility.isVisible("client") && (
+<TableHead className="whitespace-nowrap">Client</TableHead>
+)}
+                {visibility.isVisible("region") && (
+<TableHead className="whitespace-nowrap">Region</TableHead>
+)}
+                {visibility.isVisible("workService") && (
+<TableHead className="whitespace-nowrap">Work / Service</TableHead>
+)}
+                {visibility.isVisible("workOrder") && (
+<TableHead className="whitespace-nowrap">Work Order</TableHead>
+)}
+                {visibility.isVisible("timeLimit") && (
+<TableHead className="whitespace-nowrap text-right">Time Limit (Mo)</TableHead>
+)}
+                {visibility.isVisible("estimatedCost") && (
+<TableHead className="whitespace-nowrap text-right">Estimated Cost</TableHead>
+)}
+                {visibility.isVisible("status") && (
+<TableHead className="whitespace-nowrap">Status</TableHead>
+)}
+                {visibility.isVisible("actions") && (
+<TableHead className="whitespace-nowrap text-right">Actions</TableHead>
+)}
               </TableRow>
             </TableHeader>
             <TableBody>
               {filtered.length === 0 ? (
                 <TableRow>
-                  <TableCell colSpan={9} className="py-8 text-center text-zinc-500">
+                  <TableCell colSpan={visibility.visibleCount} className="py-8 text-center text-zinc-500">
                     No projects found.
                   </TableCell>
                 </TableRow>
@@ -163,7 +228,8 @@ export function ProjectsTable({
                     onClick={() => setSelectedProject(project)}
                     className="cursor-pointer hover:bg-zinc-50/70 transition-colors"
                   >
-                    <TableCell className="font-medium text-zinc-900">
+                    {visibility.isVisible("project") && (
+<TableCell className="font-medium text-zinc-900">
                       <div className="flex items-center gap-2">
                         <span className="truncate max-w-[16rem]" title={project.name}>
                           {project.name}
@@ -175,25 +241,39 @@ export function ProjectsTable({
                         )}
                       </div>
                     </TableCell>
-                    <TableCell className="whitespace-nowrap">
+)}
+                    {visibility.isVisible("client") && (
+<TableCell className="whitespace-nowrap">
                       {project.client?.name ?? "—"}
                     </TableCell>
-                    <TableCell className="whitespace-nowrap">
+)}
+                    {visibility.isVisible("region") && (
+<TableCell className="whitespace-nowrap">
                       {project.region?.name ?? "—"}
                     </TableCell>
-                    <TableCell className="whitespace-nowrap text-zinc-600">
+)}
+                    {visibility.isVisible("workService") && (
+<TableCell className="whitespace-nowrap text-zinc-600">
                       {[project.workType, project.serviceType].filter(Boolean).join(" · ") || "—"}
                     </TableCell>
-                    <TableCell className="whitespace-nowrap">
+)}
+                    {visibility.isVisible("workOrder") && (
+<TableCell className="whitespace-nowrap">
                       {formatDate(project.workOrderDate)}
                     </TableCell>
-                    <TableCell className="whitespace-nowrap text-right font-mono">
+)}
+                    {visibility.isVisible("timeLimit") && (
+<TableCell className="whitespace-nowrap text-right font-mono">
                       {formatMonths(project.targetTimeLimitMonths ?? project.timeLimitMonths)}
                     </TableCell>
-                    <TableCell className="whitespace-nowrap text-right font-mono">
+)}
+                    {visibility.isVisible("estimatedCost") && (
+<TableCell className="whitespace-nowrap text-right font-mono">
                       {formatMoney(project.estimatedCost)}
                     </TableCell>
-                    <TableCell className="whitespace-nowrap">
+)}
+                    {visibility.isVisible("status") && (
+<TableCell className="whitespace-nowrap">
                       <Badge
                         variant="outline"
                         className={statusVariantMap[project.status]}
@@ -201,7 +281,9 @@ export function ProjectsTable({
                         {project.status.toLowerCase().replace(/_/g, " ")}
                       </Badge>
                     </TableCell>
-                    <TableCell
+)}
+                    {visibility.isVisible("actions") && (
+<TableCell
                       className="whitespace-nowrap text-right"
                       onClick={(e) => e.stopPropagation()}
                     >
@@ -228,6 +310,7 @@ export function ProjectsTable({
                         )}
                       </Button>
                     </TableCell>
+)}
                   </TableRow>
                 ))
               )}

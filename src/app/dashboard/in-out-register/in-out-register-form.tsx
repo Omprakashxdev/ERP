@@ -47,6 +47,7 @@ import {
   getNextRegisterRefNo,
   getInOutRegisterLinkedTasks,
 } from "@/lib/actions/in-out-register";
+import { buildOutwardDefaultRefNo } from "@/lib/register-serial";
 import { Loader2, X, Plus, ExternalLink, Sparkles, Link2, FileText, Lock, Eye, Download, Check, ChevronsUpDown } from "lucide-react";
 import { withBasePath } from "@/lib/base-path";
 import { FileUploadField, documentDisplayName } from "@/components/ui/file-upload-field";
@@ -61,6 +62,7 @@ interface InOutRegisterFormProps {
     actionSuggestedStaff?: Staff | null;
     receivedByStaff?: { id: string; name: string; isActive: boolean } | null;
     mode?: { id: string; name: string; isActive: boolean } | null;
+    branchCode?: { id: string; code: string; name: string } | null;
     documents?: InOutRegisterDocument[];
     ccStaff?: (InOutRegisterCcStaff & { staff?: Staff })[];
     parentInward?: {
@@ -88,6 +90,7 @@ interface InOutRegisterFormProps {
   staff: { id: string; name: string; employeeCode?: string | null }[];
   allStaff?: { id: string; name: string; employeeCode?: string | null; isActive: boolean }[];
   modes?: { id: string; name: string }[];
+  branchCodes?: { id: string; code: string; name: string }[];
   mode: "create" | "edit";
   onClose: () => void;
 }
@@ -121,6 +124,7 @@ function getInitialForm(
       clientId: parentInward?.clientId ?? clients[0]?.id ?? "",
       actionSuggestedStaffId: "",
       modeId: "",
+      branchCodeId: "",
       ccStaffIds: [] as string[],
       documents: [] as string[],
       replyDueDate: "",
@@ -143,6 +147,7 @@ function getInitialForm(
     clientId: entry.clientId,
     actionSuggestedStaffId: entry.actionSuggestedStaffId ?? "",
     modeId: entry.modeId ?? "",
+    branchCodeId: (entry as Record<string, unknown>)?.branchCodeId as string ?? "",
     ccStaffIds: entry.ccStaff?.map((cs) => cs.staffId) ?? [],
     documents: entry.documents?.map((d) => d.path) ?? [],
     replyDueDate: toInputDate((entry as Record<string, unknown>)?.replyDueDate as Date | null | undefined),
@@ -165,6 +170,7 @@ export function InOutRegisterForm({
   staff,
   allStaff,
   modes = [],
+  branchCodes = [],
   mode,
   onClose,
 }: InOutRegisterFormProps) {
@@ -175,6 +181,10 @@ export function InOutRegisterForm({
     getInitialForm(entry, clients, defaultDirection, parentInward)
   );
   const [loadingRefNo, setLoadingRefNo] = useState(false);
+  // Outward-only: while false, the default date-based Outgoing Document
+  // Ref. No tracks Branch Code + Document Date changes; the first manual
+  // keystroke freezes it so user input is never overwritten.
+  const [refManuallyEdited, setRefManuallyEdited] = useState(false);
   const [newDocument, setNewDocument] = useState("");
   const [newCcStaffId, setNewCcStaffId] = useState("");
   const [previewPath, setPreviewPath] = useState<string | null>(null);
@@ -197,12 +207,40 @@ export function InOutRegisterForm({
     }));
   }
 
-  const fetchNextRefNo = async (dir: InOutDirection, dateVal?: string) => {
+  const branchCodeOf = (id: string) =>
+    branchCodes.find((b) => b.id === id)?.code ?? null;
+
+  // After the serial preview resolves, refresh the outward default ref —
+  // but only while the user hasn't typed into the field themselves.
+  const applyOutwardDefaultRef = (
+    serialNo: string,
+    branchId: string,
+    dateVal: string
+  ) => {
+    setForm((prev) => {
+      if (prev.direction !== "OUTWARD") return prev;
+      const ref = buildOutwardDefaultRefNo(
+        branchCodeOf(branchId),
+        dateVal,
+        serialNo
+      );
+      return ref ? { ...prev, documentRefNo: ref } : prev;
+    });
+  };
+
+  const fetchNextRefNo = async (
+    dir: InOutDirection,
+    branchId?: string,
+    dateVal?: string
+  ) => {
     setLoadingRefNo(true);
     try {
-      const res = await getNextRegisterRefNo(dir, dateVal);
+      const res = await getNextRegisterRefNo(dir, branchId ?? null, dateVal);
       if (res.success && res.data?.refNo) {
         updateField("serialNo", res.data.refNo);
+        if (!refManuallyEdited) {
+          applyOutwardDefaultRef(res.data.refNo, branchId ?? "", dateVal ?? form.documentDate);
+        }
       }
     } catch {
       // ignore
@@ -213,13 +251,20 @@ export function InOutRegisterForm({
 
   useEffect(() => {
     if (!isEdit && !form.serialNo) {
-      fetchNextRefNo(form.direction, form.documentDate);
+      fetchNextRefNo(form.direction, form.branchCodeId, form.documentDate);
     }
   }, [isEdit]);
 
   const handleDirectionChange = (newDir: InOutDirection) => {
     updateField("direction", newDir);
-    fetchNextRefNo(newDir, form.documentDate);
+    fetchNextRefNo(newDir, form.branchCodeId, form.documentDate);
+  };
+
+  const handleBranchCodeChange = (branchId: string) => {
+    updateField("branchCodeId", branchId);
+    if (!isEdit) {
+      fetchNextRefNo(form.direction, branchId, form.documentDate);
+    }
   };
 
   useEffect(() => {
@@ -288,6 +333,7 @@ export function InOutRegisterForm({
       clientId: form.clientId,
       actionSuggestedStaffId: form.actionSuggestedStaffId || null,
       modeId: form.modeId || null,
+      branchCodeId: form.branchCodeId || null,
       ccStaffIds: form.ccStaffIds.length > 0 ? form.ccStaffIds : undefined,
       documents: form.documents.length > 0 ? form.documents : undefined,
       inwardType: inwardTypeNow,
@@ -497,6 +543,45 @@ export function InOutRegisterForm({
               </div>
 
               <div className="space-y-1.5">
+                <Label htmlFor="branchCodeId">Branch Code</Label>
+                <Select
+                  value={form.branchCodeId}
+                  onValueChange={(v) => handleBranchCodeChange(v === "__none__" ? "" : (v ?? ""))}
+                >
+                  <SelectTrigger id="branchCodeId" className="min-h-11 w-full">
+                    <SelectValue placeholder="Select branch (optional)">
+                      {(value: string) => {
+                        const b = branchCodes.find((x) => x.id === value);
+                        if (b) return `${b.code} — ${b.name}`;
+                        const saved = entry?.branchCode;
+                        return saved ? `${saved.code} — ${saved.name}` : "Select branch (optional)";
+                      }}
+                    </SelectValue>
+                  </SelectTrigger>
+                  <SelectContent>
+                    {form.branchCodeId && (
+                      <SelectItem value="__none__">— (clear)</SelectItem>
+                    )}
+                    {branchCodes.map((b) => (
+                      <SelectItem key={b.id} value={b.id}>
+                        {b.code} — {b.name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                {isEdit && entry?.branchCode && !branchCodes.some((b) => b.id === form.branchCodeId) && (
+                  <p className="text-xs text-zinc-500">
+                    Saved branch: {entry.branchCode.code} — {entry.branchCode.name} (inactive — preserved)
+                  </p>
+                )}
+                <p className="text-xs text-zinc-500">
+                  {isOutward
+                    ? "Prefixes the outward serial, e.g. RJT/OUT/2026-27/011."
+                    : "Prefixes the inward serial, e.g. RJT/INW/2026-27/018."}
+                </p>
+              </div>
+
+              <div className="space-y-1.5">
                 <Label htmlFor="documentRefNo">
                   {isOutward ? "Outgoing Document Ref. No" : "Incoming Document Ref. No"}
                   <span className="text-red-500 ml-0.5" aria-hidden="true">*</span>
@@ -507,6 +592,7 @@ export function InOutRegisterForm({
                   aria-required="true"
                   onChange={(e) => {
                     updateField("documentRefNo", e.target.value);
+                    setRefManuallyEdited(true);
                     if (fieldErrors.documentRefNo) {
                       setFieldErrors((p) => ({ ...p, documentRefNo: undefined }));
                     }
@@ -536,7 +622,7 @@ export function InOutRegisterForm({
                     const newDate = e.target.value;
                     updateField("documentDate", newDate);
                     if (!isEdit && newDate) {
-                      fetchNextRefNo(form.direction, newDate);
+                      fetchNextRefNo(form.direction, form.branchCodeId, newDate);
                     }
                   }}
                 />

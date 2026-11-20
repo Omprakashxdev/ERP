@@ -61,6 +61,9 @@ import {
   XCircle,
   AlertCircle,
 } from "lucide-react";
+import { useColumnVisibility } from "@/hooks/use-column-visibility";
+import { ColumnVisibilityMenu } from "@/components/ui/column-visibility-menu";
+import type { GridColumnDef } from "@/lib/column-visibility";
 
 interface VehicleLogBookTableProps {
   vehicles: unknown[];
@@ -685,6 +688,88 @@ function VehicleViewDialog({
   );
 }
 
+
+const VEHICLE_COLUMNS: GridColumnDef[] = [
+  {
+    key: "regNo",
+    label: "Reg. No.",
+    locked: true
+  },
+  {
+    key: "makeModel",
+    label: "Make / Model"
+  },
+  {
+    key: "year",
+    label: "Year"
+  },
+  {
+    key: "status",
+    label: "Status"
+  },
+  {
+    key: "rcExpiry",
+    label: "R.C. Expiry"
+  },
+  {
+    key: "insuranceExpiry",
+    label: "Insurance Expiry"
+  },
+  {
+    key: "pucExpiry",
+    label: "PUC Expiry"
+  },
+  {
+    key: "journeys",
+    label: "Journeys"
+  },
+  {
+    key: "actions",
+    label: "Actions",
+    locked: true
+  }
+];
+
+const JOURNEY_COLUMNS: GridColumnDef[] = [
+  {
+    key: "date",
+    label: "Date",
+    locked: true
+  },
+  {
+    key: "vehicle",
+    label: "Vehicle"
+  },
+  {
+    key: "route",
+    label: "Route"
+  },
+  {
+    key: "startKm",
+    label: "Start KM"
+  },
+  {
+    key: "endKm",
+    label: "End KM"
+  },
+  {
+    key: "totalKm",
+    label: "Total KM"
+  },
+  {
+    key: "expenses",
+    label: "Expenses (A/c.)"
+  },
+  {
+    key: "status",
+    label: "Status"
+  },
+  {
+    key: "actions",
+    label: "Actions",
+    locked: true
+  }
+];
 export function VehicleLogBookTable({
   vehicles,
   journeyLogs,
@@ -699,6 +784,9 @@ export function VehicleLogBookTable({
   cities = [],
 }: VehicleLogBookTableProps) {
   const router = useRouter();
+  const vehVis = useColumnVisibility("vehicles", VEHICLE_COLUMNS);
+  const jrnVis = useColumnVisibility("vehicle-journeys", JOURNEY_COLUMNS);
+
 
   // Edit dialog state
   const [selectedVehicle, setSelectedVehicle] = useState<VehicleWithComputed | null>(null);
@@ -793,15 +881,33 @@ export function VehicleLogBookTable({
           <Table className="text-xs">
             <TableHeader className="sticky top-0 z-10 bg-white">
               <TableRow className="hover:bg-transparent">
-                <TableHead className="whitespace-nowrap">Reg. No.</TableHead>
-                <TableHead className="whitespace-nowrap">Make / Model</TableHead>
-                <TableHead className="whitespace-nowrap">Year</TableHead>
-                <TableHead className="whitespace-nowrap">Status</TableHead>
-                <TableHead className="whitespace-nowrap">R.C. Expiry</TableHead>
-                <TableHead className="whitespace-nowrap">Insurance Expiry</TableHead>
-                <TableHead className="whitespace-nowrap">PUC Expiry</TableHead>
-                <TableHead className="whitespace-nowrap">Journeys</TableHead>
-                <TableHead className="whitespace-nowrap text-right">Actions</TableHead>
+                {vehVis.isVisible("regNo") && (
+<TableHead className="whitespace-nowrap">Reg. No.</TableHead>
+)}
+                {vehVis.isVisible("makeModel") && (
+<TableHead className="whitespace-nowrap">Make / Model</TableHead>
+)}
+                {vehVis.isVisible("year") && (
+<TableHead className="whitespace-nowrap">Year</TableHead>
+)}
+                {vehVis.isVisible("status") && (
+<TableHead className="whitespace-nowrap">Status</TableHead>
+)}
+                {vehVis.isVisible("rcExpiry") && (
+<TableHead className="whitespace-nowrap">R.C. Expiry</TableHead>
+)}
+                {vehVis.isVisible("insuranceExpiry") && (
+<TableHead className="whitespace-nowrap">Insurance Expiry</TableHead>
+)}
+                {vehVis.isVisible("pucExpiry") && (
+<TableHead className="whitespace-nowrap">PUC Expiry</TableHead>
+)}
+                {vehVis.isVisible("journeys") && (
+<TableHead className="whitespace-nowrap">Journeys</TableHead>
+)}
+                {vehVis.isVisible("actions") && (
+<TableHead className="whitespace-nowrap text-right">Actions</TableHead>
+)}
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -811,19 +917,26 @@ export function VehicleLogBookTable({
                   onClick={() => setViewVehicle(row)}
                   className="cursor-pointer hover:bg-zinc-50/70 transition-colors"
                 >
-                  <TableCell className="whitespace-nowrap font-medium">
+                  {vehVis.isVisible("regNo") && (
+<TableCell className="whitespace-nowrap font-medium">
                     <span className="font-semibold text-zinc-900 flex items-center gap-1.5">
                       <Car className="h-3.5 w-3.5 text-zinc-500" />
                       {row.registrationNumber}
                     </span>
                   </TableCell>
-                  <TableCell className="whitespace-nowrap">
+)}
+                  {vehVis.isVisible("makeModel") && (
+<TableCell className="whitespace-nowrap">
                     {[row.make, row.model].filter(Boolean).join(" ") || "—"}
                   </TableCell>
-                  <TableCell className="whitespace-nowrap font-mono">
+)}
+                  {vehVis.isVisible("year") && (
+<TableCell className="whitespace-nowrap font-mono">
                     {row.year ?? "—"}
                   </TableCell>
-                  <TableCell className="whitespace-nowrap">
+)}
+                  {vehVis.isVisible("status") && (
+<TableCell className="whitespace-nowrap">
                     <Badge
                       variant="outline"
                       className={vehicleStatusVariantMap[row.status]}
@@ -831,7 +944,9 @@ export function VehicleLogBookTable({
                       {formatEnum(row.status)}
                     </Badge>
                   </TableCell>
-                  <TableCell className="whitespace-nowrap">
+)}
+                  {vehVis.isVisible("rcExpiry") && (
+<TableCell className="whitespace-nowrap">
                     <span
                       className={
                         row.isAnyDocumentExpired &&
@@ -844,16 +959,24 @@ export function VehicleLogBookTable({
                       {formatDate(row.rcExpiryDate)}
                     </span>
                   </TableCell>
-                  <TableCell className="whitespace-nowrap">
+)}
+                  {vehVis.isVisible("insuranceExpiry") && (
+<TableCell className="whitespace-nowrap">
                     {formatDate(row.insuranceExpiryDate)}
                   </TableCell>
-                  <TableCell className="whitespace-nowrap">
+)}
+                  {vehVis.isVisible("pucExpiry") && (
+<TableCell className="whitespace-nowrap">
                     {formatDate(row.pucExpiryDate)}
                   </TableCell>
-                  <TableCell className="whitespace-nowrap font-medium text-teal-700">
+)}
+                  {vehVis.isVisible("journeys") && (
+<TableCell className="whitespace-nowrap font-medium text-teal-700">
                     {row.journeyLogCount}
                   </TableCell>
-                  <TableCell
+)}
+                  {vehVis.isVisible("actions") && (
+<TableCell
                     className="whitespace-nowrap text-right"
                     onClick={(e) => e.stopPropagation()}
                   >
@@ -872,6 +995,7 @@ export function VehicleLogBookTable({
                       </Button>
                     </div>
                   </TableCell>
+)}
                 </TableRow>
               ))}
             </TableBody>
@@ -890,15 +1014,33 @@ export function VehicleLogBookTable({
           <Table className="text-xs">
             <TableHeader className="sticky top-0 z-10 bg-white">
               <TableRow className="hover:bg-transparent">
-                <TableHead className="whitespace-nowrap">Date</TableHead>
-                <TableHead className="whitespace-nowrap">Vehicle</TableHead>
-                <TableHead className="whitespace-nowrap">Route</TableHead>
-                <TableHead className="whitespace-nowrap text-right">Start KM</TableHead>
-                <TableHead className="whitespace-nowrap text-right">End KM</TableHead>
-                <TableHead className="whitespace-nowrap text-right">Total KM</TableHead>
-                <TableHead className="whitespace-nowrap text-right">Expenses (A/c.)</TableHead>
-                <TableHead className="whitespace-nowrap">Status</TableHead>
-                <TableHead className="whitespace-nowrap text-right">Actions</TableHead>
+                {jrnVis.isVisible("date") && (
+<TableHead className="whitespace-nowrap">Date</TableHead>
+)}
+                {jrnVis.isVisible("vehicle") && (
+<TableHead className="whitespace-nowrap">Vehicle</TableHead>
+)}
+                {jrnVis.isVisible("route") && (
+<TableHead className="whitespace-nowrap">Route</TableHead>
+)}
+                {jrnVis.isVisible("startKm") && (
+<TableHead className="whitespace-nowrap text-right">Start KM</TableHead>
+)}
+                {jrnVis.isVisible("endKm") && (
+<TableHead className="whitespace-nowrap text-right">End KM</TableHead>
+)}
+                {jrnVis.isVisible("totalKm") && (
+<TableHead className="whitespace-nowrap text-right">Total KM</TableHead>
+)}
+                {jrnVis.isVisible("expenses") && (
+<TableHead className="whitespace-nowrap text-right">Expenses (A/c.)</TableHead>
+)}
+                {jrnVis.isVisible("status") && (
+<TableHead className="whitespace-nowrap">Status</TableHead>
+)}
+                {jrnVis.isVisible("actions") && (
+<TableHead className="whitespace-nowrap text-right">Actions</TableHead>
+)}
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -908,16 +1050,21 @@ export function VehicleLogBookTable({
                   onClick={() => setViewJourney(row)}
                   className="cursor-pointer hover:bg-zinc-50/70 transition-colors"
                 >
-                  <TableCell className="whitespace-nowrap">
+                  {jrnVis.isVisible("date") && (
+<TableCell className="whitespace-nowrap">
                     <span className="font-medium text-zinc-900 flex items-center gap-1.5">
                       <Calendar className="h-3.5 w-3.5 text-zinc-500" />
                       {formatDate(row.journeyDate)}
                     </span>
                   </TableCell>
-                  <TableCell className="whitespace-nowrap font-medium text-zinc-800">
+)}
+                  {jrnVis.isVisible("vehicle") && (
+<TableCell className="whitespace-nowrap font-medium text-zinc-800">
                     {row.vehicle.registrationNumber}
                   </TableCell>
-                  <TableCell className="whitespace-nowrap">
+)}
+                  {jrnVis.isVisible("route") && (
+<TableCell className="whitespace-nowrap">
                     <span className="font-medium text-zinc-900">{row.fromLocation}</span>
                     {(row.stops ?? []).map((s) => (
                       <span key={s.id}>
@@ -928,19 +1075,29 @@ export function VehicleLogBookTable({
                     <span className="text-zinc-500 mx-1">→</span>
                     <span className="font-medium text-zinc-900">{row.toLocation}</span>
                   </TableCell>
-                  <TableCell className="whitespace-nowrap text-right font-mono">
+)}
+                  {jrnVis.isVisible("startKm") && (
+<TableCell className="whitespace-nowrap text-right font-mono">
                     {Number(row.startKm).toFixed(2)}
                   </TableCell>
-                  <TableCell className="whitespace-nowrap text-right font-mono">
+)}
+                  {jrnVis.isVisible("endKm") && (
+<TableCell className="whitespace-nowrap text-right font-mono">
                     {Number(row.endKm).toFixed(2)}
                   </TableCell>
-                  <TableCell className="whitespace-nowrap text-right font-mono font-bold text-teal-700">
+)}
+                  {jrnVis.isVisible("totalKm") && (
+<TableCell className="whitespace-nowrap text-right font-mono font-bold text-teal-700">
                     {Number(row.totalKm).toFixed(2)}
                   </TableCell>
-                  <TableCell className="whitespace-nowrap text-right font-mono font-semibold">
+)}
+                  {jrnVis.isVisible("expenses") && (
+<TableCell className="whitespace-nowrap text-right font-mono font-semibold">
                     {formatMoney(row.totalExpenses)}
                   </TableCell>
-                  <TableCell className="whitespace-nowrap">
+)}
+                  {jrnVis.isVisible("status") && (
+<TableCell className="whitespace-nowrap">
                     <Badge
                       variant="outline"
                       className={approvalVariantMap[row.approvalStatus]}
@@ -948,7 +1105,9 @@ export function VehicleLogBookTable({
                       {formatEnum(row.approvalStatus)}
                     </Badge>
                   </TableCell>
-                  <TableCell
+)}
+                  {jrnVis.isVisible("actions") && (
+<TableCell
                     className="whitespace-nowrap text-right"
                     onClick={(e) => e.stopPropagation()}
                   >
@@ -967,6 +1126,7 @@ export function VehicleLogBookTable({
                       </Button>
                     </div>
                   </TableCell>
+)}
                 </TableRow>
               ))}
             </TableBody>
@@ -999,15 +1159,21 @@ export function VehicleLogBookTable({
             Journey Logs
           </Button>
         </div>
-        <Button
-          size="sm"
-          onClick={() =>
-            isVehicles ? setCreateVehicleOpen(true) : setCreateJourneyOpen(true)
-          }
-        >
-          <Plus className="mr-1.5 h-3.5 w-3.5" />
-          {isVehicles ? "New vehicle" : "New journey"}
-        </Button>
+        <div className="flex items-center gap-2">
+          <ColumnVisibilityMenu
+            columns={isVehicles ? VEHICLE_COLUMNS : JOURNEY_COLUMNS}
+            visibility={isVehicles ? vehVis : jrnVis}
+          />
+          <Button
+            size="sm"
+            onClick={() =>
+              isVehicles ? setCreateVehicleOpen(true) : setCreateJourneyOpen(true)
+            }
+          >
+            <Plus className="mr-1.5 h-3.5 w-3.5" />
+            {isVehicles ? "New vehicle" : "New journey"}
+          </Button>
+        </div>
       </div>
 
       {isVehicles ? renderVehicleTable() : renderJourneyTable()}

@@ -29,6 +29,7 @@ import { createDueBill, updateDueBill } from "@/lib/actions/due-bill";
 import { Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { ErrorBanner, useErrorHandler } from "@/components/error-handling";
+import { blockNegativeKeys, sanitizeNonNegativeValue } from "@/lib/non-negative-input";
 
 interface DueBillFormProps {
   bill?: DueBillWithComputed;
@@ -275,9 +276,11 @@ export function DueBillForm({ bill, mode, projects, onClose }: DueBillFormProps)
               <Input
                 id="grossAmount"
                 type="number"
+                    onKeyDown={blockNegativeKeys}
+                    min="0"
                 step="0.01"
                 value={form.grossAmount}
-                onChange={(e) => updateField("grossAmount", e.target.value)}
+                onChange={(e) => updateField("grossAmount", sanitizeNonNegativeValue(e.target.value))}
               />
             </div>
 
@@ -302,9 +305,11 @@ export function DueBillForm({ bill, mode, projects, onClose }: DueBillFormProps)
               <Input
                 id="sgst"
                 type="number"
+                    onKeyDown={blockNegativeKeys}
+                    min="0"
                 step="0.01"
                 value={form.sgst}
-                onChange={(e) => updateField("sgst", e.target.value)}
+                onChange={(e) => updateField("sgst", sanitizeNonNegativeValue(e.target.value))}
               />
             </div>
 
@@ -313,9 +318,11 @@ export function DueBillForm({ bill, mode, projects, onClose }: DueBillFormProps)
               <Input
                 id="cgst"
                 type="number"
+                    onKeyDown={blockNegativeKeys}
+                    min="0"
                 step="0.01"
                 value={form.cgst}
-                onChange={(e) => updateField("cgst", e.target.value)}
+                onChange={(e) => updateField("cgst", sanitizeNonNegativeValue(e.target.value))}
               />
             </div>
           </div>
@@ -326,9 +333,11 @@ export function DueBillForm({ bill, mode, projects, onClose }: DueBillFormProps)
               <Input
                 id="chequeAmount"
                 type="number"
+                    onKeyDown={blockNegativeKeys}
+                    min="0"
                 step="0.01"
                 value={form.chequeAmount}
-                onChange={(e) => updateField("chequeAmount", e.target.value)}
+                onChange={(e) => updateField("chequeAmount", sanitizeNonNegativeValue(e.target.value))}
               />
             </div>
 
@@ -337,9 +346,11 @@ export function DueBillForm({ bill, mode, projects, onClose }: DueBillFormProps)
               <Input
                 id="sd"
                 type="number"
+                    onKeyDown={blockNegativeKeys}
+                    min="0"
                 step="0.01"
                 value={form.sd}
-                onChange={(e) => updateField("sd", e.target.value)}
+                onChange={(e) => updateField("sd", sanitizeNonNegativeValue(e.target.value))}
               />
             </div>
 
@@ -348,9 +359,11 @@ export function DueBillForm({ bill, mode, projects, onClose }: DueBillFormProps)
               <Input
                 id="itTds"
                 type="number"
+                    onKeyDown={blockNegativeKeys}
+                    min="0"
                 step="0.01"
                 value={form.itTds}
-                onChange={(e) => updateField("itTds", e.target.value)}
+                onChange={(e) => updateField("itTds", sanitizeNonNegativeValue(e.target.value))}
               />
             </div>
           </div>

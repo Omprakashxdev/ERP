@@ -29,6 +29,9 @@ import {
   FileText,
   MailWarning,
 } from "lucide-react";
+import { useColumnVisibility } from "@/hooks/use-column-visibility";
+import { ColumnVisibilityMenu } from "@/components/ui/column-visibility-menu";
+import type { GridColumnDef } from "@/lib/column-visibility";
 
 interface DueBillsTableProps {
   rows: unknown[];
@@ -67,6 +70,87 @@ function formatMoney(value: Decimal | string | number | null | undefined): strin
   })}`;
 }
 
+
+const DUE_BILL_COLUMNS: GridColumnDef[] = [
+  {
+    key: "srNo",
+    label: "Sr. No.",
+    locked: true
+  },
+  {
+    key: "region",
+    label: "Region"
+  },
+  {
+    key: "client",
+    label: "Client"
+  },
+  {
+    key: "project",
+    label: "Project"
+  },
+  {
+    key: "scheme",
+    label: "Scheme"
+  },
+  {
+    key: "billDate",
+    label: "Bill Date"
+  },
+  {
+    key: "gross",
+    label: "Gross"
+  },
+  {
+    key: "sgst",
+    label: "SGST"
+  },
+  {
+    key: "cgst",
+    label: "CGST"
+  },
+  {
+    key: "billAmt",
+    label: "Bill Amt"
+  },
+  {
+    key: "received",
+    label: "Received"
+  },
+  {
+    key: "cheque",
+    label: "Cheque"
+  },
+  {
+    key: "sd",
+    label: "SD"
+  },
+  {
+    key: "itTds",
+    label: "IT/TDS"
+  },
+  {
+    key: "pending",
+    label: "Pending"
+  },
+  {
+    key: "rcvDate",
+    label: "Rcv Date"
+  },
+  {
+    key: "status",
+    label: "Status"
+  },
+  {
+    key: "remarks",
+    label: "Remarks"
+  },
+  {
+    key: "actions",
+    label: "Actions",
+    locked: true
+  }
+];
 export function DueBillsTable({
   rows,
   page,
@@ -78,6 +162,8 @@ export function DueBillsTable({
   staff,
 }: DueBillsTableProps) {
   const router = useRouter();
+  const visibility = useColumnVisibility("due-bills", DUE_BILL_COLUMNS);
+
   const [selectedBill, setSelectedBill] = useState<DueBillWithComputed | null>(
     null
   );
@@ -107,6 +193,7 @@ export function DueBillsTable({
     <div className="space-y-4">
       <div className="flex items-center justify-between">
         <h2 className="text-sm font-medium text-zinc-600">Due Bills records</h2>
+        <ColumnVisibilityMenu columns={DUE_BILL_COLUMNS} visibility={visibility} />
         <Button size="sm" onClick={() => setCreateBillOpen(true)}>
           <Plus className="mr-1.5 h-3.5 w-3.5" />
           New bill
@@ -133,25 +220,63 @@ export function DueBillsTable({
           <Table className="text-xs">
             <TableHeader className="sticky top-0 z-10 bg-white">
               <TableRow className="hover:bg-transparent">
-                <TableHead className="whitespace-nowrap">Sr. No.</TableHead>
-                <TableHead className="whitespace-nowrap">Region</TableHead>
-                <TableHead className="whitespace-nowrap">Client</TableHead>
-                <TableHead className="whitespace-nowrap">Project</TableHead>
-                <TableHead className="whitespace-nowrap">Scheme</TableHead>
-                <TableHead className="whitespace-nowrap">Bill Date</TableHead>
-                <TableHead className="whitespace-nowrap text-right">Gross</TableHead>
-                <TableHead className="whitespace-nowrap text-right">SGST</TableHead>
-                <TableHead className="whitespace-nowrap text-right">CGST</TableHead>
-                <TableHead className="whitespace-nowrap text-right">Bill Amt</TableHead>
-                <TableHead className="whitespace-nowrap text-right">Received</TableHead>
-                <TableHead className="whitespace-nowrap text-right">Cheque</TableHead>
-                <TableHead className="whitespace-nowrap text-right">SD</TableHead>
-                <TableHead className="whitespace-nowrap text-right">IT/TDS</TableHead>
-                <TableHead className="whitespace-nowrap text-right">Pending</TableHead>
-                <TableHead className="whitespace-nowrap">Rcv Date</TableHead>
-                <TableHead className="whitespace-nowrap">Status</TableHead>
-                <TableHead className="whitespace-nowrap">Remarks</TableHead>
-                <TableHead className="whitespace-nowrap text-right">Actions</TableHead>
+                {visibility.isVisible("srNo") && (
+<TableHead className="whitespace-nowrap">Sr. No.</TableHead>
+)}
+                {visibility.isVisible("region") && (
+<TableHead className="whitespace-nowrap">Region</TableHead>
+)}
+                {visibility.isVisible("client") && (
+<TableHead className="whitespace-nowrap">Client</TableHead>
+)}
+                {visibility.isVisible("project") && (
+<TableHead className="whitespace-nowrap">Project</TableHead>
+)}
+                {visibility.isVisible("scheme") && (
+<TableHead className="whitespace-nowrap">Scheme</TableHead>
+)}
+                {visibility.isVisible("billDate") && (
+<TableHead className="whitespace-nowrap">Bill Date</TableHead>
+)}
+                {visibility.isVisible("gross") && (
+<TableHead className="whitespace-nowrap text-right">Gross</TableHead>
+)}
+                {visibility.isVisible("sgst") && (
+<TableHead className="whitespace-nowrap text-right">SGST</TableHead>
+)}
+                {visibility.isVisible("cgst") && (
+<TableHead className="whitespace-nowrap text-right">CGST</TableHead>
+)}
+                {visibility.isVisible("billAmt") && (
+<TableHead className="whitespace-nowrap text-right">Bill Amt</TableHead>
+)}
+                {visibility.isVisible("received") && (
+<TableHead className="whitespace-nowrap text-right">Received</TableHead>
+)}
+                {visibility.isVisible("cheque") && (
+<TableHead className="whitespace-nowrap text-right">Cheque</TableHead>
+)}
+                {visibility.isVisible("sd") && (
+<TableHead className="whitespace-nowrap text-right">SD</TableHead>
+)}
+                {visibility.isVisible("itTds") && (
+<TableHead className="whitespace-nowrap text-right">IT/TDS</TableHead>
+)}
+                {visibility.isVisible("pending") && (
+<TableHead className="whitespace-nowrap text-right">Pending</TableHead>
+)}
+                {visibility.isVisible("rcvDate") && (
+<TableHead className="whitespace-nowrap">Rcv Date</TableHead>
+)}
+                {visibility.isVisible("status") && (
+<TableHead className="whitespace-nowrap">Status</TableHead>
+)}
+                {visibility.isVisible("remarks") && (
+<TableHead className="whitespace-nowrap">Remarks</TableHead>
+)}
+                {visibility.isVisible("actions") && (
+<TableHead className="whitespace-nowrap text-right">Actions</TableHead>
+)}
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -161,53 +286,86 @@ export function DueBillsTable({
                   onClick={() => setSelectedBill(row)}
                   className="cursor-pointer hover:bg-zinc-50/70 transition-colors"
                 >
-                  <TableCell className="whitespace-nowrap font-medium">
+                  {visibility.isVisible("srNo") && (
+<TableCell className="whitespace-nowrap font-medium">
                     {(page - 1) * pageSize + index + 1}
                   </TableCell>
-                  <TableCell className="whitespace-nowrap">
+)}
+                  {visibility.isVisible("region") && (
+<TableCell className="whitespace-nowrap">
                     {row.project.region.name}
                   </TableCell>
-                  <TableCell className="whitespace-nowrap">
+)}
+                  {visibility.isVisible("client") && (
+<TableCell className="whitespace-nowrap">
                     {row.project.client.name}
                   </TableCell>
-                  <TableCell className="max-w-xs truncate font-medium text-zinc-900">
+)}
+                  {visibility.isVisible("project") && (
+<TableCell className="max-w-xs truncate font-medium text-zinc-900">
                     {row.project.name}
                   </TableCell>
-                  <TableCell className="whitespace-nowrap">{row.scheme}</TableCell>
-                  <TableCell className="whitespace-nowrap">
+)}
+                  {visibility.isVisible("scheme") && (
+<TableCell className="whitespace-nowrap">{row.scheme}</TableCell>
+)}
+                  {visibility.isVisible("billDate") && (
+<TableCell className="whitespace-nowrap">
                     {formatDate(row.billDate)}
                   </TableCell>
-                  <TableCell className="whitespace-nowrap text-right font-mono">
+)}
+                  {visibility.isVisible("gross") && (
+<TableCell className="whitespace-nowrap text-right font-mono">
                     {formatMoney(row.grossAmount)}
                   </TableCell>
-                  <TableCell className="whitespace-nowrap text-right font-mono">
+)}
+                  {visibility.isVisible("sgst") && (
+<TableCell className="whitespace-nowrap text-right font-mono">
                     {formatMoney(row.sgst)}
                   </TableCell>
-                  <TableCell className="whitespace-nowrap text-right font-mono">
+)}
+                  {visibility.isVisible("cgst") && (
+<TableCell className="whitespace-nowrap text-right font-mono">
                     {formatMoney(row.cgst)}
                   </TableCell>
-                  <TableCell className="whitespace-nowrap text-right font-mono">
+)}
+                  {visibility.isVisible("billAmt") && (
+<TableCell className="whitespace-nowrap text-right font-mono">
                     {formatMoney(row.billAmount)}
                   </TableCell>
-                  <TableCell className="whitespace-nowrap text-right font-mono">
+)}
+                  {visibility.isVisible("received") && (
+<TableCell className="whitespace-nowrap text-right font-mono">
                     {formatMoney(row.receivedAmount)}
                   </TableCell>
-                  <TableCell className="whitespace-nowrap text-right font-mono">
+)}
+                  {visibility.isVisible("cheque") && (
+<TableCell className="whitespace-nowrap text-right font-mono">
                     {formatMoney(row.chequeAmount)}
                   </TableCell>
-                  <TableCell className="whitespace-nowrap text-right font-mono">
+)}
+                  {visibility.isVisible("sd") && (
+<TableCell className="whitespace-nowrap text-right font-mono">
                     {formatMoney(row.sd)}
                   </TableCell>
-                  <TableCell className="whitespace-nowrap text-right font-mono">
+)}
+                  {visibility.isVisible("itTds") && (
+<TableCell className="whitespace-nowrap text-right font-mono">
                     {formatMoney(row.itTds)}
                   </TableCell>
-                  <TableCell className="whitespace-nowrap text-right font-mono font-medium text-amber-700">
+)}
+                  {visibility.isVisible("pending") && (
+<TableCell className="whitespace-nowrap text-right font-mono font-medium text-amber-700">
                     {formatMoney(row.pendingAmount)}
                   </TableCell>
-                  <TableCell className="whitespace-nowrap">
+)}
+                  {visibility.isVisible("rcvDate") && (
+<TableCell className="whitespace-nowrap">
                     {formatDate(row.receiveDate)}
                   </TableCell>
-                  <TableCell className="whitespace-nowrap">
+)}
+                  {visibility.isVisible("status") && (
+<TableCell className="whitespace-nowrap">
                     <Badge
                       variant="outline"
                       className={statusVariantMap[row.computedStatus]}
@@ -215,10 +373,14 @@ export function DueBillsTable({
                       {row.computedStatus.toLowerCase().replace(/_/g, " ")}
                     </Badge>
                   </TableCell>
-                  <TableCell className="max-w-xs truncate">
+)}
+                  {visibility.isVisible("remarks") && (
+<TableCell className="max-w-xs truncate">
                     {row.remarks ?? "—"}
                   </TableCell>
-                  <TableCell
+)}
+                  {visibility.isVisible("actions") && (
+<TableCell
                     className="whitespace-nowrap text-right"
                     onClick={(e) => e.stopPropagation()}
                   >
@@ -263,6 +425,7 @@ export function DueBillsTable({
                       )}
                     </div>
                   </TableCell>
+)}
                 </TableRow>
               ))}
             </TableBody>

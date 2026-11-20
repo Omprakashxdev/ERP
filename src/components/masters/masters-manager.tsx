@@ -61,6 +61,7 @@ export type ExtendedMasterType = MasterType | "employee" | "clients" | "projects
 interface MasterItem {
   id: string;
   name?: string;
+  code?: string;
   isActive?: boolean;
   referenceNumber?: string;
   url?: string;
@@ -84,6 +85,7 @@ interface MasterConfig {
   hasMake?: boolean;
   hasContact?: boolean;
   hasActive?: boolean;
+  hasCode?: boolean;
 }
 
 const MASTER_CONFIGS: MasterConfig[] = [
@@ -109,6 +111,7 @@ const MASTER_CONFIGS: MasterConfig[] = [
   { type: "drawingMaster", label: "Drawing Master", singularLabel: "Drawing", field: "name" },
   { type: "contactMaster", label: "Contact Master", singularLabel: "Contact", field: "name", hasContact: true },
   { type: "modeMaster", label: "Mode Master", singularLabel: "Mode", field: "name", hasActive: true },
+  { type: "branchCode", label: "Branch Codes", singularLabel: "Branch Code", field: "name", hasCode: true, hasActive: true },
 ];
 
 interface MastersManagerProps {
@@ -151,6 +154,7 @@ export function MastersManager({
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editing, setEditing] = useState<MasterItem | null>(null);
   const [formValue, setFormValue] = useState("");
+  const [formCode, setFormCode] = useState("");
   const [formUrl, setFormUrl] = useState("");
   const [formPhone, setFormPhone] = useState("");
   const [formEmail, setFormEmail] = useState("");
@@ -196,6 +200,7 @@ export function MastersManager({
   function openCreate() {
     setEditing(null);
     setFormValue("");
+    setFormCode("");
     setFormUrl("");
     setFormPhone("");
     setFormEmail("");
@@ -213,6 +218,7 @@ export function MastersManager({
         ? item.referenceNumber ?? ""
         : item.name ?? ""
     );
+    setFormCode(item.code ?? "");
     setFormUrl(item.url ?? "");
     setFormPhone(item.phone ?? "");
     setFormEmail(item.email ?? "");
@@ -243,6 +249,7 @@ export function MastersManager({
       }
       if (activeConfig.hasState) input.stateId = formStateId || undefined;
       if (activeConfig.hasMake) input.makeId = formMakeId || undefined;
+      if (activeConfig.hasCode) input.code = formCode;
 
       if (editing) {
         input.id = editing.id;
@@ -445,7 +452,8 @@ export function MastersManager({
                 <TableHeader className="sticky top-0 bg-white">
                   <TableRow className="hover:bg-transparent">
                     <TableHead className="w-12">Sr.</TableHead>
-                    <TableHead>{activeConfig.field === "referenceNumber" ? "Reference Number" : "Name"}</TableHead>
+                    {activeConfig.hasCode && <TableHead>Code</TableHead>}
+                    <TableHead>{activeConfig.hasCode ? "Branch Name" : activeConfig.field === "referenceNumber" ? "Reference Number" : "Name"}</TableHead>
                     {activeConfig.hasContact && <TableHead>Phone</TableHead>}
                     {activeConfig.hasContact && <TableHead>Email</TableHead>}
                     {activeConfig.hasContact && <TableHead>Address</TableHead>}
@@ -460,6 +468,9 @@ export function MastersManager({
                   {items.map((item, idx) => (
                     <TableRow key={item.id}>
                       <TableCell className="font-medium text-zinc-500">{idx + 1}</TableCell>
+                      {activeConfig.hasCode && (
+                        <TableCell className="font-mono font-medium">{item.code || "—"}</TableCell>
+                      )}
                       <TableCell className="font-medium">{getDisplayValue(item)}</TableCell>
                       {activeConfig.hasContact && <TableCell>{item.phone || "—"}</TableCell>}
                       {activeConfig.hasContact && <TableCell>{item.email || "—"}</TableCell>}
@@ -544,6 +555,23 @@ export function MastersManager({
             </DialogDescription>
           </DialogHeader>
           <form onSubmit={handleSubmit} className="space-y-4">
+            {activeConfig.hasCode && (
+              <div className="space-y-1.5">
+                <Label htmlFor="master-code">Code</Label>
+                <Input
+                  id="master-code"
+                  value={formCode}
+                  onChange={(e) => setFormCode(e.target.value.toUpperCase())}
+                  required
+                  maxLength={15}
+                  placeholder="e.g. HO, RJT, AMD"
+                  className="font-mono uppercase"
+                />
+                <p className="text-xs text-zinc-500">
+                  Short uppercase code used as the register serial prefix (e.g. RJT/OUT/2026-27/011).
+                </p>
+              </div>
+            )}
             <div className="space-y-1.5">
               <Label htmlFor="master-value">
                 {activeConfig.field === "referenceNumber" ? "Reference Number" : "Name"}

@@ -12,6 +12,9 @@ import {
 import { Button } from "@/components/ui/button";
 import { ChevronLeft, ChevronRight, AlertCircle, Pencil, MoreHorizontal } from "lucide-react";
 import { TaskEditForm, TaskStatusActions } from "./task-form";
+import { useColumnVisibility } from "@/hooks/use-column-visibility";
+import { ColumnVisibilityMenu } from "@/components/ui/column-visibility-menu";
+import type { GridColumnDef } from "@/lib/column-visibility";
 
 interface TaskRow {
   id: string;
@@ -76,6 +79,47 @@ const SOURCE_MODULE_LABELS: Record<string, string> = {
   TADA: "TADA Bill",
 };
 
+
+const TASK_COLUMNS: GridColumnDef[] = [
+  {
+    key: "title",
+    label: "Title",
+    locked: true
+  },
+  {
+    key: "assignedTo",
+    label: "Assigned To"
+  },
+  {
+    key: "status",
+    label: "Status"
+  },
+  {
+    key: "priority",
+    label: "Priority"
+  },
+  {
+    key: "progress",
+    label: "Progress"
+  },
+  {
+    key: "dueDate",
+    label: "Due Date"
+  },
+  {
+    key: "project",
+    label: "Project"
+  },
+  {
+    key: "source",
+    label: "Source"
+  },
+  {
+    key: "actions",
+    label: "Actions",
+    locked: true
+  }
+];
 export function TaskTable({
   tasks,
   total,
@@ -98,6 +142,8 @@ export function TaskTable({
   currentUserId?: string;
   role?: string;
 }) {
+  const visibility = useColumnVisibility("tasks", TASK_COLUMNS);
+
   const [editTask, setEditTask] = useState<TaskRow | null>(null);
   const [statusTask, setStatusTask] = useState<TaskRow | null>(null);
   const totalPages = Math.ceil(total / pageSize);
@@ -124,20 +170,41 @@ export function TaskTable({
 
   return (
     <div className="space-y-3">
+      <div className="flex justify-end">
+        <ColumnVisibilityMenu columns={TASK_COLUMNS} visibility={visibility} />
+      </div>
       <div className="overflow-hidden rounded-lg border">
         <div className="max-h-[60vh] overflow-auto">
           <Table className="text-xs">
             <TableHeader className="sticky top-0 z-10 bg-white">
               <TableRow className="hover:bg-transparent">
-                <TableHead className="whitespace-nowrap">Title</TableHead>
-                <TableHead className="whitespace-nowrap">Assigned To</TableHead>
-                <TableHead className="whitespace-nowrap">Status</TableHead>
-                <TableHead className="whitespace-nowrap">Priority</TableHead>
-                <TableHead className="whitespace-nowrap">Progress</TableHead>
-                <TableHead className="whitespace-nowrap">Due Date</TableHead>
-                <TableHead className="whitespace-nowrap">Project</TableHead>
-                <TableHead className="whitespace-nowrap">Source</TableHead>
-                <TableHead className="whitespace-nowrap">Actions</TableHead>
+                {visibility.isVisible("title") && (
+<TableHead className="whitespace-nowrap">Title</TableHead>
+)}
+                {visibility.isVisible("assignedTo") && (
+<TableHead className="whitespace-nowrap">Assigned To</TableHead>
+)}
+                {visibility.isVisible("status") && (
+<TableHead className="whitespace-nowrap">Status</TableHead>
+)}
+                {visibility.isVisible("priority") && (
+<TableHead className="whitespace-nowrap">Priority</TableHead>
+)}
+                {visibility.isVisible("progress") && (
+<TableHead className="whitespace-nowrap">Progress</TableHead>
+)}
+                {visibility.isVisible("dueDate") && (
+<TableHead className="whitespace-nowrap">Due Date</TableHead>
+)}
+                {visibility.isVisible("project") && (
+<TableHead className="whitespace-nowrap">Project</TableHead>
+)}
+                {visibility.isVisible("source") && (
+<TableHead className="whitespace-nowrap">Source</TableHead>
+)}
+                {visibility.isVisible("actions") && (
+<TableHead className="whitespace-nowrap">Actions</TableHead>
+)}
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -155,7 +222,8 @@ export function TaskTable({
                     onClick={() => setEditTask(task)}
                     className="cursor-pointer hover:bg-zinc-50/70 transition-colors"
                   >
-                    <TableCell className="font-medium">
+                    {visibility.isVisible("title") && (
+<TableCell className="font-medium">
                       <div className="flex items-center gap-1.5">
                         {isOverdue && (
                           <AlertCircle className="h-3.5 w-3.5 text-red-500" />
@@ -163,7 +231,9 @@ export function TaskTable({
                         <span className="font-semibold text-zinc-900">{task.title}</span>
                       </div>
                     </TableCell>
-                    <TableCell className="whitespace-nowrap">
+)}
+                    {visibility.isVisible("assignedTo") && (
+<TableCell className="whitespace-nowrap">
                       {task.assignedTo.name}
                       {task.coAssignees.length > 0 && (
                         <span
@@ -176,21 +246,27 @@ export function TaskTable({
                         </span>
                       )}
                     </TableCell>
-                    <TableCell className="whitespace-nowrap">
+)}
+                    {visibility.isVisible("status") && (
+<TableCell className="whitespace-nowrap">
                       <span
                         className={`inline-flex rounded px-1.5 py-0.5 text-xs font-medium ${statusColors[task.status] ?? "bg-zinc-100 text-zinc-600"}`}
                       >
                         {statusLabels[task.status] ?? task.status}
                       </span>
                     </TableCell>
-                    <TableCell className="whitespace-nowrap">
+)}
+                    {visibility.isVisible("priority") && (
+<TableCell className="whitespace-nowrap">
                       <span
                         className={`inline-flex rounded px-1.5 py-0.5 text-xs font-medium ${priorityColors[task.priority] ?? "bg-zinc-50 text-zinc-600"}`}
                       >
                         {task.priority}
                       </span>
                     </TableCell>
-                    <TableCell className="whitespace-nowrap">
+)}
+                    {visibility.isVisible("progress") && (
+<TableCell className="whitespace-nowrap">
                       <div className="flex items-center gap-1.5">
                         <div className="h-1.5 w-12 rounded-full bg-zinc-200 overflow-hidden">
                           <div
@@ -201,7 +277,9 @@ export function TaskTable({
                         <span className="text-xs text-zinc-500">{task.percentageCompletion}%</span>
                       </div>
                     </TableCell>
-                    <TableCell className="whitespace-nowrap">
+)}
+                    {visibility.isVisible("dueDate") && (
+<TableCell className="whitespace-nowrap">
                       {task.dueDate ? (
                         <span className="inline-flex flex-col gap-0.5">
                           <span className={isOverdue ? "text-red-600 font-medium" : "text-zinc-500"}>
@@ -222,10 +300,14 @@ export function TaskTable({
                         "—"
                       )}
                     </TableCell>
-                    <TableCell className="whitespace-nowrap text-zinc-500">
+)}
+                    {visibility.isVisible("project") && (
+<TableCell className="whitespace-nowrap text-zinc-500">
                       {task.project?.name ?? "—"}
                     </TableCell>
-                    <TableCell className="whitespace-nowrap">
+)}
+                    {visibility.isVisible("source") && (
+<TableCell className="whitespace-nowrap">
                       {task.sourceModule ? (
                         <span
                           className="inline-flex rounded bg-indigo-50 px-1.5 py-0.5 text-xs font-medium whitespace-nowrap text-indigo-600"
@@ -238,7 +320,9 @@ export function TaskTable({
                         <span className="text-zinc-500">Manual</span>
                       )}
                     </TableCell>
-                    <TableCell
+)}
+                    {visibility.isVisible("actions") && (
+<TableCell
                       className="whitespace-nowrap"
                       onClick={(e) => e.stopPropagation()}
                     >
@@ -274,6 +358,7 @@ export function TaskTable({
                         )}
                       </div>
                     </TableCell>
+)}
                   </TableRow>
                 );
               })}

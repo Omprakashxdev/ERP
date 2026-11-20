@@ -40,6 +40,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { ErrorBanner, useErrorHandler } from "@/components/error-handling";
+import { blockNegativeKeys, sanitizeNonNegativeValue } from "@/lib/non-negative-input";
 
 interface FundFlowFormProps {
   project: FundFlowWithComputed;
@@ -809,10 +810,12 @@ export function FundFlowForm({ project, onClose, embedded }: FundFlowFormProps) 
               <Input
                 id="teamLeaderExp"
                 type="number"
+                    onKeyDown={blockNegativeKeys}
+                    min="0"
                 step="0.01"
                 className="h-11 text-base"
                 value={form.teamLeaderExp}
-                onChange={(e) => updateField("teamLeaderExp", e.target.value)}
+                onChange={(e) => updateField("teamLeaderExp", sanitizeNonNegativeValue(e.target.value))}
               />
             </div>
             <div className="space-y-1.5">
@@ -820,10 +823,12 @@ export function FundFlowForm({ project, onClose, embedded }: FundFlowFormProps) 
               <Input
                 id="residentialEngineerExp"
                 type="number"
+                    onKeyDown={blockNegativeKeys}
+                    min="0"
                 step="0.01"
                 className="h-11 text-base"
                 value={form.residentialEngineerExp}
-                onChange={(e) => updateField("residentialEngineerExp", e.target.value)}
+                onChange={(e) => updateField("residentialEngineerExp", sanitizeNonNegativeValue(e.target.value))}
               />
             </div>
             <div className="space-y-1.5">
@@ -831,10 +836,12 @@ export function FundFlowForm({ project, onClose, embedded }: FundFlowFormProps) 
               <Input
                 id="designEngineerExp"
                 type="number"
+                    onKeyDown={blockNegativeKeys}
+                    min="0"
                 step="0.01"
                 className="h-11 text-base"
                 value={form.designEngineerExp}
-                onChange={(e) => updateField("designEngineerExp", e.target.value)}
+                onChange={(e) => updateField("designEngineerExp", sanitizeNonNegativeValue(e.target.value))}
               />
             </div>
             <div className="space-y-1.5">
@@ -842,10 +849,12 @@ export function FundFlowForm({ project, onClose, embedded }: FundFlowFormProps) 
               <Input
                 id="siteEngineerExp"
                 type="number"
+                    onKeyDown={blockNegativeKeys}
+                    min="0"
                 step="0.01"
                 className="h-11 text-base"
                 value={form.siteEngineerExp}
-                onChange={(e) => updateField("siteEngineerExp", e.target.value)}
+                onChange={(e) => updateField("siteEngineerExp", sanitizeNonNegativeValue(e.target.value))}
               />
             </div>
             <div className="space-y-1.5">
@@ -853,10 +862,12 @@ export function FundFlowForm({ project, onClose, embedded }: FundFlowFormProps) 
               <Input
                 id="miscExp"
                 type="number"
+                    onKeyDown={blockNegativeKeys}
+                    min="0"
                 step="0.01"
                 className="h-11 text-base"
                 value={form.miscExp}
-                onChange={(e) => updateField("miscExp", e.target.value)}
+                onChange={(e) => updateField("miscExp", sanitizeNonNegativeValue(e.target.value))}
               />
             </div>
             <CalcField
@@ -878,10 +889,12 @@ export function FundFlowForm({ project, onClose, embedded }: FundFlowFormProps) 
               <Input
                 id="totalProjectCost"
                 type="number"
+                    onKeyDown={blockNegativeKeys}
+                    min="0"
                 step="0.01"
                 className="h-11 text-base"
                 value={form.totalProjectCost}
-                onChange={(e) => updateField("totalProjectCost", e.target.value)}
+                onChange={(e) => updateField("totalProjectCost", sanitizeNonNegativeValue(e.target.value))}
               />
             </div>
             <div className="space-y-1.5">
@@ -889,10 +902,12 @@ export function FundFlowForm({ project, onClose, embedded }: FundFlowFormProps) 
               <Input
                 id="completedWorkAmt"
                 type="number"
+                    onKeyDown={blockNegativeKeys}
+                    min="0"
                 step="0.01"
                 className="h-11 text-base"
                 value={form.completedWorkAmt}
-                onChange={(e) => updateField("completedWorkAmt", e.target.value)}
+                onChange={(e) => updateField("completedWorkAmt", sanitizeNonNegativeValue(e.target.value))}
               />
             </div>
             <CalcField
@@ -917,12 +932,13 @@ export function FundFlowForm({ project, onClose, embedded }: FundFlowFormProps) 
               <Input
                 id="feePercentage"
                 type="number"
+                    onKeyDown={blockNegativeKeys}
                 step="0.000001"
                 min="0"
                 max="100"
                 className="h-11 text-base"
                 value={form.feePercentage}
-                onChange={(e) => updateField("feePercentage", e.target.value)}
+                onChange={(e) => updateField("feePercentage", sanitizeNonNegativeValue(e.target.value))}
                 placeholder="e.g. 0.22727"
               />
             </div>
@@ -931,10 +947,12 @@ export function FundFlowForm({ project, onClose, embedded }: FundFlowFormProps) 
               <Input
                 id="proposedDueBillAmount"
                 type="number"
+                    onKeyDown={blockNegativeKeys}
+                    min="0"
                 step="0.01"
                 className="h-11 text-base"
                 value={form.proposedDueBillAmount}
-                onChange={(e) => updateField("proposedDueBillAmount", e.target.value)}
+                onChange={(e) => updateField("proposedDueBillAmount", sanitizeNonNegativeValue(e.target.value))}
               />
             </div>
             <div className="space-y-1.5">
@@ -942,10 +960,12 @@ export function FundFlowForm({ project, onClose, embedded }: FundFlowFormProps) 
               <Input
                 id="feeReceived"
                 type="number"
+                    onKeyDown={blockNegativeKeys}
+                    min="0"
                 step="0.01"
                 className="h-11 text-base"
                 value={form.feeReceived}
-                onChange={(e) => updateField("feeReceived", e.target.value)}
+                onChange={(e) => updateField("feeReceived", sanitizeNonNegativeValue(e.target.value))}
               />
             </div>
             <CalcField
@@ -1082,13 +1102,14 @@ export function FundFlowForm({ project, onClose, embedded }: FundFlowFormProps) 
                   <input
                     id="plan-months"
                     type="number"
+                    onKeyDown={blockNegativeKeys}
                     min={1}
                     max={24}
                     step={1}
                     className="h-11 w-full rounded-md border border-zinc-300 bg-white px-3 text-right font-mono text-base"
                     value={planInstallments}
                     onChange={(e) => {
-                      setPlanInstallments(e.target.value);
+                      setPlanInstallments(sanitizeNonNegativeValue(e.target.value));
                       setPlanPreview(null);
                     }}
                   />

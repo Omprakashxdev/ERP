@@ -37,6 +37,9 @@ import {
   Loader2,
   Layers,
 } from "lucide-react";
+import { useColumnVisibility } from "@/hooks/use-column-visibility";
+import { ColumnVisibilityMenu } from "@/components/ui/column-visibility-menu";
+import type { GridColumnDef } from "@/lib/column-visibility";
 
 interface SiteRow {
   id: string;
@@ -98,6 +101,39 @@ function locationLabel(site: SiteRow): string {
   return parts.length > 0 ? parts.join(", ") : "—";
 }
 
+
+const SITE_COLUMNS: GridColumnDef[] = [
+  {
+    key: "siteCode",
+    label: "Site Code",
+    locked: true
+  },
+  {
+    key: "siteName",
+    label: "Site Name"
+  },
+  {
+    key: "location",
+    label: "Location"
+  },
+  {
+    key: "linkedProject",
+    label: "Linked Project"
+  },
+  {
+    key: "status",
+    label: "Status"
+  },
+  {
+    key: "created",
+    label: "Created"
+  },
+  {
+    key: "actions",
+    label: "Actions",
+    locked: true
+  }
+];
 export function SitesTable({
   rows,
   page,
@@ -108,6 +144,8 @@ export function SitesTable({
   projects,
 }: SitesTableProps) {
   const router = useRouter();
+  const visibility = useColumnVisibility("sites", SITE_COLUMNS);
+
   const [createOpen, setCreateOpen] = useState(false);
   const [editTarget, setEditTarget] = useState<SiteRow | null>(null);
   const [archiveTarget, setArchiveTarget] = useState<SiteRow | null>(null);
@@ -148,8 +186,9 @@ export function SitesTable({
         <h2 className="text-sm font-medium text-zinc-600">
           Site records ({total})
         </h2>
-        {canManage && (
-          <Button size="sm" onClick={() => setCreateOpen(true)}>
+        <ColumnVisibilityMenu columns={SITE_COLUMNS} visibility={visibility} />
+          {canManage && (
+        <Button size="sm" onClick={() => setCreateOpen(true)}>
             <Plus className="mr-1.5 h-3.5 w-3.5" />
             New site
           </Button>
@@ -180,17 +219,31 @@ export function SitesTable({
             <Table className="text-xs">
               <TableHeader className="sticky top-0 z-10 bg-white">
                 <TableRow className="hover:bg-transparent">
-                  <TableHead className="whitespace-nowrap">Site Code</TableHead>
-                  <TableHead className="whitespace-nowrap">Site Name</TableHead>
-                  <TableHead className="whitespace-nowrap">Location</TableHead>
-                  <TableHead className="whitespace-nowrap">
+                  {visibility.isVisible("siteCode") && (
+<TableHead className="whitespace-nowrap">Site Code</TableHead>
+)}
+                  {visibility.isVisible("siteName") && (
+<TableHead className="whitespace-nowrap">Site Name</TableHead>
+)}
+                  {visibility.isVisible("location") && (
+<TableHead className="whitespace-nowrap">Location</TableHead>
+)}
+                  {visibility.isVisible("linkedProject") && (
+<TableHead className="whitespace-nowrap">
                     Linked Project
                   </TableHead>
-                  <TableHead className="whitespace-nowrap">Status</TableHead>
-                  <TableHead className="whitespace-nowrap">Created</TableHead>
-                  <TableHead className="whitespace-nowrap text-right">
+)}
+                  {visibility.isVisible("status") && (
+<TableHead className="whitespace-nowrap">Status</TableHead>
+)}
+                  {visibility.isVisible("created") && (
+<TableHead className="whitespace-nowrap">Created</TableHead>
+)}
+                  {visibility.isVisible("actions") && (
+<TableHead className="whitespace-nowrap text-right">
                     Actions
                   </TableHead>
+)}
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -199,10 +252,13 @@ export function SitesTable({
                     key={site.id}
                     className="hover:bg-zinc-50/70 transition-colors"
                   >
-                    <TableCell className="whitespace-nowrap font-mono font-semibold text-zinc-900">
+                    {visibility.isVisible("siteCode") && (
+<TableCell className="whitespace-nowrap font-mono font-semibold text-zinc-900">
                       {site.siteCode}
                     </TableCell>
-                    <TableCell className="whitespace-nowrap font-medium">
+)}
+                    {visibility.isVisible("siteName") && (
+<TableCell className="whitespace-nowrap font-medium">
                       <Link
                         href={`/dashboard/progress-app/sites/${site.id}`}
                         className="inline-flex items-center gap-2.5 text-zinc-900 hover:text-zinc-600"
@@ -224,13 +280,19 @@ export function SitesTable({
                         </span>
                       </Link>
                     </TableCell>
-                    <TableCell className="whitespace-nowrap">
+)}
+                    {visibility.isVisible("location") && (
+<TableCell className="whitespace-nowrap">
                       {locationLabel(site)}
                     </TableCell>
-                    <TableCell className="whitespace-nowrap">
+)}
+                    {visibility.isVisible("linkedProject") && (
+<TableCell className="whitespace-nowrap">
                       {site.project?.name ?? "—"}
                     </TableCell>
-                    <TableCell className="whitespace-nowrap">
+)}
+                    {visibility.isVisible("status") && (
+<TableCell className="whitespace-nowrap">
                       <Badge
                         variant="outline"
                         className={STATUS_STYLES[site.status]}
@@ -238,10 +300,14 @@ export function SitesTable({
                         {STATUS_LABELS[site.status]}
                       </Badge>
                     </TableCell>
-                    <TableCell className="whitespace-nowrap">
+)}
+                    {visibility.isVisible("created") && (
+<TableCell className="whitespace-nowrap">
                       {formatDate(site.createdAt)}
                     </TableCell>
-                    <TableCell className="whitespace-nowrap text-right">
+)}
+                    {visibility.isVisible("actions") && (
+<TableCell className="whitespace-nowrap text-right">
                       <div className="flex gap-1 justify-end">
                         <Link
                           href={`/dashboard/progress-app/sites/${site.id}`}
@@ -293,6 +359,7 @@ export function SitesTable({
                         )}
                       </div>
                     </TableCell>
+)}
                   </TableRow>
                 ))}
               </TableBody>

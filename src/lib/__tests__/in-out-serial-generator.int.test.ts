@@ -63,27 +63,27 @@ async function makeFixture(
   });
 
   it("generates 001 in an empty direction/FY scope", async () => {
-    const r = await getNextRegisterRefNo("INWARD", FUTURE_DATE);
+    const r = await getNextRegisterRefNo("INWARD", null, FUTURE_DATE);
     expect(r.data!.refNo).toBe("INW/2099-00/001");
   });
 
   it("increments 009 → 010 without padding overflow", async () => {
     await makeFixture("INW/2099-00/009");
-    const r = await getNextRegisterRefNo("INWARD", FUTURE_DATE);
+    const r = await getNextRegisterRefNo("INWARD", null, FUTURE_DATE);
     expect(r.data!.refNo).toBe("INW/2099-00/010");
   });
 
   it("increments 099 → 100 and 999 → 1000 (no truncation)", async () => {
     await makeFixture("INW/2099-00/099");
-    const r1 = await getNextRegisterRefNo("INWARD", FUTURE_DATE);
+    const r1 = await getNextRegisterRefNo("INWARD", null, FUTURE_DATE);
     expect(r1.data!.refNo).toBe("INW/2099-00/100");
     await makeFixture("INW/2099-00/999");
-    const r2 = await getNextRegisterRefNo("INWARD", FUTURE_DATE);
+    const r2 = await getNextRegisterRefNo("INWARD", null, FUTURE_DATE);
     expect(r2.data!.refNo).toBe("INW/2099-00/1000");
   });
 
   it("OUTWARD uses OUT prefix and its own scope", async () => {
-    const r = await getNextRegisterRefNo("OUTWARD", FUTURE_DATE);
+    const r = await getNextRegisterRefNo("OUTWARD", null, FUTURE_DATE);
     expect(r.data!.refNo).toBe("OUT/2099-00/001");
   });
 
@@ -96,7 +96,7 @@ async function makeFixture(
 
   it("manual documentRefNo matching the pattern inflates the sequence", async () => {
     await makeFixture("INW/2099-00/555", "INWARD", "documentRefNo");
-    const r = await getNextRegisterRefNo("INWARD", FUTURE_DATE);
+    const r = await getNextRegisterRefNo("INWARD", null, FUTURE_DATE);
     expect(r.data!.refNo).toBe("INW/2099-00/1000"); // 999 remains max
   });
 

@@ -140,3 +140,85 @@ describe("TADA approval stage gate (Phase 4E)", () => {
     expect(prismaMock.tadaClaim.update.mock.calls[0][0].data.status).toBe("SUBMITTED");
   });
 });
+
+describe("CR step 1 — draft-first create + explicit submit", () => {
+  const validCreate = {
+    staffId: "cemp000000000000000000001",
+    tourPurpose: "Site visit",
+    fromDate: "2026-01-01",
+    toDate: "2026-01-05",
+    location: "Rajkot",
+    travelExpense: 0,
+    accommodationExp: 0,
+    foodExpense: 0,
+    localConveyance: 0,
+    otherExpense: 0,
+  };
+
+  beforeEach(() => {
+    vi.resetAllMocks();
+    vi.mocked(withPermission).mockImplementation(async (_r: any, _a: any, fn: any) => {
+      try {
+        return { success: true, data: await fn({ id: "user-1", role: "ADMIN" }) };
+      } catch (error) {
+        return { success: false, error: error instanceof Error ? error.message : "failed" };
+      }
+    });
+  });
+
+  it("createTadaClaim saves with status DRAFT and does not auto-route", async () => {
+    const { createTadaClaim } = await import("../actions/tada-bills");
+    prismaMock.staff.findUnique.mockResolvedValue({
+      isActive: true,
+      reportingManagerId: MANAGER_STAFF,
+    });
+    prismaMock.tadaClaim.create.mockResolvedValue({ id: CLAIM_ID });
+
+    const res = await createTadaClaim(validCreate as any);
+    expect(res.success).toBe(true);
+    expect(prismaMock.tadaClaim.create.mock.calls[0][0].data.status).toBe("DRAFT");
+    expect(prismaMock.forwardRecord.create).not.toHaveBeenCalled();
+  });
+
+  it("submitTadaClaim moves DRAFT -> SUBMITTED and routes to the manager", async () => {
+    const { submitTadaClaim } = await import("../actions/tada-bills");
+    prismaMock.tadaClaim.findUnique.mockResolvedValue({
+      status: "DRAFT",
+      staff: { reportingManagerId: MANAGER_STAFF },
+    });
+    prismaMock.tadaClaim.update.mockResolvedValue({ id: CLAIM_ID, status: "SUBMITTED" });
+
+    const res = await submitTadaClaim(CLAIM_ID);
+    expect(res.success).toBe(true);
+    expect(prismaMock.tadaClaim.update.mock.calls[0][0].data.status).toBe("SUBMITTED");
+    expect(prismaMock.forwardRecord.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({ toStaffId: MANAGER_STAFF }),
+      })
+    );
+  });
+
+  it("submitTadaClaim rejects non-DRAFT claims", async () => {
+    const { submitTadaClaim } = await import("../actions/tada-bills");
+    for (const status of ["SUBMITTED", "MANAGER_APPROVED", "PAID"]) {
+      vi.clearAllMocks();
+      prismaMock.tadaClaim.findUnique.mockResolvedValue({
+        status,
+        staff: { reportingManagerId: MANAGER_STAFF },
+      });
+      const res = await submitTadaClaim(CLAIM_ID);
+      expect(res.success).toBe(false);
+      expect(res.error).toContain("Only draft claims");
+      expect(prismaMock.tadaClaim.update).not.toHaveBeenCalled();
+      expect(prismaMock.forwardRecord.create).not.toHaveBeenCalled();
+    }
+  });
+
+  it("submitTadaClaim 404s on a missing claim", async () => {
+    const { submitTadaClaim } = await import("../actions/tada-bills");
+    prismaMock.tadaClaim.findUnique.mockResolvedValue(null);
+    const res = await submitTadaClaim(CLAIM_ID);
+    expect(res.success).toBe(false);
+    expect(res.error).toContain("not found");
+  });
+});
