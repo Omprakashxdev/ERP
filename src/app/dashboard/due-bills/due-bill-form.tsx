@@ -34,7 +34,8 @@ import { blockNegativeKeys, sanitizeNonNegativeValue } from "@/lib/non-negative-
 interface DueBillFormProps {
   bill?: DueBillWithComputed;
   mode: "create" | "edit";
-  projects: { id: string; name: string }[];
+  projects: { id: string; name: string; clientId?: string | null }[];
+  clients?: { id: string; name: string }[];
   onClose: () => void;
 }
 
@@ -92,11 +93,18 @@ function getInitialForm(bill?: DueBillWithComputed, projectId?: string) {
   };
 }
 
-export function DueBillForm({ bill, mode, projects, onClose }: DueBillFormProps) {
+export function DueBillForm({ bill, mode, projects, clients = [], onClose }: DueBillFormProps) {
   const router = useRouter();
   const isEdit = mode === "edit";
 
   const [form, setForm] = useState(() => getInitialForm(bill));
+  const [clientId, setClientId] = useState(
+    () => projects.find((p) => p.id === bill?.projectId)?.clientId ?? ""
+  );
+
+  const filteredProjects = clientId
+    ? projects.filter((p) => p.clientId === clientId)
+    : projects;
   const [submitting, setSubmitting] = useState(false);
   const { error, setError, askAi, askingAi, aiResponse } = useErrorHandler();
 
@@ -197,6 +205,40 @@ export function DueBillForm({ bill, mode, projects, onClose }: DueBillFormProps)
         <form onSubmit={handleSubmit} className="space-y-4 py-2">
           {!isEdit && (
             <div className="space-y-1.5">
+              <Label htmlFor="client">Client</Label>
+              <Select
+                value={clientId || "__all__"}
+                onValueChange={(v) => {
+                  const next = v === "__all__" ? "" : (v ?? "");
+                  setClientId(next);
+                  if (next && form.projectId) {
+                    const cur = projects.find((p) => p.id === form.projectId);
+                    if (cur?.clientId !== next) updateField("projectId", "");
+                  }
+                }}
+              >
+                <SelectTrigger id="client">
+                  <SelectValue placeholder="All clients">
+                    {(value: string) =>
+                      value === "__all__" || !value
+                        ? "All clients"
+                        : clients.find((c) => c.id === value)?.name ?? "All clients"}
+                  </SelectValue>
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="__all__">All clients</SelectItem>
+                  {clients.map((c) => (
+                    <SelectItem key={c.id} value={c.id}>
+                      {c.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+          )}
+
+          {!isEdit && (
+            <div className="space-y-1.5">
               <Label htmlFor="project">Project</Label>
               <Select
                 value={form.projectId}
@@ -208,7 +250,7 @@ export function DueBillForm({ bill, mode, projects, onClose }: DueBillFormProps)
                   </SelectValue>
                 </SelectTrigger>
                 <SelectContent>
-                  {projects.map((p) => (
+                  {filteredProjects.map((p) => (
                     <SelectItem key={p.id} value={p.id}>
                       {p.name}
                     </SelectItem>

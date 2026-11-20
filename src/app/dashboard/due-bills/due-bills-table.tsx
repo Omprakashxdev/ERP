@@ -40,7 +40,8 @@ interface DueBillsTableProps {
   total: number;
   totalPages: number;
   filter: DueBillFilterInput;
-  projects: { id: string; name: string }[];
+  projects: { id: string; name: string; clientId?: string | null }[];
+  clients?: { id: string; name: string }[];
   staff?: { id: string; name: string }[];
 }
 
@@ -159,6 +160,7 @@ export function DueBillsTable({
   totalPages,
   filter,
   projects,
+  clients,
   staff,
 }: DueBillsTableProps) {
   const router = useRouter();
@@ -472,6 +474,7 @@ export function DueBillsTable({
           bill={selectedBill}
           mode="edit"
           projects={projects}
+          clients={clients}
           onClose={() => setSelectedBill(null)}
         />
       )}
@@ -480,6 +483,7 @@ export function DueBillsTable({
         <DueBillForm
           mode="create"
           projects={projects}
+          clients={clients}
           onClose={() => setCreateBillOpen(false)}
         />
       )}

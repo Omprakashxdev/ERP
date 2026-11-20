@@ -111,7 +111,8 @@ export default async function DueBillsPage({
           total={total}
           totalPages={totalPages}
           filter={filter}
-          projects={serialize(projects) as { id: string; name: string }[]}
+          projects={serialize(projects) as { id: string; name: string; clientId?: string | null }[]}
+          clients={serialize(clients) as { id: string; name: string }[]}
           staff={serialize(staff) as { id: string; name: string }[]}
         />
       ) : (
