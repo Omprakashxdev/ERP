@@ -339,6 +339,7 @@ interface TaskEditData {
   assignedToId: string;
   reviewerId: string | null;
   projectId: string | null;
+  project?: { id: string; name: string } | null;
   priority: string;
   startDate: Date | null;
   dueDate: Date | null;
@@ -578,13 +579,22 @@ export function TaskEditForm({
                     <SelectValue placeholder="No project">
                       {(value: string) =>
                         value
-                          ? projects?.find((p) => p.id === value)?.name ?? "No project"
+                          ? projects?.find((p) => p.id === value)?.name ??
+                            task?.project?.name ??
+                            "No project"
                           : "No project"
                       }
                     </SelectValue>
                   </SelectTrigger>
                   <SelectContent>
                     <SelectItem value="">No project</SelectItem>
+                    {form.projectId &&
+                      !projects?.some((p) => p.id === form.projectId) &&
+                      task?.project && (
+                        <SelectItem value={form.projectId} disabled>
+                          {task.project.name} (preserved)
+                        </SelectItem>
+                      )}
                     {projects.map((p) => (
                       <SelectItem key={p.id} value={p.id}>
                         {p.name}

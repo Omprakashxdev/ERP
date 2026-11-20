@@ -654,7 +654,7 @@ export function InOutRegisterForm({
                       }
                     </SelectValue>
                   </SelectTrigger>
-                  <SelectContent className="w-auto min-w-(--anchor-width) max-w-[min(90vw,32rem)]">
+                  <SelectContent>
                     {clients.map((client) => (
                       <SelectItem key={client.id} value={client.id}>
                         {client.name}

@@ -67,6 +67,7 @@ export default async function InOutRegisterPage({
     entriesResult,
     clients,
     projects,
+    activeProjects,
     departments,
     staff,
     allStaff,
@@ -84,6 +85,11 @@ export default async function InOutRegisterPage({
       orderBy: { name: "asc" },
     }),
     prisma.project.findMany({
+      select: { id: true, name: true, abbreviation: true, clientId: true },
+      orderBy: { name: "asc" },
+    }),
+    prisma.project.findMany({
+      where: { status: "ACTIVE" },
       select: { id: true, name: true, abbreviation: true, clientId: true },
       orderBy: { name: "asc" },
     }),
@@ -176,7 +182,7 @@ export default async function InOutRegisterPage({
           totalPages={totalPages}
           filter={filter}
           clients={serialize(clients) as { id: string; name: string; abbreviation: string | null }[]}
-          projects={serialize(projects) as { id: string; name: string; abbreviation: string | null; clientId: string }[]}
+          projects={serialize(activeProjects) as { id: string; name: string; abbreviation: string | null; clientId: string }[]}
           departments={serialize(departments) as { id: string; name: string }[]}
           staff={serialize(staff) as { id: string; name: string; employeeCode: string | null }[]}
           allStaff={serialize(allStaff) as { id: string; name: string; employeeCode: string | null; isActive: boolean }[]}

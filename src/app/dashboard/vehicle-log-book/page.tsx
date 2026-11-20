@@ -67,9 +67,10 @@ export default async function VehicleLogBookPage({
       ? { search: params.search }
       : vehicleFilter;
 
-  // When on journeys tab, fetch all vehicles without filters so the
-  // vehicle dropdown in the JourneyLogForm is always fully populated.
-  const vehicleFetchFilter = activeTab === "vehicles" ? vehicleFilter : {};
+  // When on journeys tab, fetch ACTIVE vehicles so the vehicle dropdown in
+  // the JourneyLogForm never offers SOLD/INACTIVE vehicles for new journeys.
+  const vehicleFetchFilter =
+    activeTab === "vehicles" ? vehicleFilter : { status: "ACTIVE" as never };
 
   const [vehiclesResult, journeyLogsResult, staffResult, citiesResult] = await Promise.all([
     getVehicles(vehicleFetchFilter, activeTab === "vehicles" ? page : 1, activeTab === "vehicles" ? pageSize : 1000),

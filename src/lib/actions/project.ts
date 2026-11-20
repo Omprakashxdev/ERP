@@ -358,7 +358,7 @@ export async function getUnlinkedProjects(
     const projects = await prisma.project.findMany({
       where: {
         contractorId: null,
-        status: { not: "COMPLETED" },
+        status: "ACTIVE",
       },
       select: {
         id: true,
@@ -409,5 +409,34 @@ export async function unlinkProjectFromContractor(
     revalidatePath("/dashboard/contractors");
     revalidatePath("/dashboard/projects");
     return { id: project.id };
+  });
+}
+
+/** All ACTIVE projects for form pickers — uncapped, ordered by name. */
+export async function getActiveProjectsForSelect(): Promise<
+  ActionResult<
+    {
+      id: string;
+      name: string;
+      abbreviation: string | null;
+      clientId: string;
+      estimatedCost: unknown;
+      status: string;
+    }[]
+  >
+> {
+  return withAuth(async () => {
+    return prisma.project.findMany({
+      where: { status: "ACTIVE" },
+      select: {
+        id: true,
+        name: true,
+        abbreviation: true,
+        clientId: true,
+        estimatedCost: true,
+        status: true,
+      },
+      orderBy: { name: "asc" },
+    });
   });
 }

@@ -1,6 +1,8 @@
 "use client";
 
 import { calcNinePercentGst } from "@/lib/due-bill-calc";
+import { formatMoney } from "@/lib/format-money";
+import { resolveClientAfterProjectPick } from "@/lib/project-picker";
 
 import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
@@ -34,7 +36,12 @@ import { blockNegativeKeys, sanitizeNonNegativeValue } from "@/lib/non-negative-
 interface DueBillFormProps {
   bill?: DueBillWithComputed;
   mode: "create" | "edit";
-  projects: { id: string; name: string; clientId?: string | null }[];
+  projects: {
+    id: string;
+    name: string;
+    clientId?: string | null;
+    estimatedCost?: string | number | null;
+  }[];
   clients?: { id: string; name: string }[];
   onClose: () => void;
 }
@@ -105,6 +112,7 @@ export function DueBillForm({ bill, mode, projects, clients = [], onClose }: Due
   const filteredProjects = clientId
     ? projects.filter((p) => p.clientId === clientId)
     : projects;
+  const selectedProject = projects.find((p) => p.id === form.projectId);
   const [submitting, setSubmitting] = useState(false);
   const { error, setError, askAi, askingAi, aiResponse } = useErrorHandler();
 
@@ -242,7 +250,14 @@ export function DueBillForm({ bill, mode, projects, clients = [], onClose }: Due
               <Label htmlFor="project">Project</Label>
               <Select
                 value={form.projectId}
-                onValueChange={(v) => updateField("projectId", v ?? "")}
+                onValueChange={(v) => {
+                  const next = v ?? "";
+                  updateField("projectId", next);
+                  const picked = projects.find((p) => p.id === next);
+                  setClientId((prev) =>
+                    resolveClientAfterProjectPick(prev, picked?.clientId)
+                  );
+                }}
               >
                 <SelectTrigger id="project">
                   <SelectValue placeholder="Select project">
@@ -259,6 +274,20 @@ export function DueBillForm({ bill, mode, projects, clients = [], onClose }: Due
               </Select>
             </div>
           )}
+
+          <div className="space-y-1.5">
+            <Label htmlFor="projectEstimatedCost">Project Estimated Cost (₹)</Label>
+            <div
+              id="projectEstimatedCost"
+              className="flex h-9 items-center rounded-lg border border-zinc-200 bg-zinc-50 px-3 text-sm text-zinc-700"
+            >
+              {isEdit
+                ? formatMoney(bill?.project?.estimatedCost ?? null)
+                : selectedProject
+                  ? formatMoney(selectedProject.estimatedCost ?? null)
+                  : "—"}
+            </div>
+          </div>
 
           <div className="grid grid-cols-2 gap-4">
             <div className="space-y-1.5">

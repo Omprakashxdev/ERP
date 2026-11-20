@@ -4,7 +4,7 @@ import { auth } from "@/lib/auth";
 import { getWips } from "@/lib/actions/wip";
 import { getRegions } from "@/lib/actions/region";
 import { getClients } from "@/lib/actions/client";
-import { getProjects } from "@/lib/actions/project";
+import { getActiveProjectsForSelect, getProjects } from "@/lib/actions/project";
 import { getStaff } from "@/lib/actions/staff";
 import { serialize } from "@/lib/utils";
 import { WipTable } from "./wip-table";
@@ -45,12 +45,13 @@ export default async function WipPage({ searchParams }: WipPageProps) {
     status: params.status as never,
   };
 
-  const [wipResult, regionsResult, clientsResult, projectsResult, staffResult] =
+  const [wipResult, regionsResult, clientsResult, projectsResult, activeProjectsResult, staffResult] =
     await Promise.all([
       getWips(filter, page, pageSize),
       getRegions(),
       getClients(),
-      getProjects(),
+      getProjects(undefined, 1, 500),
+      getActiveProjectsForSelect(),
       getStaff(),
     ]);
 
@@ -60,6 +61,9 @@ export default async function WipPage({ searchParams }: WipPageProps) {
   const clients = clientsResult.success ? (clientsResult.data ?? []) : [];
   const projects = projectsResult.success
     ? (projectsResult.data?.rows ?? [])
+    : [];
+  const activeProjects = activeProjectsResult.success
+    ? (activeProjectsResult.data ?? [])
     : [];
   const staff = staffResult.success ? (staffResult.data ?? []) : [];
 
@@ -98,7 +102,7 @@ export default async function WipPage({ searchParams }: WipPageProps) {
           total={total}
           totalPages={totalPages}
           filter={filter}
-          projects={serialize(projects) as { id: string; name: string }[]}
+          projects={serialize(activeProjects) as { id: string; name: string }[]}
           staff={serialize(staff) as { id: string; name: string | null }[]}
         />
       ) : (

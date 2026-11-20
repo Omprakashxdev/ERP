@@ -419,10 +419,17 @@ export function JourneyLogForm({
                 >
                   <SelectTrigger id="vehicleId">
                     <SelectValue placeholder="Select vehicle">
-                      {(value: string) => vehicles.find((v) => v.id === value)?.registrationNumber ?? "Select vehicle"}
+                      {(value: string) => vehicles.find((v) => v.id === value)?.registrationNumber ?? journeyLog?.vehicle?.registrationNumber ?? "Select vehicle"}
                     </SelectValue>
                   </SelectTrigger>
                   <SelectContent>
+                    {form.vehicleId &&
+                      !vehicles.some((v) => v.id === form.vehicleId) &&
+                      journeyLog?.vehicle && (
+                        <SelectItem value={form.vehicleId} disabled>
+                          {journeyLog.vehicle.registrationNumber} (preserved)
+                        </SelectItem>
+                      )}
                     {vehicles.map((vehicle) => (
                       <SelectItem key={vehicle.id} value={vehicle.id}>
                         {vehicle.registrationNumber}

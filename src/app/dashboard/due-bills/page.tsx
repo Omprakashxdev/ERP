@@ -4,7 +4,7 @@ import { auth } from "@/lib/auth";
 import { getDueBills, getDueBillsSummary } from "@/lib/actions/due-bill";
 import { getRegions } from "@/lib/actions/region";
 import { getClients } from "@/lib/actions/client";
-import { getProjects } from "@/lib/actions/project";
+import { getActiveProjectsForSelect, getProjects } from "@/lib/actions/project";
 import { getStaff } from "@/lib/actions/staff";
 import { serialize } from "@/lib/utils";
 import { DueBillsTable } from "./due-bills-table";
@@ -53,13 +53,14 @@ export default async function DueBillsPage({
     scheme: params.scheme,
   };
 
-  const [dueBillsResult, summaryResult, regionsResult, clientsResult, projectsResult, staffResult] =
+  const [dueBillsResult, summaryResult, regionsResult, clientsResult, projectsResult, activeProjectsResult, staffResult] =
     await Promise.all([
       getDueBills(filter, page, pageSize),
       getDueBillsSummary(filter),
       getRegions(),
       getClients(),
-      getProjects(),
+      getProjects(undefined, 1, 500),
+      getActiveProjectsForSelect(),
       getStaff(),
     ]);
 
@@ -70,6 +71,9 @@ export default async function DueBillsPage({
   const clients = clientsResult.success ? (clientsResult.data ?? []) : [];
   const projects = projectsResult.success
     ? (projectsResult.data?.rows ?? [])
+    : [];
+  const activeProjects = activeProjectsResult.success
+    ? (activeProjectsResult.data ?? [])
     : [];
   const staff = staffResult.success ? (staffResult.data ?? []) : [];
 
@@ -111,7 +115,7 @@ export default async function DueBillsPage({
           total={total}
           totalPages={totalPages}
           filter={filter}
-          projects={serialize(projects) as { id: string; name: string; clientId?: string | null }[]}
+          projects={serialize(activeProjects) as { id: string; name: string; clientId?: string | null; estimatedCost?: string | number | null }[]}
           clients={serialize(clients) as { id: string; name: string }[]}
           staff={serialize(staff) as { id: string; name: string }[]}
         />

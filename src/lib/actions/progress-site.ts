@@ -360,6 +360,7 @@ export async function getProgressAppProjects(): Promise<
 > {
   return withPermission(RESOURCE, "read", async () => {
     const projects = await prisma.project.findMany({
+      where: { status: "ACTIVE" },
       select: { id: true, name: true },
       orderBy: { name: "asc" },
     });

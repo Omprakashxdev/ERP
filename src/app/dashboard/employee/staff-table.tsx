@@ -1001,8 +1001,21 @@ function StaffFormDialog({
                       </SelectTrigger>
                       <SelectContent>
                         <SelectItem value="">— None —</SelectItem>
+                        {form.reportingManagerId &&
+                          !allStaff.some(
+                            (s) => s.id === form.reportingManagerId && s.isActive
+                          ) &&
+                          staff?.reportingManager && (
+                            <SelectItem value={form.reportingManagerId} disabled>
+                              {staff.reportingManager.name}
+                              {staff.reportingManager.designation
+                                ? ` (${staff.reportingManager.designation})`
+                                : ""}{" "}
+                              (preserved)
+                            </SelectItem>
+                          )}
                         {allStaff
-                          .filter((s) => s.id !== staff?.id)
+                          .filter((s) => s.id !== staff?.id && s.isActive)
                           .map((s) => (
                             <SelectItem key={s.id} value={s.id}>
                               {s.name}{s.designation ? ` (${s.designation})` : ""}

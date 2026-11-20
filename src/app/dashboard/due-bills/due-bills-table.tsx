@@ -40,7 +40,12 @@ interface DueBillsTableProps {
   total: number;
   totalPages: number;
   filter: DueBillFilterInput;
-  projects: { id: string; name: string; clientId?: string | null }[];
+  projects: {
+    id: string;
+    name: string;
+    clientId?: string | null;
+    estimatedCost?: string | number | null;
+  }[];
   clients?: { id: string; name: string }[];
   staff?: { id: string; name: string }[];
 }

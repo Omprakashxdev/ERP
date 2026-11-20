@@ -3,7 +3,7 @@ import { redirect } from "next/navigation";
 import { auth } from "@/lib/auth";
 import { getTasks } from "@/lib/actions/task-management";
 import { getStaff } from "@/lib/actions/staff";
-import { getProjects } from "@/lib/actions/project";
+import { getActiveProjectsForSelect } from "@/lib/actions/project";
 import { serialize } from "@/lib/utils";
 import { TaskTable } from "./task-table";
 import { TaskFilters } from "./task-filters";
@@ -46,13 +46,13 @@ export default async function TasksPage({ searchParams }: TasksPageProps) {
   const [tasksResult, staffResult, projectsResult] = await Promise.all([
     getTasks(filter, page, pageSize),
     getStaff(),
-    getProjects(undefined, 1, 100),
+    getActiveProjectsForSelect(),
   ]);
 
   const tasks = tasksResult.success ? tasksResult.data!.rows : [];
   const total = tasksResult.success ? tasksResult.data!.total : 0;
   const staff = staffResult.success ? staffResult.data! : [];
-  const projects = projectsResult.success ? projectsResult.data!.rows : [];
+  const projects = projectsResult.success ? projectsResult.data! : [];
 
   return (
     <div className="mx-auto max-w-7xl space-y-4">
