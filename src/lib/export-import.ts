@@ -38,8 +38,29 @@ export const MODULE_EXPORT_CONFIGS: Record<string, ModuleExportConfig> = {
     relationFields: ["project"],
   },
   dueBills: {
-    label: "Due Bills",
+    label: "Agency Bills",
     model: "dueBill",
+    excludedFields: [],
+    dateFields: ["billDate", "receiveDate"],
+    decimalFields: [
+      "grossAmount",
+      "sgst",
+      "cgst",
+      "billAmount",
+      "chequeAmount",
+      "sd",
+      "itTds",
+      "receivedAmount",
+    ],
+    intFields: [],
+    enumFields: {
+      status: ["PENDING", "PARTIAL", "PAID", "ON_HOLD", "CANCELLED"],
+    },
+    relationFields: ["project"],
+  },
+  contractorBills: {
+    label: "Contractor Bills",
+    model: "contractorBill",
     excludedFields: [],
     dateFields: ["billDate", "receiveDate"],
     decimalFields: [

@@ -46,6 +46,12 @@ const permissionMatrix: Record<
     [Role.STAFF]: ["read", "create"],
     [Role.AUDITOR]: ["read"],
   },
+  contractorBills: {
+    [Role.ADMIN]: ["create", "read", "update", "delete", "admin"],
+    [Role.MANAGER]: ["create", "read", "update"],
+    [Role.STAFF]: ["read", "create"],
+    [Role.AUDITOR]: ["read"],
+  },
   wip: {
     [Role.ADMIN]: ["create", "read", "update", "delete", "admin"],
     [Role.MANAGER]: ["create", "read", "update"],

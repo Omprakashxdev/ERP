@@ -19,6 +19,7 @@ export interface MasterData {
   workOrderMasters?: { id: string; name: string; referenceNumber?: string | null }[];
   contactMasters?: { id: string; name: string; phone?: string | null; email?: string | null; address?: string | null }[];
   staffList?: { id: string; name: string }[];
+  clients?: { id: string; name: string; abbreviation?: string | null }[];
 }
 
 export async function fetchAllMasters(): Promise<MasterData> {
@@ -41,6 +42,7 @@ export async function fetchAllMasters(): Promise<MasterData> {
     workOrderMasters,
     contactMasters,
     staffList,
+    clients,
   ] = await Promise.all([
     prisma.department.findMany({ orderBy: { name: "asc" }, select: { id: true, name: true } }),
     prisma.designation.findMany({ orderBy: { name: "asc" }, select: { id: true, name: true } }),
@@ -68,6 +70,7 @@ export async function fetchAllMasters(): Promise<MasterData> {
       ? (prisma as any).contactMaster.findMany({ orderBy: { name: "asc" }, select: { id: true, name: true, phone: true, email: true, address: true } })
       : Promise.resolve([]),
     prisma.staff.findMany({ where: { isActive: true }, orderBy: { name: "asc" }, select: { id: true, name: true } }),
+    prisma.client.findMany({ orderBy: { name: "asc" }, select: { id: true, name: true, abbreviation: true } }),
   ]);
 
   return {
@@ -89,5 +92,6 @@ export async function fetchAllMasters(): Promise<MasterData> {
     workOrderMasters,
     contactMasters,
     staffList,
+    clients,
   };
 }

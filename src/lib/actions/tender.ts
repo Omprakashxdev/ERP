@@ -125,10 +125,15 @@ export async function updateTender(
         });
       }
 
-      // Find or create client based on tender's department
-      let client = await prisma.client.findFirst({
-        where: { name: { equals: tender.department ?? tender.name, mode: "insensitive" } },
-      });
+      // Prefer the tender's linked client; otherwise find/create by department
+      let client = tender.clientId
+        ? await prisma.client.findUnique({ where: { id: tender.clientId } })
+        : null;
+      if (!client) {
+        client = await prisma.client.findFirst({
+          where: { name: { equals: tender.department ?? tender.name, mode: "insensitive" } },
+        });
+      }
 
       if (!client) {
         client = await prisma.client.create({
@@ -249,6 +254,9 @@ export async function getTenders(
     const [rows, total] = await Promise.all([
       prisma.tender.findMany({
         where,
+        include: {
+          client: { select: { id: true, name: true, abbreviation: true } },
+        },
         orderBy: { tenderDate: "desc" },
         skip: (page - 1) * pageSize,
         take: pageSize,
@@ -271,6 +279,9 @@ export async function getTenderById(
   return withPermission("tenders", "read", async () => {
     const tender = await prisma.tender.findUnique({
       where: { id },
+      include: {
+        client: { select: { id: true, name: true, abbreviation: true } },
+      },
     });
 
     if (!tender) return null;

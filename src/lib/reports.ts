@@ -12,6 +12,7 @@ export type ReportCategory =
   | "vehicle-log-book"
   | "assets"
   | "due-bills"
+  | "contractor-bills"
   | "fund-flow"
   | "tenders"
   | "payment-schedules"
@@ -118,17 +119,31 @@ export const REPORT_DEFINITIONS: ReportDefinition[] = [
     groupBy: ["assignee"],
   },
 
-  // Due Bills
+  // Agency Bills
   {
     id: "duebills-summary",
     category: "due-bills",
-    title: "Due Bills Summary Report",
+    title: "Agency Bills Summary Report",
+    description: "Client wise, project wise, division wise, region wise",
+    groupBy: ["client", "project", "division", "region"],
+  },
+{
+    id: "contractorbills-summary",
+    category: "contractor-bills",
+    title: "Contractor Bills Summary Report",
     description: "Client wise, project wise, division wise, region wise",
     groupBy: ["client", "project", "division", "region"],
   },
   {
     id: "duebills-outstanding",
     category: "due-bills",
+    title: "Outstanding Bills Report",
+    description: "Aging wise: 0-30 days, 31-60 days, 61-90 days, above 90 days",
+    groupBy: ["aging"],
+  },
+{
+    id: "contractorbills-outstanding",
+    category: "contractor-bills",
     title: "Outstanding Bills Report",
     description: "Aging wise: 0-30 days, 31-60 days, 61-90 days, above 90 days",
     groupBy: ["aging"],
@@ -140,9 +155,23 @@ export const REPORT_DEFINITIONS: ReportDefinition[] = [
     description: "Date wise, month wise, client wise, project wise",
     groupBy: ["date", "month", "client", "project"],
   },
+{
+    id: "contractorbills-submission",
+    category: "contractor-bills",
+    title: "Bill Submission Report",
+    description: "Date wise, month wise, client wise, project wise",
+    groupBy: ["date", "month", "client", "project"],
+  },
   {
     id: "duebills-collection",
     category: "due-bills",
+    title: "Bill Collection Report",
+    description: "Received amount, pending amount, collection date wise",
+    groupBy: ["date"],
+  },
+{
+    id: "contractorbills-collection",
+    category: "contractor-bills",
     title: "Bill Collection Report",
     description: "Received amount, pending amount, collection date wise",
     groupBy: ["date"],
@@ -154,6 +183,13 @@ export const REPORT_DEFINITIONS: ReportDefinition[] = [
     description: "Client wise pending receivable amount",
     groupBy: ["client"],
   },
+{
+    id: "contractorbills-client-outstanding",
+    category: "contractor-bills",
+    title: "Client Outstanding Report",
+    description: "Client wise pending receivable amount",
+    groupBy: ["client"],
+  },
   {
     id: "duebills-project-outstanding",
     category: "due-bills",
@@ -161,9 +197,23 @@ export const REPORT_DEFINITIONS: ReportDefinition[] = [
     description: "Project wise pending receivable amount",
     groupBy: ["project"],
   },
+{
+    id: "contractorbills-project-outstanding",
+    category: "contractor-bills",
+    title: "Project Outstanding Report",
+    description: "Project wise pending receivable amount",
+    groupBy: ["project"],
+  },
   {
     id: "duebills-division",
     category: "due-bills",
+    title: "Division Wise Due Report",
+    description: "Rajkot, Ahmedabad, Surat, Vadodara division wise",
+    groupBy: ["division"],
+  },
+{
+    id: "contractorbills-division",
+    category: "contractor-bills",
     title: "Division Wise Due Report",
     description: "Rajkot, Ahmedabad, Surat, Vadodara division wise",
     groupBy: ["division"],
@@ -466,7 +516,8 @@ export const REPORT_CATEGORIES: { id: ReportCategory; label: string; icon: strin
   { id: "in-out-register", label: "In-Out Register", icon: "ArrowLeftRight" },
   { id: "vehicle-log-book", label: "Vehicle Log Book", icon: "Car" },
   { id: "assets", label: "Property", icon: "Box" },
-  { id: "due-bills", label: "Due Bills", icon: "FileText" },
+  { id: "due-bills", label: "Agency Bills", icon: "FileText" },
+  { id: "contractor-bills", label: "Contractor Bills", icon: "FileText" },
   { id: "fund-flow", label: "Fund Flow", icon: "Landmark" },
   { id: "tenders", label: "Tenders", icon: "ClipboardList" },
   { id: "payment-schedules", label: "Payment Schedules", icon: "CalendarDays" },
@@ -484,6 +535,7 @@ export interface ReportFilterParams {
   department?: string;
   ageDue?: "15" | "20" | "25" | string;
 }
+
 
 export async function runReport(
   reportId: string,
@@ -508,10 +560,16 @@ export async function runReport(
       return runAssetWarranty(params);
     case "duebills-summary":
       return runDueBillsSummary(params);
+    case "contractorbills-summary":
+      return runContractorBillsSummary(params);
     case "duebills-outstanding":
       return runDueBillsOutstanding(params);
+    case "contractorbills-outstanding":
+      return runContractorBillsOutstanding(params);
     case "duebills-client-outstanding":
       return runDueBillsClientOutstanding(params);
+    case "contractorbills-client-outstanding":
+      return runContractorBillsClientOutstanding(params);
     case "fundflow-summary":
       return runFundFlowSummary(params);
     case "tender-applied":
@@ -542,12 +600,20 @@ export async function runReport(
       return runAssetAssignee(params);
     case "duebills-submission":
       return runDueBillsSubmission(params);
+    case "contractorbills-submission":
+      return runContractorBillsSubmission(params);
     case "duebills-collection":
       return runDueBillsCollection(params);
+    case "contractorbills-collection":
+      return runContractorBillsCollection(params);
     case "duebills-project-outstanding":
       return runDueBillsProjectOutstanding(params);
+    case "contractorbills-project-outstanding":
+      return runContractorBillsProjectOutstanding(params);
     case "duebills-division":
       return runDueBillsDivision(params);
+    case "contractorbills-division":
+      return runContractorBillsDivision(params);
     case "fundflow-region":
       return runFundFlowRegion(params);
     case "fundflow-project":
@@ -999,11 +1065,12 @@ async function runDueBillsSummary(_params?: { dateFrom?: Date; dateTo?: Date }) 
     take: 500,
   });
   return {
-    columns: ["Project", "Region", "Scheme", "Gross Amount", "Cheque Amount", "Status"],
+    columns: ["Project", "Region", "Scheme", "RA Bill Number", "Gross Amount", "Cheque Amount", "Status"],
     rows: bills.map((b) => ({
       Project: b.project.name,
       Region: b.project.region.name,
       Scheme: b.scheme,
+      "RA Bill Number": b.raBillNumber ?? "—",
       "Gross Amount": Number(b.grossAmount),
       "Cheque Amount": Number(b.chequeAmount),
       Status: b.status,
@@ -1078,18 +1145,27 @@ async function runFundFlowSummary(_params?: { dateFrom?: Date; dateTo?: Date }) 
 }
 
 async function runTenderApplied(_params?: { dateFrom?: Date; dateTo?: Date }) {
-  const tenders = await prisma.tender.findMany({ take: 500, orderBy: { tenderDate: "desc" } });
+  const tenders = await prisma.tender.findMany({
+    include: { client: { select: { id: true, name: true, abbreviation: true } } },
+    take: 500,
+    orderBy: { tenderDate: "desc" },
+  });
   return {
-    columns: ["Date", "Tender Name", "Tender ID", "Department", "State", "City", "Platform", "Work Type"],
+    columns: ["Date", "Tender Name", "Tender ID", "Client", "Department", "State", "City", "Platform", "Work Type", "Security Deposit Amount (₹)", "Security Deposit Date", "Security Deposit Mode", "Security Deposit Amount Date"],
     rows: tenders.map((t) => ({
       Date: t.tenderDate,
       "Tender Name": t.name,
       "Tender ID": t.tenderId ?? "—",
+      Client: t.client?.name ?? "—",
       Department: t.department ?? "—",
       State: t.state ?? "—",
       City: t.city ?? "—",
       Platform: t.platform ?? "—",
       "Work Type": t.workType ?? "—",
+      "Security Deposit Amount (₹)": t.securityDepositAmount ? Number(t.securityDepositAmount) : "—",
+      "Security Deposit Date": t.securityDepositDate ?? "—",
+      "Security Deposit Mode": t.securityDepositMode ?? "—",
+      "Security Deposit Amount Date": t.securityDepositAmountDate ?? "—",
     })),
     summary: { "Total tenders": tenders.length },
   };
@@ -1378,7 +1454,7 @@ async function runAssetAssignee(_params?: { dateFrom?: Date; dateTo?: Date }) {
   };
 }
 
-// --- Due Bills Submission Report ---
+// --- Agency Bills Submission Report ---
 
 async function runDueBillsSubmission(_params?: { dateFrom?: Date; dateTo?: Date }) {
   const bills = await prisma.dueBill.findMany({
@@ -1387,12 +1463,13 @@ async function runDueBillsSubmission(_params?: { dateFrom?: Date; dateTo?: Date 
     take: 500,
   });
   return {
-    columns: ["Bill Date", "Client", "Project", "Scheme", "Gross Amount", "Bill Amount", "Status"],
+    columns: ["Bill Date", "Client", "Project", "Scheme", "RA Bill Number", "Gross Amount", "Bill Amount", "Status"],
     rows: bills.map((b) => ({
       "Bill Date": b.billDate ?? "—",
       Client: b.project.client.name,
       Project: b.project.name,
       Scheme: b.scheme,
+      "RA Bill Number": b.raBillNumber ?? "—",
       "Gross Amount": Number(b.grossAmount),
       "Bill Amount": Number(b.billAmount),
       Status: b.status,
@@ -1401,7 +1478,7 @@ async function runDueBillsSubmission(_params?: { dateFrom?: Date; dateTo?: Date 
   };
 }
 
-// --- Due Bills Collection Report ---
+// --- Agency Bills Collection Report ---
 
 async function runDueBillsCollection(_params?: { dateFrom?: Date; dateTo?: Date }) {
   const bills = await prisma.dueBill.findMany({
@@ -1411,11 +1488,12 @@ async function runDueBillsCollection(_params?: { dateFrom?: Date; dateTo?: Date 
     take: 500,
   });
   return {
-    columns: ["Receive Date", "Project", "Scheme", "Received Amount", "Cheque Amount", "Pending"],
+    columns: ["Receive Date", "Project", "Scheme", "RA Bill Number", "Received Amount", "Cheque Amount", "Pending"],
     rows: bills.map((b) => ({
       "Receive Date": b.receiveDate ?? "—",
       Project: b.project.name,
       Scheme: b.scheme,
+      "RA Bill Number": b.raBillNumber ?? "—",
       "Received Amount": Number(b.receivedAmount),
       "Cheque Amount": Number(b.chequeAmount),
       Pending: Number(b.billAmount) - Number(b.receivedAmount),
@@ -1427,7 +1505,7 @@ async function runDueBillsCollection(_params?: { dateFrom?: Date; dateTo?: Date 
   };
 }
 
-// --- Due Bills Project Outstanding Report ---
+// --- Agency Bills Project Outstanding Report ---
 
 async function runDueBillsProjectOutstanding(_params?: { dateFrom?: Date; dateTo?: Date }) {
   const bills = await prisma.dueBill.findMany({
@@ -1445,7 +1523,7 @@ async function runDueBillsProjectOutstanding(_params?: { dateFrom?: Date; dateTo
   };
 }
 
-// --- Due Bills Division Wise Report ---
+// --- Agency Bills Division Wise Report ---
 
 async function runDueBillsDivision(_params?: { dateFrom?: Date; dateTo?: Date }) {
   const bills = await prisma.dueBill.findMany({
@@ -1464,6 +1542,151 @@ async function runDueBillsDivision(_params?: { dateFrom?: Date; dateTo?: Date })
     rows: Object.entries(byRegion).map(([region, v]) => ({ "Division/Region": region, "Bill Count": v.count, "Total Amount": v.amount })),
   };
 }
+
+async function runContractorBillsSummary(_params?: { dateFrom?: Date; dateTo?: Date }) {
+  const bills = await prisma.contractorBill.findMany({
+    include: { project: { select: { name: true, region: { select: { name: true } } } } },
+    take: 500,
+  });
+  return {
+    columns: ["Project", "Region", "Scheme", "RA Bill Number", "Gross Amount", "Cheque Amount", "Status"],
+    rows: bills.map((b) => ({
+      Project: b.project.name,
+      Region: b.project.region.name,
+      Scheme: b.scheme,
+      "RA Bill Number": b.raBillNumber ?? "—",
+      "Gross Amount": Number(b.grossAmount),
+      "Cheque Amount": Number(b.chequeAmount),
+      Status: b.status,
+    })),
+    summary: {
+      "Total gross": bills.reduce((s, b) => s + Number(b.grossAmount), 0),
+      "Total cheque": bills.reduce((s, b) => s + Number(b.chequeAmount), 0),
+    },
+  };
+}
+
+async function runContractorBillsOutstanding(_params?: { dateFrom?: Date; dateTo?: Date }) {
+  const bills = await prisma.contractorBill.findMany({
+    where: { status: { not: "PAID" } },
+    include: { project: { select: { name: true } } },
+    take: 500,
+  });
+  const now = new Date();
+  const buckets = { "0-30": 0, "31-60": 0, "61-90": 0, "90+": 0 };
+  for (const b of bills) {
+    const billDate = b.billDate ? new Date(b.billDate) : now;
+    const age = Math.floor((now.getTime() - billDate.getTime()) / 86400000);
+    if (age <= 30) buckets["0-30"]++;
+    else if (age <= 60) buckets["31-60"]++;
+    else if (age <= 90) buckets["61-90"]++;
+    else buckets["90+"]++;
+  }
+  return {
+    columns: ["Aging Bucket", "Count"],
+    rows: Object.entries(buckets).map(([bucket, count]) => ({ "Aging Bucket": bucket, Count: count })),
+    summary: { "Total outstanding": bills.length },
+  };
+}
+
+async function runContractorBillsClientOutstanding(_params?: { dateFrom?: Date; dateTo?: Date }) {
+  const bills = await prisma.contractorBill.findMany({
+    where: { status: { not: "PAID" } },
+    include: { project: { select: { name: true, client: { select: { name: true } } } } },
+    take: 500,
+  });
+  const byClient: Record<string, number> = {};
+  for (const b of bills) {
+    const name = b.project.client.name;
+    byClient[name] = (byClient[name] ?? 0) + Number(b.chequeAmount);
+  }
+  return {
+    columns: ["Client", "Outstanding Amount"],
+    rows: Object.entries(byClient).map(([client, amount]) => ({ Client: client, "Outstanding Amount": amount })),
+  };
+}
+
+async function runContractorBillsSubmission(_params?: { dateFrom?: Date; dateTo?: Date }) {
+  const bills = await prisma.contractorBill.findMany({
+    include: { project: { select: { name: true, client: { select: { name: true } } } } },
+    orderBy: { billDate: "desc" },
+    take: 500,
+  });
+  return {
+    columns: ["Bill Date", "Client", "Project", "Scheme", "RA Bill Number", "Gross Amount", "Bill Amount", "Status"],
+    rows: bills.map((b) => ({
+      "Bill Date": b.billDate ?? "—",
+      Client: b.project.client.name,
+      Project: b.project.name,
+      Scheme: b.scheme,
+      "RA Bill Number": b.raBillNumber ?? "—",
+      "Gross Amount": Number(b.grossAmount),
+      "Bill Amount": Number(b.billAmount),
+      Status: b.status,
+    })),
+    summary: { "Total bills": bills.length, "Total gross": bills.reduce((s, b) => s + Number(b.grossAmount), 0) },
+  };
+}
+
+async function runContractorBillsCollection(_params?: { dateFrom?: Date; dateTo?: Date }) {
+  const bills = await prisma.contractorBill.findMany({
+    where: { receivedAmount: { gt: 0 } },
+    include: { project: { select: { name: true } } },
+    orderBy: { receiveDate: "desc" },
+    take: 500,
+  });
+  return {
+    columns: ["Receive Date", "Project", "Scheme", "RA Bill Number", "Received Amount", "Cheque Amount", "Pending"],
+    rows: bills.map((b) => ({
+      "Receive Date": b.receiveDate ?? "—",
+      Project: b.project.name,
+      Scheme: b.scheme,
+      "RA Bill Number": b.raBillNumber ?? "—",
+      "Received Amount": Number(b.receivedAmount),
+      "Cheque Amount": Number(b.chequeAmount),
+      Pending: Number(b.billAmount) - Number(b.receivedAmount),
+    })),
+    summary: {
+      "Total received": bills.reduce((s, b) => s + Number(b.receivedAmount), 0),
+      "Total pending": bills.reduce((s, b) => s + (Number(b.billAmount) - Number(b.receivedAmount)), 0),
+    },
+  };
+}
+
+async function runContractorBillsProjectOutstanding(_params?: { dateFrom?: Date; dateTo?: Date }) {
+  const bills = await prisma.contractorBill.findMany({
+    where: { status: { not: "PAID" } },
+    include: { project: { select: { name: true } } },
+    take: 500,
+  });
+  const byProject: Record<string, number> = {};
+  for (const b of bills) {
+    byProject[b.project.name] = (byProject[b.project.name] ?? 0) + (Number(b.billAmount) - Number(b.receivedAmount));
+  }
+  return {
+    columns: ["Project", "Outstanding Amount"],
+    rows: Object.entries(byProject).map(([project, amount]) => ({ Project: project, "Outstanding Amount": amount })),
+  };
+}
+
+async function runContractorBillsDivision(_params?: { dateFrom?: Date; dateTo?: Date }) {
+  const bills = await prisma.contractorBill.findMany({
+    include: { project: { select: { region: { select: { name: true } } } } },
+    take: 500,
+  });
+  const byRegion: Record<string, { count: number; amount: number }> = {};
+  for (const b of bills) {
+    const region = b.project.region.name;
+    if (!byRegion[region]) byRegion[region] = { count: 0, amount: 0 };
+    byRegion[region].count++;
+    byRegion[region].amount += Number(b.billAmount);
+  }
+  return {
+    columns: ["Division/Region", "Bill Count", "Total Amount"],
+    rows: Object.entries(byRegion).map(([region, v]) => ({ "Division/Region": region, "Bill Count": v.count, "Total Amount": v.amount })),
+  };
+}
+
 
 // --- Fund Flow Region Wise Report ---
 
@@ -1705,13 +1928,14 @@ async function runFundFlowForecast(_params?: { dateFrom?: Date; dateTo?: Date })
 
 async function runTenderFeeEmd(_params?: { dateFrom?: Date; dateTo?: Date }) {
   const tenders = await prisma.tender.findMany({
-    where: { OR: [{ tenderFeeAmount: { not: null } }, { emdAmount: { not: null } }] },
+    where: { OR: [{ tenderFeeAmount: { not: null } }, { emdAmount: { not: null } }, { securityDepositAmount: { not: null } }] },
+    include: { client: { select: { id: true, name: true, abbreviation: true } } },
     take: 500,
     orderBy: { tenderDate: "desc" },
   });
   const now = new Date();
   return {
-    columns: ["Date", "Tender Name", "Tender Fee", "Fee Mode", "EMD Amount", "EMD Mode", "EMD Date", "EMD Return Date", "Refund Status", "Tender Status"],
+    columns: ["Date", "Tender Name", "Client", "Tender Fee", "Fee Mode", "EMD Amount", "EMD Mode", "EMD Date", "EMD Return Date", "Refund Status", "Security Deposit Amount (₹)", "Security Deposit Date", "Security Deposit Mode", "Security Deposit Amount Date", "Tender Status"],
     rows: tenders.map((t) => {
       let refundStatus = "—";
       if (t.emdAmount && Number(t.emdAmount) > 0) {
@@ -1726,6 +1950,7 @@ async function runTenderFeeEmd(_params?: { dateFrom?: Date; dateTo?: Date }) {
       return {
         Date: t.tenderDate,
         "Tender Name": t.name,
+        Client: t.client?.name ?? "—",
         "Tender Fee": t.tenderFeeAmount ? Number(t.tenderFeeAmount) : "—",
         "Fee Mode": t.tenderFeeMode ?? "—",
         "EMD Amount": t.emdAmount ? Number(t.emdAmount) : "—",
@@ -1733,12 +1958,17 @@ async function runTenderFeeEmd(_params?: { dateFrom?: Date; dateTo?: Date }) {
         "EMD Date": t.emdDate ?? "—",
         "EMD Return Date": t.emdReturnCollectionDate ?? "—",
         "Refund Status": refundStatus,
+        "Security Deposit Amount (₹)": t.securityDepositAmount ? Number(t.securityDepositAmount) : "—",
+        "Security Deposit Date": t.securityDepositDate ?? "—",
+        "Security Deposit Mode": t.securityDepositMode ?? "—",
+        "Security Deposit Amount Date": t.securityDepositAmountDate ?? "—",
         "Tender Status": t.status,
       };
     }),
     summary: {
       "Total tender fees": tenders.reduce((s, t) => s + (t.tenderFeeAmount ? Number(t.tenderFeeAmount) : 0), 0),
       "Total EMD deposited": tenders.reduce((s, t) => s + (t.emdAmount ? Number(t.emdAmount) : 0), 0),
+      "Total security deposits": tenders.reduce((s, t) => s + (t.securityDepositAmount ? Number(t.securityDepositAmount) : 0), 0),
       "EMD refunded": tenders.filter((t) => t.emdReturnCollectionDate).reduce((s, t) => s + (t.emdAmount ? Number(t.emdAmount) : 0), 0),
       "EMD pending refund": tenders.filter((t) => !t.emdReturnCollectionDate && t.emdAmount && ["WON", "LOST", "WITHDRAWN", "CANCELLED"].includes(t.status)).reduce((s, t) => s + (t.emdAmount ? Number(t.emdAmount) : 0), 0),
     },

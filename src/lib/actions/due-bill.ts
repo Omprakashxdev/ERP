@@ -84,6 +84,7 @@ export async function createDueBill(
       data: {
         projectId: parsed.projectId,
         scheme: parsed.scheme,
+        raBillNumber: parsed.raBillNumber,
         grossAmount: parsed.grossAmount,
         sgst: parsed.sgst,
         cgst: parsed.cgst,
@@ -250,6 +251,25 @@ export async function getDueBillById(
     );
 
     return { ...dueBill, pendingAmount, computedStatus };
+  });
+}
+
+export async function getDistinctAgencyRaBillNumbers(): Promise<
+  ActionResult<string[]>
+> {
+  return withPermission("dueBills", "read", async () => {
+    const rows = await prisma.dueBill.findMany({
+      where: { raBillNumber: { not: null } },
+      select: { raBillNumber: true },
+      distinct: ["raBillNumber"],
+    });
+    return Array.from(
+      new Set(
+        rows
+          .map((r) => r.raBillNumber?.trim())
+          .filter((v): v is string => !!v)
+      )
+    ).sort((a, b) => a.localeCompare(b));
   });
 }
 

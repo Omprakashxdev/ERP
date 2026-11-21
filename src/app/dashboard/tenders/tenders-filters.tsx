@@ -32,6 +32,7 @@ export function TendersFilters({ initialFilter, masters }: TendersFiltersProps) 
   const [state, setState] = useState(initialFilter.state ?? "");
   const [city, setCity] = useState(initialFilter.city ?? "");
   const [platform, setPlatform] = useState(initialFilter.platform ?? "");
+  const [clientId, setClientId] = useState(initialFilter.clientId ?? "");
   const [fromDate, setFromDate] = useState(
     initialFilter.fromDate
       ? new Date(initialFilter.fromDate).toISOString().split("T")[0]
@@ -52,6 +53,7 @@ export function TendersFilters({ initialFilter, masters }: TendersFiltersProps) 
     if (state.trim()) params.set("state", state.trim());
     if (city.trim()) params.set("city", city.trim());
     if (platform.trim()) params.set("platform", platform.trim());
+    if (clientId) params.set("clientId", clientId);
     if (fromDate) params.set("fromDate", fromDate);
     if (toDate) params.set("toDate", toDate);
     return params.toString() ? `?${params.toString()}` : "";
@@ -70,6 +72,7 @@ export function TendersFilters({ initialFilter, masters }: TendersFiltersProps) 
     setState("");
     setCity("");
     setPlatform("");
+    setClientId("");
     setFromDate("");
     setToDate("");
     router.push("/dashboard/tenders");
@@ -171,6 +174,26 @@ export function TendersFilters({ initialFilter, masters }: TendersFiltersProps) 
           className="h-8"
           placeholder="Filter by platform"
         />
+      </div>
+
+      <div className="flex min-w-40 flex-col gap-1.5">
+        <label className="text-xs font-medium text-zinc-600" htmlFor="tenders-client">Client</label>
+        <Select
+          value={clientId || "all"}
+          onValueChange={(v) => setClientId(v === "all" || !v ? "" : v)}
+        >
+          <SelectTrigger id="tenders-client" className="w-full min-w-40" size="sm">
+            <SelectValue placeholder="All clients" />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="all">All clients</SelectItem>
+            {(masters?.clients ?? []).map((c) => (
+              <SelectItem key={c.id} value={c.id}>
+                {c.name}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
       </div>
 
       <div className="flex min-w-36 flex-col gap-1.5">

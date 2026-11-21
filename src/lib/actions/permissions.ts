@@ -15,6 +15,7 @@ export interface PermissionData {
 const defaultPermissions: Record<string, Record<string, string[]>> = {
   fundFlow: { ADMIN: ["create", "read", "update", "delete", "admin"], MANAGER: ["create", "read", "update"], STAFF: ["read", "create"], AUDITOR: ["read"] },
   dueBills: { ADMIN: ["create", "read", "update", "delete", "admin"], MANAGER: ["create", "read", "update"], STAFF: ["read", "create"], AUDITOR: ["read"] },
+  contractorBills: { ADMIN: ["create", "read", "update", "delete", "admin"], MANAGER: ["create", "read", "update"], STAFF: ["read", "create"], AUDITOR: ["read"] },
   wip: { ADMIN: ["create", "read", "update", "delete", "admin"], MANAGER: ["create", "read", "update"], STAFF: ["read", "create"], AUDITOR: ["read"] },
   contractors: { ADMIN: ["create", "read", "update", "delete", "admin"], MANAGER: ["create", "read", "update"], STAFF: ["read", "create"], AUDITOR: ["read"] },
   tenders: { ADMIN: ["create", "read", "update", "delete", "admin"], MANAGER: ["create", "read", "update"], STAFF: ["read", "create"], AUDITOR: ["read"] },
@@ -168,7 +169,8 @@ export async function updateAiAllowedRoles(
 
 const moduleLabels: Record<string, string> = {
   fundFlow: "Fund Flow",
-  dueBills: "Due Bills",
+  dueBills: "Agency Bills",
+  contractorBills: "Contractor Bills",
   wip: "Work in Progress",
   contractors: "Contractors",
   tenders: "Tenders",
@@ -323,6 +325,7 @@ export async function setUserModulePermission(
 const allAiDataModules = [
   "projects",
   "dueBills",
+  "contractorBills",
   "fundFlow",
   "tadaClaims",
   "tenders",

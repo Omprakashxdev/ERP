@@ -943,7 +943,7 @@ export function FundFlowForm({ project, onClose, embedded }: FundFlowFormProps) 
               />
             </div>
             <div className="space-y-1.5">
-              <Label className="text-base" htmlFor="proposedDueBillAmount">Proposed / Due Bill Amount (₹)</Label>
+              <Label className="text-base" htmlFor="proposedDueBillAmount">Proposed / Agency Bill Amount (₹)</Label>
               <Input
                 id="proposedDueBillAmount"
                 type="number"

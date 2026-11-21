@@ -5,6 +5,7 @@ import { positiveMoney, cleanedString } from "./shared";
 export const dueBillCreateSchema = z.object({
   projectId: z.string().cuid(),
   scheme: cleanedString(100),
+  raBillNumber: cleanedString(100).optional().nullable(),
   grossAmount: positiveMoney.default(new Prisma.Decimal("0.00")),
   sgst: positiveMoney.default(new Prisma.Decimal("0.00")),
   cgst: positiveMoney.default(new Prisma.Decimal("0.00")),

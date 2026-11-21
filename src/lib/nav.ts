@@ -56,11 +56,18 @@ export const navGroups: NavGroup[] = [
         description: "Project finances",
       },
       {
-        label: "Due Bills",
+        label: "Agency Bills",
         href: "/dashboard/due-bills",
         resource: "dueBills",
         icon: FileText,
         description: "Bills & payments",
+      },
+      {
+        label: "Contractor Bills",
+        href: "/dashboard/contractor-bills",
+        resource: "contractorBills",
+        icon: FileText,
+        description: "Contractor billing",
       },
       {
         label: "Work in Progress",

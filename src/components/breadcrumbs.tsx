@@ -8,7 +8,8 @@ import { ChevronRight, Home } from "lucide-react";
 const labelMap: Record<string, string> = {
   dashboard: "Dashboard",
   "fund-flow": "Fund Flow",
-  "due-bills": "Due Bills",
+  "due-bills": "Agency Bills",
+  "contractor-bills": "Contractor Bills",
   wip: "Work in Progress",
   contractors: "Contractors",
   tenders: "Tenders",
@@ -30,6 +31,7 @@ const labelMap: Record<string, string> = {
 
 const defaultModuleHrefMap: Record<string, string> = {
   "due-bills": "/dashboard/due-bills",
+  "contractor-bills": "/dashboard/contractor-bills",
   "fund-flow": "/dashboard/fund-flow",
   "in-out-register": "/dashboard/in-out-register",
   "payment-schedules": "/dashboard/payment-schedules",

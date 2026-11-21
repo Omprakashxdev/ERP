@@ -104,6 +104,10 @@ const TENDER_COLUMNS: GridColumnDef[] = [
     label: "Department"
   },
   {
+    key: "client",
+    label: "Client"
+  },
+  {
     key: "location",
     label: "Location"
   },
@@ -138,6 +142,22 @@ const TENDER_COLUMNS: GridColumnDef[] = [
   {
     key: "emd",
     label: "EMD"
+  },
+  {
+    key: "sdAmount",
+    label: "SD Amount (₹)"
+  },
+  {
+    key: "sdDate",
+    label: "SD Date"
+  },
+  {
+    key: "sdMode",
+    label: "SD Mode"
+  },
+  {
+    key: "sdAmountDate",
+    label: "SD Amount Date"
   },
   {
     key: "l1Doc",
@@ -239,6 +259,9 @@ export function TendersTable({
                 {visibility.isVisible("department") && (
 <TableHead className="whitespace-nowrap">Department</TableHead>
 )}
+                {visibility.isVisible("client") && (
+<TableHead className="whitespace-nowrap">Client</TableHead>
+)}
                 {visibility.isVisible("location") && (
 <TableHead className="whitespace-nowrap">Location</TableHead>
 )}
@@ -270,6 +293,26 @@ export function TendersTable({
                 {visibility.isVisible("emd") && (
 <TableHead className="whitespace-nowrap text-right">
                   EMD
+                </TableHead>
+)}
+                {visibility.isVisible("sdAmount") && (
+<TableHead className="whitespace-nowrap text-right">
+                  SD Amount (₹)
+                </TableHead>
+)}
+                {visibility.isVisible("sdDate") && (
+<TableHead className="whitespace-nowrap">
+                  SD Date
+                </TableHead>
+)}
+                {visibility.isVisible("sdMode") && (
+<TableHead className="whitespace-nowrap">
+                  SD Mode
+                </TableHead>
+)}
+                {visibility.isVisible("sdAmountDate") && (
+<TableHead className="whitespace-nowrap">
+                  SD Amount Date
                 </TableHead>
 )}
                 {visibility.isVisible("l1Doc") && (
@@ -331,6 +374,11 @@ export function TendersTable({
                     {row.department ?? "—"}
                   </TableCell>
 )}
+                  {visibility.isVisible("client") && (
+<TableCell className="max-w-xs truncate">
+                    {row.client?.name ?? "—"}
+                  </TableCell>
+)}
                   {visibility.isVisible("location") && (
 <TableCell className="whitespace-nowrap">
                     {[row.city, row.state].filter(Boolean).join(", ") || "—"}
@@ -374,6 +422,26 @@ export function TendersTable({
                   {visibility.isVisible("emd") && (
 <TableCell className="whitespace-nowrap text-right font-mono">
                     {formatMoney(row.emdAmount)}
+                  </TableCell>
+)}
+                  {visibility.isVisible("sdAmount") && (
+<TableCell className="whitespace-nowrap text-right font-mono">
+                    {formatMoney(row.securityDepositAmount)}
+                  </TableCell>
+)}
+                  {visibility.isVisible("sdDate") && (
+<TableCell className="whitespace-nowrap">
+                    {formatDate(row.securityDepositDate)}
+                  </TableCell>
+)}
+                  {visibility.isVisible("sdMode") && (
+<TableCell className="whitespace-nowrap">
+                    {row.securityDepositMode ?? "—"}
+                  </TableCell>
+)}
+                  {visibility.isVisible("sdAmountDate") && (
+<TableCell className="whitespace-nowrap">
+                    {formatDate(row.securityDepositAmountDate)}
                   </TableCell>
 )}
                   {([

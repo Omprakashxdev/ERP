@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { TenderStatus } from "@prisma/client";
-import { cleanedString, positiveMoney } from "./shared";
+import { cleanedString, optionalCuid, positiveMoney } from "./shared";
 
 export const tenderCreateSchema = z.object({
   status: z.nativeEnum(TenderStatus).default(TenderStatus.UNDER_PREPARATION),
@@ -13,6 +13,7 @@ export const tenderCreateSchema = z.object({
   platform: cleanedString(120).optional().nullable(),
 
   concernAuthorityId: cleanedString(120).optional().nullable(),
+  clientId: optionalCuid,
 
   workName: cleanedString(255).optional().nullable(),
   workType: cleanedString(120).optional().nullable(),
@@ -32,6 +33,11 @@ export const tenderCreateSchema = z.object({
   emdDate: z.coerce.date().optional().nullable(),
   emdMode: cleanedString(40).optional().nullable(),
   emdReturnCollectionDate: z.coerce.date().optional().nullable(),
+
+  securityDepositAmount: positiveMoney.optional().nullable(),
+  securityDepositDate: z.coerce.date().optional().nullable(),
+  securityDepositMode: cleanedString(100).optional().nullable(),
+  securityDepositAmountDate: z.coerce.date().optional().nullable(),
 
   l1ContractorName: cleanedString(200).optional().nullable(),
   l1City: cleanedString(120).optional().nullable(),
@@ -71,6 +77,7 @@ export const tenderFilterSchema = z.object({
   city: z.string().optional(),
   state: z.string().optional(),
   platform: z.string().optional(),
+  clientId: z.string().optional(),
   fromDate: z.coerce.date().optional(),
   toDate: z.coerce.date().optional(),
 });

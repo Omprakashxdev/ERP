@@ -79,7 +79,7 @@ export async function generateReminderLetter(
     const task = await prisma.task.create({
       data: {
         title: `Reminder: ${bill.scheme} - ${bill.project.name}`,
-        description: `Follow up on pending due bill for ${bill.project.client.name} - ${bill.project.name}. Bill amount: ₹${Number(bill.billAmount).toLocaleString("en-IN")}, Pending: ₹${pendingAmount.toLocaleString("en-IN")}, Pending for ${daysPending} days. Reminder letter generated on ${new Date().toLocaleDateString("en-IN")}.`,
+        description: `Follow up on pending agency bill for ${bill.project.client.name} - ${bill.project.name}. Bill amount: ₹${Number(bill.billAmount).toLocaleString("en-IN")}, Pending: ₹${pendingAmount.toLocaleString("en-IN")}, Pending for ${daysPending} days. Reminder letter generated on ${new Date().toLocaleDateString("en-IN")}.`,
         status: "OPEN",
         priority: daysPending > 180 ? "CRITICAL" : daysPending > 90 ? "HIGH" : "MEDIUM",
         assignedToId: staffId,

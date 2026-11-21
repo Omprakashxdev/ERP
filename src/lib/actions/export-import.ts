@@ -186,6 +186,11 @@ async function fetchModuleData(
         include: { project: { select: { name: true, id: true } } },
       }) as Promise<Record<string, unknown>[]>;
 
+    case "contractorBills":
+      return prisma.contractorBill.findMany({
+        include: { project: { select: { name: true, id: true } } },
+      }) as Promise<Record<string, unknown>[]>;
+
     case "wip":
       return prisma.workInProgress.findMany({
         include: {
@@ -199,7 +204,9 @@ async function fetchModuleData(
       return prisma.contractor.findMany() as Promise<Record<string, unknown>[]>;
 
     case "tenders":
-      return prisma.tender.findMany() as Promise<Record<string, unknown>[]>;
+      return prisma.tender.findMany({
+        include: { client: { select: { id: true, name: true } } },
+      }) as Promise<Record<string, unknown>[]>;
 
     case "paymentSchedules":
       return prisma.paymentSchedule.findMany() as Promise<Record<string, unknown>[]>;
@@ -460,6 +467,7 @@ export async function importModule(
               "workType", "serviceType", "tenderDate", "preBidMeetingDate", "preBidMeetingAttended",
               "biddingLastDate", "dateOfOpening", "tenderFeeAmount", "tenderFeeDate",
               "tenderFeeMode", "emdAmount", "emdDate", "emdMode", "emdReturnCollectionDate",
+              "clientId", "securityDepositAmount", "securityDepositDate", "securityDepositMode", "securityDepositAmountDate",
               "l1ContractorName", "l1City", "l1Amount", "l2ContractorName", "l2City", "l2Amount",
               "l3ContractorName", "l3City", "l3Amount", "negotiationMeeting", "advertisementCopyPath",
               "remarks", "status"
@@ -534,7 +542,7 @@ export async function importModule(
           }
           case "dueBills": {
             const allowedFields = [
-              "projectId", "scheme", "grossAmount", "sgst", "cgst", "billAmount",
+              "projectId", "scheme", "raBillNumber", "grossAmount", "sgst", "cgst", "billAmount",
               "chequeAmount", "sd", "itTds", "receivedAmount", "billDate", "receiveDate",
               "status", "remarks", "billCopyPath"
             ];
@@ -543,6 +551,19 @@ export async function importModule(
               if (data[key] !== undefined && data[key] !== null) cleanData[key] = data[key];
             }
             await prisma.dueBill.create({ data: cleanData as never });
+            break;
+          }
+          case "contractorBills": {
+            const allowedFields = [
+              "projectId", "scheme", "raBillNumber", "grossAmount", "sgst", "cgst", "billAmount",
+              "chequeAmount", "sd", "itTds", "receivedAmount", "billDate", "receiveDate",
+              "status", "remarks", "billCopyPath"
+            ];
+            const cleanData: Record<string, unknown> = {};
+            for (const key of allowedFields) {
+              if (data[key] !== undefined && data[key] !== null) cleanData[key] = data[key];
+            }
+            await prisma.contractorBill.create({ data: cleanData as never });
             break;
           }
           case "wip": {
@@ -1018,6 +1039,24 @@ async function resolveRelations(
       },
     },
     dueBills: {
+      project: {
+        masterLabel: "Project master",
+        lookup: async (name: string) => {
+          const p = await prisma.project.findFirst({ where: { name } });
+          return p?.id ?? null;
+        },
+        fuzzyLookup: async (name: string) => {
+          const p = await prisma.project.findFirst({
+            where: { name: { equals: name, mode: "insensitive" } },
+          });
+          return p?.id ?? null;
+        },
+        autoCreate: async (name: string, row: Record<string, string>) => {
+          return await autoCreateProjectFromImport(name, row);
+        },
+      },
+    },
+    contractorBills: {
       project: {
         masterLabel: "Project master",
         lookup: async (name: string) => {
@@ -1579,6 +1618,12 @@ const INTER_SYSTEM_DEDUP: Record<string, DedupSpec> = {
     dbKeysOf: (r) => [joinKey(r.projectId, r.scheme)],
     rowKeysOf: (d) => [joinKey(d.projectId, d.scheme)],
   },
+  contractorBills: {
+    model: "contractorBill",
+    select: { projectId: true, scheme: true },
+    dbKeysOf: (r) => [joinKey(r.projectId, r.scheme)],
+    rowKeysOf: (d) => [joinKey(d.projectId, d.scheme)],
+  },
   contractors: {
     model: "contractor",
     select: { email: true, name: true },
@@ -1746,6 +1791,7 @@ async function buildImportDedupIndex(module: string): Promise<ImportDedupIndex |
 const INTRA_FILE_KEY_FIELDS: Record<string, string[][]> = {
   fundFlow: [["project"]],
   dueBills: [["project", "scheme"], ["project"]],
+  contractorBills: [["project", "scheme"], ["project"]],
   wip: [["project"]],
   contractors: [["email"], ["name"]],
   tenders: [["tenderId"], ["name"]],
@@ -1840,11 +1886,12 @@ export async function getModuleTemplate(
 function getTemplateFields(module: string): string[] {
   const fieldMap: Record<string, string[]> = {
     contractors: ["name", "contactPerson", "phone", "email", "address", "contractAmount", "agreementDate", "workOrderDate", "tenderId", "detailedOrder", "workName", "workType", "serviceType", "dprReference", "tsAaReference", "scheduleBAmount", "raBillDetails", "finalProgressAmount", "finalProgressProjectExpense"],
-    tenders: ["name", "tenderId", "department", "state", "city", "platform", "concernAuthority", "workName", "workType", "serviceType", "tenderDate", "preBidMeetingDate", "preBidMeetingAttended", "preBidMeetingDetails", "biddingLastDate", "dateOfOpening", "tenderFeeAmount", "tenderFeeDate", "tenderFeeMode", "emdAmount", "emdDate", "emdMode", "emdReturnCollectionDate", "l1ContractorName", "l1City", "l1Amount", "l2ContractorName", "l2City", "l2Amount", "l3ContractorName", "l3City", "l3Amount", "priceComparison", "negotiationMeetingDate", "negotiationMeeting", "negotiationMeetingAttended", "status", "remarks"],
+    tenders: ["name", "tenderId", "department", "state", "city", "platform", "concernAuthority", "workName", "workType", "serviceType", "tenderDate", "preBidMeetingDate", "preBidMeetingAttended", "preBidMeetingDetails", "biddingLastDate", "dateOfOpening", "tenderFeeAmount", "tenderFeeDate", "tenderFeeMode", "emdAmount", "emdDate", "emdMode", "emdReturnCollectionDate", "clientId", "securityDepositAmount", "securityDepositDate", "securityDepositMode", "securityDepositAmountDate", "l1ContractorName", "l1City", "l1Amount", "l2ContractorName", "l2City", "l2Amount", "l3ContractorName", "l3City", "l3Amount", "priceComparison", "negotiationMeetingDate", "negotiationMeeting", "negotiationMeetingAttended", "status", "remarks"],
     paymentSchedules: ["date", "dueDate", "paymentType", "category", "detail", "amount", "status", "remarks"],
     assets: ["itemCode", "name", "category", "make", "model", "yearOfPurchase", "quantity", "securityCode", "assigneeType", "assignee", "assignedQuantity", "responsiblePerson", "currentHolder", "status", "remarks"],
     fundFlow: ["project", "project_region", "project_client", "project_workOrderDate", "project_timeLimitMonths", "project_totalFee", "project_workType", "project_serviceType", "miscExp", "staffExp", "totalProjectCost", "completedWorkAmt", "proposedDueBillAmount", "feeReceived"],
-    dueBills: ["project", "project_region", "project_client", "project_workOrderDate", "project_timeLimitMonths", "project_workType", "project_serviceType", "scheme", "grossAmount", "sgst", "cgst", "billAmount", "chequeAmount", "sd", "itTds", "receivedAmount", "billDate", "receiveDate", "status", "remarks"],
+    dueBills: ["project", "project_region", "project_client", "project_workOrderDate", "project_timeLimitMonths", "project_workType", "project_serviceType", "scheme", "raBillNumber", "grossAmount", "sgst", "cgst", "billAmount", "chequeAmount", "sd", "itTds", "receivedAmount", "billDate", "receiveDate", "status", "remarks"],
+    contractorBills: ["project", "project_region", "project_client", "project_workOrderDate", "project_timeLimitMonths", "project_workType", "project_serviceType", "scheme", "raBillNumber", "grossAmount", "sgst", "cgst", "billAmount", "chequeAmount", "sd", "itTds", "receivedAmount", "billDate", "receiveDate", "status", "remarks"],
     wip: ["project", "project_region", "project_client", "project_workOrderDate", "project_timeLimitMonths", "project_workType", "project_serviceType", "status", "loiReceiptDate", "agreementDate", "workOrderDate", "timeLimitMonths", "stipulatedCompletionDate", "targetCompletionDate", "hoCoordinator", "roCoordinator", "securityDepositAmount", "securityDepositStatus", "securityDepositReturnDate", "amountOfWorkDone", "finalProgressAmount", "raBill1Amount", "raBill1Date", "raBill1SaecFee", "raBill1ProjectExpense", "raBill2Amount", "raBill2Date", "raBill2SaecFee", "raBill2ProjectExpense", "raBill3Amount", "raBill3Date", "raBill3SaecFee", "raBill3ProjectExpense", "raBill4Amount", "raBill4Date", "raBill4SaecFee", "raBill4ProjectExpense", "completionDate", "remarks"],
     vehicleLogBook: ["registrationNumber", "make", "model", "year", "status", "rcNumber", "rcExpiryDate", "insurancePolicyNumber", "insuranceExpiryDate", "pucNumber", "pucExpiryDate", "tyreWarrantyExpiryDate", "batteryWarrantyExpiryDate"],
     inOutRegister: ["direction", "documentDate", "receivedDate", "documentRefNo", "details", "client", "project", "department", "actionSuggestedStaff", "mode", "inwardType", "receivedByPersonName", "receivedByStaff", "replyDueDate", "parentInwardRefNo"],
@@ -1878,7 +1925,8 @@ function getTemplateSampleRow(module: string): string[] {
     paymentSchedules: ["2025-01-15", "2025-02-15", "GST Payment", "GST", "Monthly GST", "50000", "PENDING", ""],
     assets: ["AST-001", "Dell Laptop", "Electronics", "Dell", "Latitude 5520", "2025-01-10", "1", "SC-001", "STAFF", "", "1", "", "John Doe", "ASSIGNED", ""],
     fundFlow: ["Project Alpha", "Mumbai Region", "ABC Corp", "2025-01-01", "12", "500000", "BUILDING", "CONSULTANCY", "0", "0", "1000000", "500000", "200000", "50000"],
-    dueBills: ["Project Alpha", "Mumbai Region", "ABC Corp", "2025-01-01", "12", "BUILDING", "CONSULTANCY", "GST", "100000", "9000", "9000", "118000", "100000", "5000", "2000", "95000", "2025-01-15", "2025-01-20", "PENDING", ""],
+    dueBills: ["Project Alpha", "Mumbai Region", "ABC Corp", "2025-01-01", "12", "BUILDING", "CONSULTANCY", "GST", "RA-01", "100000", "9000", "9000", "118000", "100000", "5000", "2000", "95000", "2025-01-15", "2025-01-20", "PENDING", ""],
+    contractorBills: ["Project Alpha", "Mumbai Region", "ABC Corp", "2025-01-01", "12", "BUILDING", "CONSULTANCY", "GST", "RA-01", "100000", "9000", "9000", "118000", "100000", "5000", "2000", "95000", "2025-01-15", "2025-01-20", "PENDING", ""],
     wip: ["Project Alpha", "Mumbai Region", "ABC Corp", "2025-01-01", "12", "BUILDING", "CONSULTANCY", "NOT_STARTED", "2025-01-10", "2025-01-15", "2025-02-01", "12", "2026-02-01", "2026-08-01", "John Manager", "Jane Coordinator", "50000", "Returned", "2026-03-01", "0", "0", "10000", "2025-03-01", "500", "100", "10000", "2025-04-01", "500", "100", "0", "", "0", "0", "0", "", "0", "0", "", ""],
     vehicleLogBook: ["MH01AB1234", "Toyota", "Innova", "2023", "ACTIVE", "RC123456", "2027-01-01", "INS789", "2026-01-01", "PUC123", "2026-06-01", "2027-01-01", "2025-12-31"],
     inOutRegister: ["INWARD", "2026-05-15", "2026-05-16", "SMC/HEALTH/2026/142", "Project document", "Client Name", "", "Regional Office Rajkot", "John Staff", "By Post", "Head Office", "ACTION_REQUIRED", "", "John Staff", "2026-06-15", ""],

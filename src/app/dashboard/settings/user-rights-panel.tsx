@@ -16,7 +16,8 @@ import {
 
 const modules = [
   { key: "fundFlow", label: "Fund Flow" },
-  { key: "dueBills", label: "Due Bills" },
+  { key: "dueBills", label: "Agency Bills" },
+  { key: "contractorBills", label: "Contractor Bills" },
   { key: "wip", label: "Work in Progress" },
   { key: "contractors", label: "Contractors" },
   { key: "tenders", label: "Tenders" },
@@ -55,7 +56,8 @@ export function UserRightsPanel({ isAdmin }: { isAdmin: boolean }) {
 
   const aiDataModules = [
     { key: "projects", label: "Projects" },
-    { key: "dueBills", label: "Due Bills" },
+    { key: "dueBills", label: "Agency Bills" },
+    { key: "contractorBills", label: "Contractor Bills" },
     { key: "fundFlow", label: "Fund Flow" },
     { key: "tadaClaims", label: "TADA Claims" },
     { key: "tenders", label: "Tenders" },

@@ -22,6 +22,7 @@ interface TendersPageProps {
     city?: string;
     state?: string;
     platform?: string;
+    clientId?: string;
     fromDate?: string;
     toDate?: string;
     page?: string;
@@ -54,6 +55,7 @@ export default async function TendersPage({
     city: params.city,
     state: params.state,
     platform: params.platform,
+    clientId: params.clientId,
     fromDate: parseDate(params.fromDate),
     toDate: parseDate(params.toDate),
   };

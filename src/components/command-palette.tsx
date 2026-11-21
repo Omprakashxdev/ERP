@@ -37,7 +37,8 @@ import { useRouter } from "next/navigation";
 const navigationItems = [
   { label: "Dashboard", href: "/dashboard", icon: LayoutDashboard },
   { label: "Fund Flow", href: "/dashboard/fund-flow", icon: Landmark },
-  { label: "Due Bills", href: "/dashboard/due-bills", icon: FileText },
+  { label: "Agency Bills", href: "/dashboard/due-bills", icon: FileText },
+  { label: "Contractor Bills", href: "/dashboard/contractor-bills", icon: FileText },
   { label: "WIP", href: "/dashboard/wip", icon: Hammer },
   { label: "Clients", href: "/dashboard/masters?tab=clients", icon: Users },
   { label: "Masters", href: "/dashboard/masters", icon: Database },
@@ -108,7 +109,7 @@ export function CommandPalette() {
             }}
           >
             <Sparkles className="mr-2 h-4 w-4" />
-            Generate Due Bills insight
+            Generate Agency Bills insight
           </CommandItem>
           <CommandItem
             onSelect={() => {

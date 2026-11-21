@@ -83,14 +83,14 @@ export default async function DueBillsPage({
     <div className="mx-auto max-w-7xl space-y-6">
       <ModuleHeader
         icon={FileText}
-        title="Due Bills Status"
+        title="Agency Bills Status"
         description="Consultancy billing lifecycle and collection tracking"
         reportCategory="due-bills"
         totalCount={total}
         countLabel="Bills"
       >
         <DueBillsViewToggle currentView={view} />
-        <BulkImportDialog module="dueBills" moduleLabel="Due Bills" />
+        <BulkImportDialog module="dueBills" moduleLabel="Agency Bills" />
       </ModuleHeader>
 
 
@@ -123,7 +123,7 @@ export default async function DueBillsPage({
         <Card className="shadow-sm">
           <CardContent className="flex flex-col items-center justify-center py-16 text-center">
             <FileSpreadsheet className="h-12 w-12 text-zinc-300" />
-            <h3 className="mt-4 text-lg font-medium">Failed to load Due Bills</h3>
+            <h3 className="mt-4 text-lg font-medium">Failed to load Agency Bills</h3>
             <p className="mt-1 max-w-sm text-sm text-zinc-500">
               {dueBillsResult.error ?? "An unexpected error occurred."}
             </p>

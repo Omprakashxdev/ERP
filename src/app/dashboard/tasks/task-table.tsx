@@ -68,7 +68,7 @@ const priorityColors: Record<string, string> = {
 
 const SOURCE_MODULE_LABELS: Record<string, string> = {
   FUND_FLOW: "Fund Flow",
-  DUE_BILL: "Due Bill",
+  DUE_BILL: "Agency Bill",
   WIP: "Work in Progress",
   TENDER: "Tender",
   IN_OUT_REGISTER: "In-Out Register",

@@ -62,7 +62,7 @@ You serve TWO purposes:
 Tracks project finances. Fields: project, miscExp, staffExp, totalProjectCost, completedWorkAmt, proposedDueBillAmount, feeReceived.
 Filter by region, client, status. Supports bulk import and export.
 
-### Due Bills (/dashboard/due-bills)
+### Agency Bills (/dashboard/due-bills)
 Tracks billing lifecycle. Fields: project, scheme, grossAmount, sgst, cgst, billAmount, chequeAmount, sd, itTds, receivedAmount, billDate, receiveDate, status.
 Statuses: PENDING, PARTIAL, PAID, ON_HOLD, CANCELLED.
 Filter by project, region, client, status, scheme.

@@ -23,7 +23,7 @@ export async function getSmartAlerts(): Promise<ActionResult<SmartAlert[]>> {
 
     const alerts: SmartAlert[] = [];
 
-    // 1. Overdue due bills (>30 days pending)
+    // 1. Overdue agency bills (>30 days pending)
     const overdueBills = await prisma.dueBill.findMany({
       where: {
         status: { in: ["PENDING", "PARTIAL"] },
@@ -42,8 +42,8 @@ export async function getSmartAlerts(): Promise<ActionResult<SmartAlert[]>> {
       alerts.push({
         id: "overdue-bills",
         severity: overdueBills.length > 5 ? "CRITICAL" : "HIGH",
-        category: "Due Bills",
-        title: `${overdueBills.length} overdue bill${overdueBills.length > 1 ? "s" : ""} pending`,
+        category: "Agency Bills",
+        title: `${overdueBills.length} overagency bill${overdueBills.length > 1 ? "s" : ""} pending`,
         description: `Bills older than 30 days totaling ₹${totalOverdue.toLocaleString("en-IN", { maximumFractionDigits: 0 })} are still pending collection.`,
         href: "/dashboard/due-bills",
         count: overdueBills.length,

@@ -157,7 +157,7 @@ export default async function DashboardPage() {
   // Quick access tiles — kiosk-style module navigation
   const quickTiles = [
     { label: "Fund Flow", value: `${activeProjects}`, sub: "active projects", icon: Landmark, href: "/dashboard/fund-flow", color: "text-teal-700 bg-teal-50" },
-    { label: "Due Bills", value: `₹${pendingAmount > 99999 ? `${(pendingAmount / 100000).toFixed(1)}L` : pendingAmount.toLocaleString("en-IN", { maximumFractionDigits: 0 })}`, sub: "pending", icon: FileText, href: "/dashboard/due-bills", color: "text-teal-700 bg-teal-50" },
+    { label: "Agency Bills", value: `₹${pendingAmount > 99999 ? `${(pendingAmount / 100000).toFixed(1)}L` : pendingAmount.toLocaleString("en-IN", { maximumFractionDigits: 0 })}`, sub: "pending", icon: FileText, href: "/dashboard/due-bills", color: "text-teal-700 bg-teal-50" },
     { label: "Work in Progress", value: `${wipCount}`, sub: "records", icon: Hammer, href: "/dashboard/wip", color: "text-teal-700 bg-teal-50" },
     { label: "Contractors", value: `${fundFlowCount}`, sub: "entries", icon: HardHat, href: "/dashboard/contractors", color: "text-teal-700 bg-teal-50" },
     { label: "Tenders", value: `${activeTenders}`, sub: "active", icon: ClipboardList, href: "/dashboard/tenders", color: "text-teal-700 bg-teal-50" },
@@ -283,11 +283,11 @@ export default async function DashboardPage() {
           {showDueBillsChart && (
           <Card className="shadow-sm">
             <CardHeader>
-              <CardTitle className="text-sm font-medium">Due Bills by Project</CardTitle>
+              <CardTitle className="text-sm font-medium">Agency Bills by Project</CardTitle>
             </CardHeader>
             <CardContent className="space-y-3">
               {dueBillsByProject.length === 0 && (
-                <p className="text-sm text-muted-foreground">No due bills data available.</p>
+                <p className="text-sm text-muted-foreground">No agency bills data available.</p>
               )}
               {dueBillsByProject.map((bill) => {
                 const amount = Number(bill.billAmount);

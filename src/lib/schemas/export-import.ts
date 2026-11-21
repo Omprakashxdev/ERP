@@ -4,6 +4,7 @@ export const exportRequestSchema = z.object({
   module: z.enum([
     "fundFlow",
     "dueBills",
+    "contractorBills",
     "wip",
     "contractors",
     "tenders",
@@ -43,6 +44,7 @@ export const importRequestSchema = z.object({
   module: z.enum([
     "fundFlow",
     "dueBills",
+    "contractorBills",
     "wip",
     "contractors",
     "tenders",

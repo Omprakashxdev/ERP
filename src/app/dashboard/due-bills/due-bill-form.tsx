@@ -70,6 +70,7 @@ function getInitialForm(bill?: DueBillWithComputed, projectId?: string) {
     return {
       projectId: projectId ?? "",
       scheme: "",
+      raBillNumber: "",
       grossAmount: "",
       sgst: "",
       cgst: "",
@@ -86,6 +87,7 @@ function getInitialForm(bill?: DueBillWithComputed, projectId?: string) {
   return {
     projectId: bill.projectId,
     scheme: bill.scheme,
+    raBillNumber: bill.raBillNumber ?? "",
     grossAmount: toMoneyString(bill.grossAmount),
     sgst: toMoneyString(bill.sgst),
     cgst: toMoneyString(bill.cgst),
@@ -144,6 +146,7 @@ export function DueBillForm({ bill, mode, projects, clients = [], onClose }: Due
   function buildPayload() {
     const base = {
       scheme: form.scheme.trim(),
+      raBillNumber: emptyToNull(form.raBillNumber),
       grossAmount: form.grossAmount || undefined,
       sgst: form.sgst || undefined,
       cgst: form.cgst || undefined,
@@ -298,6 +301,16 @@ export function DueBillForm({ bill, mode, projects, clients = [], onClose }: Due
                 onChange={(e) => updateField("scheme", e.target.value)}
                 placeholder="e.g. 1st RA"
                 required
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <Label htmlFor="raBillNumber">RA Bill Number</Label>
+              <Input
+                id="raBillNumber"
+                value={form.raBillNumber}
+                onChange={(e) => updateField("raBillNumber", e.target.value)}
+                placeholder="e.g. RA-01"
               />
             </div>
 
@@ -490,7 +503,7 @@ export function DueBillForm({ bill, mode, projects, clients = [], onClose }: Due
             </div>
           </div>
 
-          <ErrorBanner error={error} onAskAi={(e) => askAi(e, mode === "create" ? "Creating due bill" : "Editing due bill")} askingAi={askingAi} aiResponse={aiResponse} />
+          <ErrorBanner error={error} onAskAi={(e) => askAi(e, mode === "create" ? "Creating agency bill" : "Editing agency bill")} askingAi={askingAi} aiResponse={aiResponse} />
 
           <div className="flex justify-end gap-2">
             <Button
@@ -505,7 +518,7 @@ export function DueBillForm({ bill, mode, projects, clients = [], onClose }: Due
               {submitting && (
                 <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
               )}
-              {isEdit ? "Save Changes" : "Create Due Bill"}
+              {isEdit ? "Save Changes" : "Create Agency Bill"}
             </Button>
           </div>
         </form>

@@ -48,6 +48,10 @@ export function buildTenderWhere(
     });
   }
 
+  if (filter?.clientId) {
+    and.push({ clientId: filter.clientId });
+  }
+
   if (filter?.fromDate) {
     and.push({ tenderDate: { gte: filter.fromDate } });
   }

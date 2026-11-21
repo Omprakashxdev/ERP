@@ -35,9 +35,14 @@ export function buildDueBillsWhere(filter?: DueBillFilterInput) {
 
   if (filter.search) {
     const search = filter.search;
-    projectWhere.OR = [
-      { name: { contains: search, mode: "insensitive" as const } },
-      { abbreviation: { contains: search, mode: "insensitive" as const } },
+    where.AND = [
+      {
+        OR: [
+          { raBillNumber: { contains: search, mode: "insensitive" as const } },
+          { project: { name: { contains: search, mode: "insensitive" as const } } },
+          { project: { abbreviation: { contains: search, mode: "insensitive" as const } } },
+        ],
+      },
     ];
   }
 

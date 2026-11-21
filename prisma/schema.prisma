@@ -202,6 +202,7 @@ model Client {
   projects Project[]
   contacts ClientContact[]
   inOutRegisters InOutRegister[]
+  tenders Tender[]
 
   @@unique([name, abbreviation])
 }
@@ -330,6 +331,9 @@ model Tender {
   concernAuthorityId    String?
   concernAuthority      Staff?        @relation("TenderConcernAuthority", fields: [concernAuthorityId], references: [id])
 
+  clientId              String?
+  client                Client?       @relation(fields: [clientId], references: [id], onDelete: SetNull)
+
   workName              String?
   workType              String?
   serviceType           String?
@@ -348,6 +352,11 @@ model Tender {
   emdDate               DateTime?
   emdMode               String?
   emdReturnCollectionDate DateTime?
+
+  securityDepositAmount     Decimal?      @db.Decimal(19, 2)
+  securityDepositDate       DateTime?
+  securityDepositMode       String?
+  securityDepositAmountDate DateTime?
 
   l1ContractorName      String?
   l1City                String?
@@ -380,6 +389,7 @@ model Tender {
   @@index([status])
   @@index([biddingLastDate])
   @@index([tenderDate])
+  @@index([clientId])
 }
 
 // Payment Schedules module
@@ -762,6 +772,7 @@ model Project {
   feeStages   ProjectFeeStage[]
   fundFlow    FundFlow?
   dueBills    DueBill[]
+  contractorBills ContractorBill[]
   wip         WorkInProgress?
   tasks       Task[]          @relation("TaskProject")
   progressSites ProgressSite[]
@@ -835,7 +846,7 @@ model FundFlow {
   monthlyData   FundFlowMonthly[]
 }
 
-// Due Bills Status module
+// Agency Bills Status module
 
 enum DueBillStatus {
   PENDING
@@ -849,6 +860,7 @@ model DueBill {
   id              String        @id @default(cuid())
   projectId       String
   scheme          String
+  raBillNumber    String?
   grossAmount     Decimal       @db.Decimal(19, 2) @default("0.00")
   sgst            Decimal       @db.Decimal(19, 2) @default("0.00")
   cgst            Decimal       @db.Decimal(19, 2) @default("0.00")
@@ -868,6 +880,36 @@ model DueBill {
   project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
 
   @@index([projectId])
+  @@index([projectId, raBillNumber])
+  @@index([status])
+  @@index([billDate])
+}
+
+model ContractorBill {
+  id              String        @id @default(cuid())
+  projectId       String
+  scheme          String
+  raBillNumber    String?
+  grossAmount     Decimal       @db.Decimal(19, 2) @default("0.00")
+  sgst            Decimal       @db.Decimal(19, 2) @default("0.00")
+  cgst            Decimal       @db.Decimal(19, 2) @default("0.00")
+  billAmount      Decimal       @db.Decimal(19, 2) @default("0.00")
+  chequeAmount    Decimal       @db.Decimal(19, 2) @default("0.00")
+  sd              Decimal       @db.Decimal(19, 2) @default("0.00")
+  itTds           Decimal       @db.Decimal(19, 2) @default("0.00")
+  receivedAmount  Decimal       @db.Decimal(19, 2) @default("0.00")
+  billDate        DateTime?
+  receiveDate     DateTime?
+  status          DueBillStatus @default(PENDING)
+  remarks         String?
+  billCopyPath    String?
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@index([projectId])
+  @@index([projectId, raBillNumber])
   @@index([status])
   @@index([billDate])
 }

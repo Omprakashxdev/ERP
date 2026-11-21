@@ -76,6 +76,7 @@ function getInitialForm(tender?: Tender) {
       city: "",
       platform: "",
       concernAuthorityId: "",
+      clientId: "",
       workName: "",
       workType: "",
       serviceType: "",
@@ -90,6 +91,10 @@ function getInitialForm(tender?: Tender) {
       emdDate: "",
       emdMode: "",
       emdReturnCollectionDate: "",
+      securityDepositAmount: "",
+      securityDepositDate: "",
+      securityDepositMode: "",
+      securityDepositAmountDate: "",
       l1DocumentPath: "",
       l2DocumentPath: "",
       l3DocumentPath: "",
@@ -108,6 +113,7 @@ function getInitialForm(tender?: Tender) {
     city: tender.city ?? "",
     platform: tender.platform ?? "",
     concernAuthorityId: tender.concernAuthorityId ?? "",
+    clientId: tender.clientId ?? "",
     workName: tender.workName ?? "",
     workType: tender.workType ?? "",
     serviceType: tender.serviceType ?? "",
@@ -122,6 +128,10 @@ function getInitialForm(tender?: Tender) {
     emdDate: toInputDate(tender.emdDate),
     emdMode: tender.emdMode ?? "",
     emdReturnCollectionDate: toInputDate(tender.emdReturnCollectionDate),
+    securityDepositAmount: toMoneyString(tender.securityDepositAmount),
+    securityDepositDate: toInputDate(tender.securityDepositDate),
+    securityDepositMode: tender.securityDepositMode ?? "",
+    securityDepositAmountDate: toInputDate(tender.securityDepositAmountDate),
     l1DocumentPath: tender.l1DocumentPath ?? "",
     l2DocumentPath: tender.l2DocumentPath ?? "",
     l3DocumentPath: tender.l3DocumentPath ?? "",
@@ -158,6 +168,7 @@ export function TenderForm({ tender, mode, masters, onClose }: TenderFormProps) 
       city: emptyToNull(form.city),
       platform: emptyToNull(form.platform),
       concernAuthorityId: form.concernAuthorityId || null,
+      clientId: form.clientId || null,
       workName: emptyToNull(form.workName),
       workType: form.workType || null,
       serviceType: form.serviceType || null,
@@ -172,6 +183,10 @@ export function TenderForm({ tender, mode, masters, onClose }: TenderFormProps) 
       emdDate: form.emdDate || null,
       emdMode: emptyToNull(form.emdMode),
       emdReturnCollectionDate: form.emdReturnCollectionDate || null,
+      securityDepositAmount: form.securityDepositAmount || null,
+      securityDepositDate: form.securityDepositDate || null,
+      securityDepositMode: emptyToNull(form.securityDepositMode),
+      securityDepositAmountDate: form.securityDepositAmountDate || null,
       l1DocumentPath: emptyToNull(form.l1DocumentPath),
       l2DocumentPath: emptyToNull(form.l2DocumentPath),
       l3DocumentPath: emptyToNull(form.l3DocumentPath),
@@ -353,6 +368,28 @@ export function TenderForm({ tender, mode, masters, onClose }: TenderFormProps) 
                       placeholder="Name of department"
                     />
                   )}
+                </div>
+
+                <div className="space-y-1.5">
+                  <Label htmlFor="clientId">Client</Label>
+                  <Select
+                    value={form.clientId || "none"}
+                    onValueChange={(v) =>
+                      updateField("clientId", v === "none" || !v ? "" : v)
+                    }
+                  >
+                    <SelectTrigger id="clientId">
+                      <SelectValue placeholder="Select client" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="none">No client</SelectItem>
+                      {(masters?.clients ?? []).map((c) => (
+                        <SelectItem key={c.id} value={c.id}>
+                          {c.name}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
                 </div>
 
                 <div className="space-y-1.5">
@@ -731,6 +768,71 @@ export function TenderForm({ tender, mode, masters, onClose }: TenderFormProps) 
                       ⚠️ Return date cannot be earlier than EMD deposit date ({form.emdDate})
                     </p>
                   )}
+                </div>
+
+                <div className="sm:col-span-2 border-t border-zinc-200 pt-4">
+                  <h3 className="text-sm font-medium text-zinc-700">
+                    Security Deposit
+                  </h3>
+                </div>
+
+                <div className="space-y-1.5">
+                  <Label htmlFor="securityDepositAmount">
+                    Security Deposit Amount (₹)
+                  </Label>
+                  <Input
+                    id="securityDepositAmount"
+                    type="number"
+                    onKeyDown={blockNegativeKeys}
+                    min="0"
+                    step="0.01"
+                    value={form.securityDepositAmount}
+                    onChange={(e) =>
+                      updateField("securityDepositAmount", sanitizeNonNegativeValue(e.target.value))
+                    }
+                  />
+                </div>
+
+                <div className="space-y-1.5">
+                  <Label htmlFor="securityDepositDate">
+                    Security Deposit Date
+                  </Label>
+                  <Input
+                    id="securityDepositDate"
+                    type="date"
+                    value={form.securityDepositDate}
+                    onChange={(e) =>
+                      updateField("securityDepositDate", e.target.value)
+                    }
+                  />
+                </div>
+
+                <div className="space-y-1.5">
+                  <Label htmlFor="securityDepositMode">
+                    Security Deposit Mode
+                  </Label>
+                  <Input
+                    id="securityDepositMode"
+                    value={form.securityDepositMode}
+                    onChange={(e) =>
+                      updateField("securityDepositMode", e.target.value)
+                    }
+                    placeholder="e.g. BG / DD / FDR"
+                  />
+                </div>
+
+                <div className="space-y-1.5">
+                  <Label htmlFor="securityDepositAmountDate">
+                    Security Deposit Amount Date
+                  </Label>
+                  <Input
+                    id="securityDepositAmountDate"
+                    type="date"
+                    value={form.securityDepositAmountDate}
+                    onChange={(e) =>
+                      updateField("securityDepositAmountDate", e.target.value)
+                    }
+                  />
                 </div>
               </div>
             </TabsContent>
