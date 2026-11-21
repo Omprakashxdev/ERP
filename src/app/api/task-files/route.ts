@@ -5,10 +5,11 @@ import path from "path";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { canAccessTask } from "@/lib/task-access";
+import { PRIVATE_UPLOADS_DIR } from "@/lib/app-root";
 
 // Private storage — NOT under public/, so files are never served
 // without the record-level check in the GET route.
-const UPLOAD_DIR = path.join(process.cwd(), "private_uploads", "task-attachments");
+const UPLOAD_DIR = path.join(PRIVATE_UPLOADS_DIR, "task-attachments");
 const MAX_FILE_SIZE = 10 * 1024 * 1024;
 const ALLOWED_EXTENSIONS = [".pdf", ".jpg", ".jpeg", ".png", ".doc", ".docx", ".xls", ".xlsx"];
 

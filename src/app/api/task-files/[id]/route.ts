@@ -4,8 +4,9 @@ import path from "path";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { canAccessTask } from "@/lib/task-access";
+import { PRIVATE_UPLOADS_DIR } from "@/lib/app-root";
 
-const UPLOAD_DIR = path.join(process.cwd(), "private_uploads");
+const UPLOAD_DIR = PRIVATE_UPLOADS_DIR;
 
 export async function GET(
   _req: NextRequest,

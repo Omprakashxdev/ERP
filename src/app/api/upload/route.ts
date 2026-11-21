@@ -3,8 +3,9 @@ import { writeFile, mkdir, realpath } from "fs/promises";
 import { existsSync } from "fs";
 import path from "path";
 import { auth } from "@/lib/auth";
+import { PUBLIC_UPLOADS_DIR } from "@/lib/app-root";
 
-const UPLOAD_DIR = path.join(process.cwd(), "public", "uploads");
+const UPLOAD_DIR = PUBLIC_UPLOADS_DIR;
 const MAX_FILE_SIZE = 10 * 1024 * 1024; // 10MB
 const ALLOWED_EXTENSIONS = [".pdf", ".jpg", ".jpeg", ".png", ".doc", ".docx", ".xls", ".xlsx"];
 // Module names are per-field ids (e.g. "raBill1Path", "in-out-register-doc").

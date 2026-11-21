@@ -5,8 +5,9 @@ import { z } from "zod";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { hasPermissionWithOverrides } from "@/lib/authz";
+import { PUBLIC_UPLOADS_DIR } from "@/lib/app-root";
 
-const UPLOADS_DIR = path.join(process.cwd(), "public", "uploads");
+const UPLOADS_DIR = PUBLIC_UPLOADS_DIR;
 
 // Types a browser can render inline; everything else is forced to
 // download as an attachment rather than dumping raw binary in a tab.

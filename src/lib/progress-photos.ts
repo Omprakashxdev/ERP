@@ -3,6 +3,7 @@ import { createHash, randomUUID } from "crypto";
 import { mkdir, readFile, realpath, unlink, writeFile } from "fs/promises";
 import { prisma } from "@/lib/prisma";
 import { ProgressPhotoTargetType, ProgressSiteStatus } from "@prisma/client";
+import { PRIVATE_UPLOADS_DIR } from "./app-root";
 
 /**
  * Progress photo storage + validation.
@@ -25,7 +26,7 @@ import { ProgressPhotoTargetType, ProgressSiteStatus } from "@prisma/client";
 // keep uploads outside the replaceable build directory in production.
 export const PROGRESS_PHOTO_DIR = process.env.PROGRESS_PHOTO_DIR
   ? path.resolve(process.env.PROGRESS_PHOTO_DIR)
-  : path.join(process.cwd(), "private_uploads", "progress-photos");
+  : path.join(PRIVATE_UPLOADS_DIR, "progress-photos");
 
 export const MAX_PHOTO_BYTES = 10 * 1024 * 1024; // 10MB
 export const MAX_COVER_BYTES = 5 * 1024 * 1024; // 5MB — site cover images
