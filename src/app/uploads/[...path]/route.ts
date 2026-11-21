@@ -7,9 +7,9 @@ import { INOUT_LEGACY_PUBLIC_DIR } from "@/lib/in-out-documents";
 // Next standalone only serves public/ files that existed when the process
 // started — runtime uploads under public/uploads 404 until restart. This
 // route reads from disk on every request, so files are available the moment
-// they are uploaded. On production, public/uploads is a symlink to the
-// persistent app-root directory; realpath() resolves it (and any nested
-// symlinks) so containment is checked against the real verified storage root.
+// they are uploaded. The storage root resolves to the persistent app root
+// (src/lib/app-root.ts); realpath() resolves it (and any nested symlinks)
+// so containment is checked against the real verified storage root.
 const MIME_BY_EXT: Record<string, string> = {
   ".pdf": "application/pdf",
   ".jpg": "image/jpeg",

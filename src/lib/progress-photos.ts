@@ -3,7 +3,7 @@ import { createHash, randomUUID } from "crypto";
 import { mkdir, readFile, realpath, unlink, writeFile } from "fs/promises";
 import { prisma } from "@/lib/prisma";
 import { ProgressPhotoTargetType, ProgressSiteStatus } from "@prisma/client";
-import { PRIVATE_UPLOADS_DIR } from "./app-root";
+import { PROGRESS_PHOTO_DIR } from "./app-root";
 
 /**
  * Progress photo storage + validation.
@@ -21,12 +21,10 @@ import { PRIVATE_UPLOADS_DIR } from "./app-root";
  *   which strips EXIF/GPS data before storage.
  */
 
-// In standalone mode server.js chdir()s into .next/standalone, so an
-// absolute PROGRESS_PHOTO_DIR env override is the only reliable way to
-// keep uploads outside the replaceable build directory in production.
-export const PROGRESS_PHOTO_DIR = process.env.PROGRESS_PHOTO_DIR
-  ? path.resolve(process.env.PROGRESS_PHOTO_DIR)
-  : path.join(PRIVATE_UPLOADS_DIR, "progress-photos");
+// Resolved in src/lib/app-root.ts — PROGRESS_PHOTO_DIR env override, else
+// <app-root>/private_uploads/progress-photos, with the production
+// .next/ kill-switch applied.
+export { PROGRESS_PHOTO_DIR };
 
 export const MAX_PHOTO_BYTES = 10 * 1024 * 1024; // 10MB
 export const MAX_COVER_BYTES = 5 * 1024 * 1024; // 5MB — site cover images

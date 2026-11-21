@@ -17,8 +17,51 @@ export const APP_ROOT = (() => {
     : cwd;
 })();
 
+/**
+ * Kill-switch: in production, any resolved storage directory that is not
+ * absolute or sits inside `/.next/` means writes would land in a build-owned,
+ * replaceable tree — throw loudly instead of silently losing user files.
+ */
+export function assertSafeStoragePath(dir: string): string {
+  if (process.env.NODE_ENV === "production") {
+    if (!path.isAbsolute(dir)) {
+      throw new Error(
+        `[storage] Refusing non-absolute storage dir: ${dir}`
+      );
+    }
+    const norm = dir.split(path.sep).join("/");
+    if (norm.includes("/.next/") || norm.endsWith("/.next")) {
+      throw new Error(
+        `[storage] Refusing storage dir inside .next/ (wiped on every build): ${dir}`
+      );
+    }
+  }
+  return dir;
+}
+
+function resolveStorageDir(envVar: string, ...segments: string[]): string {
+  const override = process.env[envVar];
+  return assertSafeStoragePath(
+    override ? path.resolve(override) : path.join(APP_ROOT, ...segments)
+  );
+}
+
 /** Public uploads — served through /uploads/[...path] with auth + containment. */
-export const PUBLIC_UPLOADS_DIR = path.join(APP_ROOT, "public", "uploads");
+export const PUBLIC_UPLOADS_DIR = resolveStorageDir(
+  "PUBLIC_UPLOADS_DIR",
+  "public",
+  "uploads"
+);
 
 /** Private uploads — never served statically; auth-checked routes only. */
-export const PRIVATE_UPLOADS_DIR = path.join(APP_ROOT, "private_uploads");
+export const PRIVATE_UPLOADS_DIR = resolveStorageDir(
+  "PRIVATE_UPLOADS_DIR",
+  "private_uploads"
+);
+
+/** Progress-app photos — private storage with record-level GET routes. */
+export const PROGRESS_PHOTO_DIR = resolveStorageDir(
+  "PROGRESS_PHOTO_DIR",
+  "private_uploads",
+  "progress-photos"
+);
