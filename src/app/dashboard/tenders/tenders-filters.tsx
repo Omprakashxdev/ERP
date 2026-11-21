@@ -183,7 +183,13 @@ export function TendersFilters({ initialFilter, masters }: TendersFiltersProps) 
           onValueChange={(v) => setClientId(v === "all" || !v ? "" : v)}
         >
           <SelectTrigger id="tenders-client" className="w-full min-w-40" size="sm">
-            <SelectValue placeholder="All clients" />
+            <SelectValue placeholder="All clients">
+            {(value: string) =>
+              value === "all" || !value
+                ? "All clients"
+                : (masters?.clients ?? []).find((c) => c.id === value)?.name ?? "All clients"
+            }
+          </SelectValue>
           </SelectTrigger>
           <SelectContent>
             <SelectItem value="all">All clients</SelectItem>

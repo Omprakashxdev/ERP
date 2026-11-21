@@ -107,7 +107,11 @@ export function AssetsFilters({ initialFilter, regions = [] }: AssetsFiltersProp
         <label className="text-xs font-medium text-zinc-600" htmlFor="assets-region">Region</label>
         <Select value={regionId} onValueChange={(v) => setRegionId(v ?? "")}>
           <SelectTrigger id="assets-region" className="w-full min-w-40" size="sm">
-            <SelectValue placeholder="All regions" />
+            <SelectValue placeholder="All regions">
+              {(value: string) =>
+                !value ? "All regions" : regions.find((r) => r.id === value)?.name ?? "All regions"
+              }
+            </SelectValue>
           </SelectTrigger>
           <SelectContent>
             <SelectItem value="">All regions</SelectItem>

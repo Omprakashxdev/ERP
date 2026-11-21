@@ -308,7 +308,13 @@ export function SiteForm({ site, mode, projects, onClose }: SiteFormProps) {
                   }
                 >
                   <SelectTrigger id="projectId">
-                    <SelectValue placeholder="No linked project" />
+                    <SelectValue placeholder="No linked project">
+                      {(v: string) =>
+                        v === "none" || !v
+                          ? "No linked project"
+                          : projects.find((p) => p.id === v)?.name ?? "No linked project"
+                      }
+                    </SelectValue>
                   </SelectTrigger>
                   <SelectContent>
                     <SelectItem value="none">No linked project</SelectItem>

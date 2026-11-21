@@ -379,7 +379,14 @@ export function TenderForm({ tender, mode, masters, onClose }: TenderFormProps) 
                     }
                   >
                     <SelectTrigger id="clientId">
-                      <SelectValue placeholder="Select client" />
+                      <SelectValue placeholder="Select client">
+                        {(v: string) =>
+                          v === "none" || !v
+                            ? "Select client"
+                            : masters?.clients?.find((c) => c.id === v)?.name ??
+                              "Select client"
+                        }
+                      </SelectValue>
                     </SelectTrigger>
                     <SelectContent>
                       <SelectItem value="none">No client</SelectItem>

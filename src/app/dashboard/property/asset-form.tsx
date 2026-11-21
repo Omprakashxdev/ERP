@@ -348,7 +348,11 @@ export function AssetForm({
                   onValueChange={(v) => updateField("regionId", v ?? "")}
                 >
                   <SelectTrigger id="regionId">
-                    <SelectValue placeholder="Select region" />
+                    <SelectValue placeholder="Select region">
+                      {(v: string) =>
+                        !v ? "Select region" : regions.find((r) => r.id === v)?.name ?? "Select region"
+                      }
+                    </SelectValue>
                   </SelectTrigger>
                   <SelectContent>
                     {regions.map((r) => (
@@ -480,7 +484,13 @@ export function AssetForm({
                     }}
                   >
                     <SelectTrigger id="responsiblePerson">
-                      <SelectValue placeholder="Select responsible person" />
+                      <SelectValue placeholder="Select responsible person">
+                        {(v: string) =>
+                          !v
+                            ? "Select responsible person"
+                            : staff.find((st) => st.id === v)?.name ?? v
+                        }
+                      </SelectValue>
                     </SelectTrigger>
                     <SelectContent>
                       <SelectItem value="">None</SelectItem>

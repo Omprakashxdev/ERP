@@ -136,7 +136,12 @@ export function AssignChecklist({
             ) : (
               <Select value={templateId} onValueChange={handleSelect}>
                 <SelectTrigger id="checklist-template">
-                  <SelectValue placeholder="Choose a checklist template" />
+                  <SelectValue placeholder="Choose a checklist template">
+                    {(v: string) => {
+                      const t = templates.find((x) => x.id === v);
+                      return t ? `${t.name} (${t._count?.items ?? 0} activities)` : "Choose a checklist template";
+                    }}
+                  </SelectValue>
                 </SelectTrigger>
                 <SelectContent>
                   {templates.map((t) => (

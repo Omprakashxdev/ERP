@@ -177,7 +177,11 @@ export default function RegisterPage() {
                 ) : (
                   <Select value={regionId} onValueChange={(v) => setRegionId(v ?? "")}>
                     <SelectTrigger className="w-full h-11">
-                      <SelectValue placeholder="Select region" />
+                      <SelectValue placeholder="Select region">
+                        {(v: string) =>
+                          !v ? "Select region" : regions.find((r) => r.id === v)?.name ?? "Select region"
+                        }
+                      </SelectValue>
                     </SelectTrigger>
                     <SelectContent>
                       {regions.map((r) => (

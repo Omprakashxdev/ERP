@@ -351,7 +351,12 @@ export function SiteAssignments({
                 onValueChange={(v) => setUserId(v || null)}
               >
                 <SelectTrigger id="assign-user">
-                  <SelectValue placeholder="Select a user…" />
+                  <SelectValue placeholder="Select a user…">
+                    {(v: string) => {
+                      const u = available.find((x) => x.id === v);
+                      return u ? `${u.name ?? u.email} — ${u.role}` : "Select a user…";
+                    }}
+                  </SelectValue>
                 </SelectTrigger>
                 <SelectContent>
                   {available.map((u) => (
