@@ -283,8 +283,8 @@ export function TenderForm({ tender, mode, masters, onClose }: TenderFormProps) 
             <TabsList className="grid w-full grid-cols-4">
               <TabsTrigger value="details">Details</TabsTrigger>
               <TabsTrigger value="timeline">Timeline & Fees</TabsTrigger>
-              <TabsTrigger value="comparison">Price Comparison</TabsTrigger>
               <TabsTrigger value="documents">Documents</TabsTrigger>
+              <TabsTrigger value="comparison">Price Comparison</TabsTrigger>
             </TabsList>
 
             <TabsContent
