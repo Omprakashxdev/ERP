@@ -299,6 +299,13 @@ export const REPORT_DEFINITIONS: ReportDefinition[] = [
     description: "Open, close, assigned, not assigned, with reason",
     groupBy: ["status"],
   },
+  {
+    id: "tender-security-deposit",
+    category: "tenders",
+    title: "Security Deposit Report",
+    description: "Security deposit amount, mode, deposit date and amount date wise tracking",
+    groupBy: ["date", "client"],
+  },
 
   // Payment Schedules
   {
@@ -537,6 +544,32 @@ export interface ReportFilterParams {
 }
 
 
+async function runTenderSecurityDeposit(_params?: { dateFrom?: Date; dateTo?: Date }) {
+  const tenders = await prisma.tender.findMany({
+    where: { securityDepositAmount: { not: null } },
+    include: { client: { select: { id: true, name: true, abbreviation: true } } },
+    take: 500,
+    orderBy: { tenderDate: "desc" },
+  });
+  return {
+    columns: ["Date", "Tender Name", "Client", "Security Deposit Amount (₹)", "Security Deposit Date", "Security Deposit Mode", "Security Deposit Amount Date", "Tender Status"],
+    rows: tenders.map((t) => ({
+      Date: t.tenderDate,
+      "Tender Name": t.name,
+      Client: t.client?.name ?? "—",
+      "Security Deposit Amount (₹)": t.securityDepositAmount ? Number(t.securityDepositAmount) : "—",
+      "Security Deposit Date": t.securityDepositDate ?? "—",
+      "Security Deposit Mode": t.securityDepositMode ?? "—",
+      "Security Deposit Amount Date": t.securityDepositAmountDate ?? "—",
+      "Tender Status": t.status,
+    })),
+    summary: {
+      "Tenders with security deposit": tenders.length,
+      "Total security deposits": tenders.reduce((s, t) => s + (t.securityDepositAmount ? Number(t.securityDepositAmount) : 0), 0),
+    },
+  };
+}
+
 export async function runReport(
   reportId: string,
   params?: ReportFilterParams
@@ -630,6 +663,8 @@ export async function runReport(
       return runFundFlowForecast(params);
     case "tender-fee-emd":
       return runTenderFeeEmd(params);
+    case "tender-security-deposit":
+      return runTenderSecurityDeposit(params);
     case "pmt-by-amount":
       return runPmtByAmount(params);
     case "wip-work-order":
