@@ -214,6 +214,8 @@ describe("addTenderAttachments", () => {
           path: row.path,
           fileName: "a.pdf",
           fileSize: 1024,
+          category: "ATTACHMENT_COPY",
+          label: null,
         },
       ],
     });

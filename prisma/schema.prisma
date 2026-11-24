@@ -404,11 +404,14 @@ model TenderAttachment {
   path      String
   fileName  String
   fileSize  Int?
+  category  String   @default("ATTACHMENT_COPY")
+  label     String?
   createdAt DateTime @default(now())
 
   tender    Tender   @relation(fields: [tenderId], references: [id], onDelete: Cascade)
 
   @@index([tenderId])
+  @@index([tenderId, category])
 }
 
 // Payment Schedules module

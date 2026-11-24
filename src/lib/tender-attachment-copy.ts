@@ -10,6 +10,9 @@
 
 export const ATTACHMENT_COPY_MODULE = "tender-attachment";
 
+/** Upload module for Documents-tab "Additional Documents" files. */
+export const TENDER_DOCUMENT_MODULE = "tender-document";
+
 /** Same limit enforced server-side by /api/upload. */
 export const ATTACHMENT_COPY_MAX_BYTES = 10 * 1024 * 1024;
 
@@ -33,6 +36,8 @@ export interface QueuedAttachmentCopy {
   name: string;
   size: number;
   file: File;
+  /** Optional display label (Additional Documents only). */
+  label?: string;
 }
 
 /** A persisted TenderAttachment row as handed to the client. */
@@ -41,6 +46,8 @@ export interface TenderAttachmentItem {
   path: string;
   fileName: string;
   fileSize: number | null;
+  label: string | null;
+  category: string;
 }
 
 let queueCounter = 0;
@@ -120,7 +127,7 @@ export interface AttachmentCopyUploadOutcome {
  * helper never rolls it back.
  */
 export async function uploadAttachmentCopies<
-  T extends { name: string; size: number }
+  T extends { name: string; size: number; label?: string }
 >(
   tenderId: string,
   files: T[],
@@ -128,7 +135,12 @@ export async function uploadAttachmentCopies<
     upload: (file: T) => Promise<{ path: string; filename?: string }>;
     link: (
       tenderId: string,
-      rows: { path: string; fileName: string; fileSize: number | null }[]
+      rows: {
+        path: string;
+        fileName: string;
+        fileSize: number | null;
+        label: string | null;
+      }[]
     ) => Promise<{ success: boolean; error?: string }>;
   }
 ): Promise<AttachmentCopyUploadOutcome> {
@@ -136,6 +148,7 @@ export async function uploadAttachmentCopies<
     path: string;
     fileName: string;
     fileSize: number | null;
+    label: string | null;
   }[] = [];
   const failed: { name: string; error: string }[] = [];
 
@@ -146,6 +159,7 @@ export async function uploadAttachmentCopies<
         path: res.path,
         fileName: res.filename ?? f.name,
         fileSize: f.size ?? null,
+        label: f.label?.trim() || null,
       });
     } catch (err) {
       failed.push({

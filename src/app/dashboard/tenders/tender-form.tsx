@@ -46,6 +46,7 @@ import {
 import {
   ATTACHMENT_COPY_ACCEPT,
   ATTACHMENT_COPY_MODULE,
+  TENDER_DOCUMENT_MODULE,
   QueuedAttachmentCopy,
   TenderAttachmentItem,
   queueAttachmentCopies,
@@ -181,10 +182,18 @@ export function TenderForm({ tender, mode, masters, onClose }: TenderFormProps) 
   const [attachmentError, setAttachmentError] = useState<string | null>(null);
   const attachmentInputRef = useRef<HTMLInputElement>(null);
 
+  const [documentQueue, setDocumentQueue] = useState<QueuedAttachmentCopy[]>([]);
+  const [savedDocuments, setSavedDocuments] = useState<TenderAttachmentItem[]>([]);
+  const [documentError, setDocumentError] = useState<string | null>(null);
+  const documentInputRef = useRef<HTMLInputElement>(null);
+
   useEffect(() => {
     if (!isEdit || !tender?.id) return;
-    listTenderAttachments(tender.id).then((res) => {
+    listTenderAttachments(tender.id, "ATTACHMENT_COPY").then((res) => {
       if (res.success) setSavedAttachments(res.data?.attachments ?? []);
+    });
+    listTenderAttachments(tender.id, "DOCUMENT").then((res) => {
+      if (res.success) setSavedDocuments(res.data?.attachments ?? []);
     });
   }, [isEdit, tender?.id]);
   const { error, setError, askAi, askingAi, aiResponse } = useErrorHandler();
@@ -299,6 +308,72 @@ export function TenderForm({ tender, mode, masters, onClose }: TenderFormProps) 
     });
   }
 
+  function handleDocumentSelect(e: React.ChangeEvent<HTMLInputElement>) {
+    const picked = Array.from(e.target.files ?? []);
+    e.target.value = "";
+    if (picked.length === 0) return;
+    const { accepted, rejected } = queueAttachmentCopies(
+      documentQueue,
+      picked
+    );
+    if (accepted.length > 0) {
+      setDocumentQueue((prev) => [
+        ...prev,
+        ...accepted.map(toQueuedAttachment),
+      ]);
+    }
+    setDocumentError(
+      rejected.length > 0
+        ? rejected.map((r) => `${r.name}: ${r.reason}`).join(" ")
+        : null
+    );
+  }
+
+  function updateQueuedDocumentLabel(key: string, label: string) {
+    setDocumentQueue((prev) =>
+      prev.map((f) => (f.key === key ? { ...f, label } : f))
+    );
+  }
+
+  function removeQueuedDocument(key: string) {
+    setDocumentQueue((prev) => prev.filter((f) => f.key !== key));
+  }
+
+  async function handleRemoveSavedDocument(attachmentId: string) {
+    const res = await removeTenderAttachment(attachmentId);
+    if (res.success) {
+      setSavedDocuments((prev) => prev.filter((a) => a.id !== attachmentId));
+      toast.success("Document removed");
+    } else {
+      toast.error(res.error ?? "Could not remove document");
+    }
+  }
+
+  async function uploadQueuedDocuments(tenderId: string) {
+    return uploadAttachmentCopies(tenderId, documentQueue, {
+      upload: async (queued) => {
+        const formData = new FormData();
+        formData.append("file", queued.file);
+        formData.append("module", TENDER_DOCUMENT_MODULE);
+        const res = await fetch(withBasePath("/api/upload"), {
+          method: "POST",
+          body: formData,
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error ?? "Upload failed");
+        return {
+          path: data.path as string,
+          filename: (data.filename as string) ?? queued.name,
+        };
+      },
+      link: (id, rows) =>
+        addTenderAttachments(
+          id,
+          rows.map((r) => ({ ...r, category: "DOCUMENT" as const }))
+        ),
+    });
+  }
+
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     setSubmitting(true);
@@ -356,6 +431,19 @@ export function TenderForm({ tender, mode, masters, onClose }: TenderFormProps) 
           );
         }
         setAttachmentQueue([]);
+      }
+      if (savedTenderId && documentQueue.length > 0) {
+        const outcome = await uploadQueuedDocuments(savedTenderId);
+        if (outcome.failed.length > 0) {
+          toast.warning(
+            `Tender saved, but ${outcome.failed.length} document${
+              outcome.failed.length > 1 ? "s" : ""
+            } could not be uploaded: ${outcome.failed
+              .map((f) => f.name)
+              .join(", ")}. Retry from Edit tender.`
+          );
+        }
+        setDocumentQueue([]);
       }
     } catch (err) {
       const msg = err instanceof Error ? err.message : "An unexpected error occurred.";
@@ -1159,6 +1247,119 @@ export function TenderForm({ tender, mode, masters, onClose }: TenderFormProps) 
                     className="min-h-16"
                   />
                 </div>
+              </div>
+
+              <div className="space-y-3 rounded-md border border-zinc-200 p-4">
+                <div className="flex items-center justify-between gap-2">
+                  <Label>Additional Documents</Label>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => documentInputRef.current?.click()}
+                  >
+                    <Paperclip className="mr-1.5 h-4 w-4" />
+                    {documentQueue.length > 0 || savedDocuments.length > 0
+                      ? "+ Upload More Documents"
+                      : "Add Document"}
+                  </Button>
+                  <input
+                    ref={documentInputRef}
+                    type="file"
+                    multiple
+                    accept={ATTACHMENT_COPY_ACCEPT}
+                    className="hidden"
+                    onChange={handleDocumentSelect}
+                  />
+                </div>
+                <p className="text-xs text-muted-foreground">
+                  PDF, JPG, PNG, DOC, DOCX, XLS or XLSX — up to 10 MB each.
+                  Attach one or more documents; they upload when you save.
+                </p>
+                {savedDocuments.length > 0 && (
+                  <ul className="space-y-1.5">
+                    {savedDocuments.map((a) => (
+                      <li
+                        key={a.id}
+                        className="flex items-center justify-between gap-2 rounded border border-zinc-200 bg-zinc-50 px-3 py-1.5 text-sm"
+                      >
+                        <a
+                          href={withBasePath(
+                            `/api/tender-documents?path=${encodeURIComponent(
+                              a.path
+                            )}`
+                          )}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="flex min-w-0 items-center gap-1.5 text-blue-600 hover:underline"
+                          title={`View ${a.label || a.fileName}`}
+                        >
+                          <Eye className="h-4 w-4 shrink-0" />
+                          <span className="truncate">
+                            {a.label || a.fileName}
+                          </span>
+                        </a>
+                        <span className="flex shrink-0 items-center gap-2">
+                          {a.fileSize != null && (
+                            <span className="text-xs text-muted-foreground">
+                              {formatFileSize(a.fileSize)}
+                            </span>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => handleRemoveSavedDocument(a.id)}
+                            aria-label={`Remove ${a.label || a.fileName}`}
+                            className="text-muted-foreground hover:text-red-600"
+                          >
+                            <X className="h-4 w-4" />
+                          </button>
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+                {documentQueue.length > 0 && (
+                  <ul className="space-y-1.5">
+                    {documentQueue.map((f) => (
+                      <li
+                        key={f.key}
+                        className="space-y-1.5 rounded border border-dashed border-zinc-300 px-3 py-1.5 text-sm"
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="flex min-w-0 items-center gap-1.5">
+                            <Paperclip className="h-4 w-4 shrink-0 text-muted-foreground" />
+                            <span className="truncate">{f.name}</span>
+                          </span>
+                          <span className="flex shrink-0 items-center gap-2">
+                            <span className="text-xs text-muted-foreground">
+                              {formatFileSize(f.size)}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => removeQueuedDocument(f.key)}
+                              aria-label={`Remove ${f.name}`}
+                              className="text-muted-foreground hover:text-red-600"
+                            >
+                              <X className="h-4 w-4" />
+                            </button>
+                          </span>
+                        </div>
+                        <Input
+                          value={f.label ?? ""}
+                          onChange={(e) =>
+                            updateQueuedDocumentLabel(f.key, e.target.value)
+                          }
+                          maxLength={120}
+                          placeholder="Optional label (e.g. Corrigendum 1, Technical Bid)"
+                          className="h-8 text-xs"
+                        />
+                      </li>
+                    ))}
+                  </ul>
+                )}
+                {documentError && (
+                  <p className="text-xs text-red-600">{documentError}</p>
+                )}
               </div>
             </TabsContent>
           </Tabs>

@@ -16,27 +16,42 @@ import {
   TenderAttachmentItem,
 } from "@/lib/tender-attachment-copy";
 
-// Paths come straight from POST /api/upload with module
-// "tender-attachment": "/uploads/<module>/<timestamp>_<sanitized-name>".
-// The strict shape keeps this action from ever being used to attach
-// arbitrary server paths to a tender.
-const attachmentRowSchema = z.object({
-  path: z
-    .string()
-    .max(500)
-    .regex(
-      /^\/uploads\/tender-attachment\/[a-zA-Z0-9][a-zA-Z0-9._-]{0,199}$/,
-      "Invalid attachment path"
-    )
-    .refine((p) => !p.includes(".."), "Invalid attachment path"),
-  fileName: z.string().trim().min(1).max(255),
-  fileSize: z
-    .number()
-    .int()
-    .min(0)
-    .max(ATTACHMENT_COPY_MAX_BYTES)
-    .nullish(),
-});
+// Paths come straight from POST /api/upload:
+// "/uploads/<module>/<timestamp>_<sanitized-name>". Each category maps to
+// exactly one upload module, and the path is cross-checked against the
+// row's category so a "DOCUMENT" row can never point at an
+// ATTACHMENT_COPY file (or any other module's directory).
+export const ATTACHMENT_CATEGORY = z.enum(["ATTACHMENT_COPY", "DOCUMENT"]);
+
+const MODULE_BY_CATEGORY: Record<z.infer<typeof ATTACHMENT_CATEGORY>, string> = {
+  ATTACHMENT_COPY: "tender-attachment",
+  DOCUMENT: "tender-document",
+};
+
+const attachmentRowSchema = z
+  .object({
+    path: z
+      .string()
+      .max(500)
+      .regex(
+        /^\/uploads\/(tender-attachment|tender-document)\/[a-zA-Z0-9][a-zA-Z0-9._-]{0,199}$/,
+        "Invalid attachment path"
+      )
+      .refine((p) => !p.includes(".."), "Invalid attachment path"),
+    fileName: z.string().trim().min(1).max(255),
+    fileSize: z
+      .number()
+      .int()
+      .min(0)
+      .max(ATTACHMENT_COPY_MAX_BYTES)
+      .nullish(),
+    category: ATTACHMENT_CATEGORY.default("ATTACHMENT_COPY"),
+    label: z.string().trim().max(120).nullish(),
+  })
+  .refine(
+    (r) => r.path.startsWith("/uploads/" + MODULE_BY_CATEGORY[r.category] + "/"),
+    { message: "Attachment path does not match its category" }
+  );
 
 const attachmentRowsSchema = z.array(attachmentRowSchema).min(1).max(20);
 
@@ -61,7 +76,13 @@ async function canWriteTenderAttachments(user: SessionUser) {
 
 export async function addTenderAttachments(
   tenderId: string,
-  rows: { path: string; fileName: string; fileSize?: number | null }[]
+  rows: {
+    path: string;
+    fileName: string;
+    fileSize?: number | null;
+    category?: "ATTACHMENT_COPY" | "DOCUMENT";
+    label?: string | null;
+  }[]
 ): Promise<ActionResult<{ added: number }>> {
   return withAuth(async (user) => {
     if (!(await canWriteTenderAttachments(user))) {
@@ -84,6 +105,8 @@ export async function addTenderAttachments(
         path: r.path,
         fileName: r.fileName,
         fileSize: r.fileSize ?? null,
+        category: r.category,
+        label: r.label || null,
       })),
     });
     await audit(user.id, "create", "TenderAttachment", tenderId, {
@@ -113,13 +136,24 @@ export async function removeTenderAttachment(
 }
 
 export async function listTenderAttachments(
-  tenderId: string
+  tenderId: string,
+  category?: "ATTACHMENT_COPY" | "DOCUMENT"
 ): Promise<ActionResult<{ attachments: TenderAttachmentItem[] }>> {
   return withPermission("tenders", "read", async () => {
+    const parsedCategory = ATTACHMENT_CATEGORY.optional().parse(category);
     const attachments = await prisma.tenderAttachment.findMany({
-      where: { tenderId },
+      where: parsedCategory
+        ? { tenderId, category: parsedCategory }
+        : { tenderId },
       orderBy: { createdAt: "asc" },
-      select: { id: true, path: true, fileName: true, fileSize: true },
+      select: {
+        id: true,
+        path: true,
+        fileName: true,
+        fileSize: true,
+        label: true,
+        category: true,
+      },
     });
     return { attachments };
   });
