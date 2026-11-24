@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
+import { locationValue } from "@/lib/location-options";
 import { withAuth, withPermission, audit, ActionResult } from "./wrapper";
 
 // ─── Master type definitions ─────────────────────────────────
@@ -142,7 +143,12 @@ export async function createMaster(
         );
       }
     } else {
-      data.name = input.name;
+      // State/City names drive the State -> City dropdown match; store them
+      // trimmed so a stray space can never orphan a state again.
+      data.name =
+        (type === "state" || type === "city") && input.name
+          ? locationValue(input.name)
+          : input.name;
     }
     if ((type === "drawingMaster" || type === "workOrderMaster") && input.referenceNumber) {
       data.referenceNumber = input.referenceNumber;
@@ -160,10 +166,10 @@ export async function createMaster(
     if (type === "city" && input.name) {
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const existing = await (prisma as any).city.findFirst({
-        where: { name: { equals: input.name, mode: "insensitive" } },
+        where: { name: { equals: data.name as string, mode: "insensitive" } },
       });
       if (existing) {
-        throw new Error(`City "${input.name}" already exists. City names must be unique.`);
+        throw new Error(`City "${data.name}" already exists. City names must be unique.`);
       }
     }
 
@@ -186,7 +192,12 @@ export async function updateMaster(
     if (type === "dprMaster" || type === "tsAaMaster") {
       if (rest.referenceNumber !== undefined) data.referenceNumber = rest.referenceNumber;
     } else {
-      if (rest.name !== undefined) data.name = rest.name;
+      if (rest.name !== undefined) {
+        data.name =
+          (type === "state" || type === "city") && rest.name
+            ? locationValue(rest.name)
+            : rest.name;
+      }
     }
     if ((type === "drawingMaster" || type === "workOrderMaster") && rest.referenceNumber !== undefined) {
       data.referenceNumber = rest.referenceNumber;

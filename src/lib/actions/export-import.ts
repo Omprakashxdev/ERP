@@ -1,6 +1,7 @@
 "use server";
 
 import { prisma } from "@/lib/prisma";
+import { normalizeLocationName } from "@/lib/location-options";
 import { resolveTadaScope, tadaScopeWhere, requireLinkedStaff } from "@/lib/tada-visibility";
 import { addMonths, getIndianFinancialYear } from "@/lib/date-utils";
 import {
@@ -1476,9 +1477,12 @@ async function resolveRelations(
     masters_city: {
       state: {
         masterLabel: "State master",
+        // Whitespace-tolerant match: the State master is tiny, so compare
+        // normalised names in memory ("Gujarat " must match "Gujarat").
         lookup: async (name: string) => {
-          const s = await prisma.state.findFirst({ where: { name: { equals: name, mode: "insensitive" } } });
-          return s?.id ?? null;
+          const key = normalizeLocationName(name);
+          const states = await prisma.state.findMany({ select: { id: true, name: true } });
+          return states.find((s) => normalizeLocationName(s.name) === key)?.id ?? null;
         },
         fuzzyLookup: async (name: string) => {
           const s = await prisma.state.findFirst({ where: { name: { contains: name, mode: "insensitive" } } });

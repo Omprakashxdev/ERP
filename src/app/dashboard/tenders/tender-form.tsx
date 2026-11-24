@@ -25,6 +25,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { findStateByName, getCitiesForState, locationValue } from "@/lib/location-options";
 import { Separator } from "@/components/ui/separator";
 import {
   createTender,
@@ -403,21 +404,33 @@ export function TenderForm({ tender, mode, masters, onClose }: TenderFormProps) 
                   <Label htmlFor="state">State</Label>
                   {masters && masters.states.length > 0 ? (
                     <Select
-                      value={form.state}
+                      value={
+                        findStateByName(masters.states, form.state)
+                          ? locationValue(findStateByName(masters.states, form.state)!.name)
+                          : form.state
+                      }
                       onValueChange={(v) => {
-                        updateField("state", v ?? "");
-                        updateField("city", "");
+                        const next = v ?? "";
+                        if (next !== form.state) updateField("city", "");
+                        updateField("state", next);
                       }}
                     >
                       <SelectTrigger id="state">
-                        <SelectValue placeholder="Select state" />
+                        <SelectValue placeholder="Select state">
+                          {(value: string) => value || "Select state"}
+                        </SelectValue>
                       </SelectTrigger>
                       <SelectContent>
                         {masters.states.map((s) => (
-                          <SelectItem key={s.id} value={s.name}>
-                            {s.name}
+                          <SelectItem key={s.id} value={locationValue(s.name)}>
+                            {locationValue(s.name)}
                           </SelectItem>
                         ))}
+                        {form.state && !findStateByName(masters.states, form.state) && (
+                          <SelectItem value={form.state} disabled>
+                            {form.state} (preserved)
+                          </SelectItem>
+                        )}
                       </SelectContent>
                     </Select>
                   ) : (
@@ -437,22 +450,16 @@ export function TenderForm({ tender, mode, masters, onClose }: TenderFormProps) 
                       onValueChange={(v) => updateField("city", v ?? "")}
                     >
                       <SelectTrigger id="city">
-                        <SelectValue placeholder="Select city" />
+                        <SelectValue placeholder="Select city">
+                          {(value: string) => value || "Select city"}
+                        </SelectValue>
                       </SelectTrigger>
                       <SelectContent>
-                        {masters.cities
-                          .filter((c) => {
-                            if (!form.state) return true;
-                            if (masters.states.length === 0) return true;
-                            const selectedState = masters.states.find((s) => s.name === form.state);
-                            if (!selectedState) return false;
-                            return c.stateId === selectedState.id;
-                          })
-                          .map((c) => (
-                            <SelectItem key={c.id} value={c.name}>
-                              {c.name}
-                            </SelectItem>
-                          ))}
+                        {getCitiesForState(masters.cities, masters.states, form.state, form.city).map((c) => (
+                          <SelectItem key={c.id} value={c.name} disabled={c.preserved}>
+                            {c.preserved ? `${c.name} (preserved)` : c.name}
+                          </SelectItem>
+                        ))}
                       </SelectContent>
                     </Select>
                   ) : (
