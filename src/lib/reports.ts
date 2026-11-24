@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/prisma";
+import { scopeTadaArgs, type TadaScope } from "@/lib/tada-scope";
 import { Prisma } from "@prisma/client";
 import {
   computeAgeInDaysIST,
@@ -543,6 +544,11 @@ export interface ReportFilterParams {
   ageDue?: "15" | "20" | "25" | string;
 }
 
+// Server-resolved row-level scopes; never populated from client params.
+export interface ReportScope {
+  tada?: TadaScope | null;
+}
+
 
 async function runTenderSecurityDeposit(_params?: { dateFrom?: Date; dateTo?: Date }) {
   const tenders = await prisma.tender.findMany({
@@ -572,7 +578,8 @@ async function runTenderSecurityDeposit(_params?: { dateFrom?: Date; dateTo?: Da
 
 export async function runReport(
   reportId: string,
-  params?: ReportFilterParams
+  params?: ReportFilterParams,
+  scope?: ReportScope
 ): Promise<{ columns: string[]; rows: Record<string, unknown>[]; summary?: Record<string, number> }> {
   switch (reportId) {
     case "inout-general":
@@ -614,9 +621,9 @@ export async function runReport(
     case "pmt-by-category":
       return runPmtByCategory(params);
     case "tada-claim":
-      return runTadaClaim(params);
+      return runTadaClaim(params, scope?.tada);
     case "tada-pending-approval":
-      return runTadaPendingApproval(params);
+      return runTadaPendingApproval(params, scope?.tada);
     case "task-status":
       return runTaskStatus(params);
     case "task-overdue":
@@ -676,23 +683,23 @@ export async function runReport(
     case "wip-final-progress":
       return runWipFinalProgress(params);
     case "tada-expense":
-      return runTadaExpense(params);
+      return runTadaExpense(params, scope?.tada);
     case "tada-rejected":
-      return runTadaRejected(params);
+      return runTadaRejected(params, scope?.tada);
     case "tada-approved":
-      return runTadaApproved(params);
+      return runTadaApproved(params, scope?.tada);
     case "tada-advance-adjustment":
-      return runTadaAdvanceAdjustment(params);
+      return runTadaAdvanceAdjustment(params, scope?.tada);
     case "tada-payment":
-      return runTadaPayment(params);
+      return runTadaPayment(params, scope?.tada);
     case "tada-travel-summary":
-      return runTadaTravelSummary(params);
+      return runTadaTravelSummary(params, scope?.tada);
     case "tada-budget-vs-actual":
-      return runTadaBudgetVsActual(params);
+      return runTadaBudgetVsActual(params, scope?.tada);
     case "tada-employee-ledger":
-      return runTadaEmployeeLedger(params);
+      return runTadaEmployeeLedger(params, scope?.tada);
     case "tada-overdue-claim":
-      return runTadaOverdueClaim(params);
+      return runTadaOverdueClaim(params, scope?.tada);
     case "task-employee":
       return runTaskEmployee(params);
     case "task-department":
@@ -1255,7 +1262,7 @@ async function runPmtByCategory(_params?: { dateFrom?: Date; dateTo?: Date }) {
   };
 }
 
-async function runTadaClaim(params?: { dateFrom?: Date; dateTo?: Date }) {
+async function runTadaClaim(params?: { dateFrom?: Date; dateTo?: Date }, tadaScope?: TadaScope | null) {
   const where: Record<string, unknown> = {};
   if (params?.dateFrom || params?.dateTo) {
     const and: Record<string, unknown>[] = [];
@@ -1269,12 +1276,12 @@ async function runTadaClaim(params?: { dateFrom?: Date; dateTo?: Date }) {
     }
     where.AND = and;
   }
-  const claims = await prisma.tadaClaim.findMany({
+  const claims = await prisma.tadaClaim.findMany(scopeTadaArgs(tadaScope, {
     where,
     include: { staff: { select: { name: true, designation: true } } },
     orderBy: { fromDate: "desc" },
     take: 500,
-  });
+  }));
   return {
     columns: ["Employee", "Designation", "From", "To", "Location", "Exp Summary", "Total ₹", "Status"],
     rows: claims.map((c) => ({
@@ -1294,14 +1301,14 @@ async function runTadaClaim(params?: { dateFrom?: Date; dateTo?: Date }) {
   };
 }
 
-async function runTadaPendingApproval(_params?: { dateFrom?: Date; dateTo?: Date }) {
-  const claims = await prisma.tadaClaim.findMany({
+async function runTadaPendingApproval(_params?: { dateFrom?: Date; dateTo?: Date }, tadaScope?: TadaScope | null) {
+  const claims = await prisma.tadaClaim.findMany(scopeTadaArgs(tadaScope, {
     where: {
       status: { in: ["SUBMITTED", "MANAGER_APPROVED", "ACCOUNTS_VERIFIED", "FINANCE_APPROVED"] },
     },
     include: { staff: { select: { name: true } } },
     take: 500,
-  });
+  }));
   return {
     columns: ["Employee", "Exp Summary", "Total ₹", "Status", "Submitted"],
     rows: claims.map((c) => ({
@@ -2142,8 +2149,8 @@ async function runWipFinalProgress(_params?: { dateFrom?: Date; dateTo?: Date })
 
 // --- TADA Expense Report ---
 
-async function runTadaExpense(_params?: { dateFrom?: Date; dateTo?: Date }) {
-  const claims = await prisma.tadaClaim.findMany({ take: 500 });
+async function runTadaExpense(_params?: { dateFrom?: Date; dateTo?: Date }, tadaScope?: TadaScope | null) {
+  const claims = await prisma.tadaClaim.findMany(scopeTadaArgs(tadaScope, { take: 500 }));
   const totals = { travel: 0, accommodation: 0, food: 0, localConveyance: 0, other: 0 };
   for (const c of claims) {
     totals.travel += Number(c.travelExpense);
@@ -2167,12 +2174,12 @@ async function runTadaExpense(_params?: { dateFrom?: Date; dateTo?: Date }) {
 
 // --- TADA Rejected Claims Report ---
 
-async function runTadaRejected(_params?: { dateFrom?: Date; dateTo?: Date }) {
-  const claims = await prisma.tadaClaim.findMany({
+async function runTadaRejected(_params?: { dateFrom?: Date; dateTo?: Date }, tadaScope?: TadaScope | null) {
+  const claims = await prisma.tadaClaim.findMany(scopeTadaArgs(tadaScope, {
     where: { status: "MANAGER_REJECTED" },
     include: { staff: { select: { name: true, designation: true } } },
     take: 500,
-  });
+  }));
   return {
     columns: ["Employee", "Designation", "Exp Summary", "Total ₹", "Rejected Reason", "Date"],
     rows: claims.map((c) => ({
@@ -2189,13 +2196,13 @@ async function runTadaRejected(_params?: { dateFrom?: Date; dateTo?: Date }) {
 
 // --- TADA Approved Claims Report ---
 
-async function runTadaApproved(_params?: { dateFrom?: Date; dateTo?: Date }) {
-  const claims = await prisma.tadaClaim.findMany({
+async function runTadaApproved(_params?: { dateFrom?: Date; dateTo?: Date }, tadaScope?: TadaScope | null) {
+  const claims = await prisma.tadaClaim.findMany(scopeTadaArgs(tadaScope, {
     where: { status: { in: ["MANAGER_APPROVED", "ACCOUNTS_VERIFIED", "FINANCE_APPROVED", "PAID"] } },
     include: { staff: { select: { name: true } } },
     take: 500,
     orderBy: { managerApprovedAt: "desc" },
-  });
+  }));
   return {
     columns: ["Employee", "Exp Summary", "Total ₹", "Status", "Approved At"],
     rows: claims.map((c) => ({
@@ -2211,12 +2218,12 @@ async function runTadaApproved(_params?: { dateFrom?: Date; dateTo?: Date }) {
 
 // --- TADA Advance Adjustment Report ---
 
-async function runTadaAdvanceAdjustment(_params?: { dateFrom?: Date; dateTo?: Date }) {
-  const claims = await prisma.tadaClaim.findMany({
+async function runTadaAdvanceAdjustment(_params?: { dateFrom?: Date; dateTo?: Date }, tadaScope?: TadaScope | null) {
+  const claims = await prisma.tadaClaim.findMany(scopeTadaArgs(tadaScope, {
     where: { advanceAmount: { not: null } },
     include: { staff: { select: { name: true } } },
     take: 500,
-  });
+  }));
   return {
     columns: ["Employee", "Exp Summary", "Advance", "Adjusted", "Balance"],
     rows: claims.map((c) => ({
@@ -2235,13 +2242,13 @@ async function runTadaAdvanceAdjustment(_params?: { dateFrom?: Date; dateTo?: Da
 
 // --- TADA Payment Report ---
 
-async function runTadaPayment(_params?: { dateFrom?: Date; dateTo?: Date }) {
-  const claims = await prisma.tadaClaim.findMany({
+async function runTadaPayment(_params?: { dateFrom?: Date; dateTo?: Date }, tadaScope?: TadaScope | null) {
+  const claims = await prisma.tadaClaim.findMany(scopeTadaArgs(tadaScope, {
     where: { status: "PAID", paidAt: { not: null } },
     include: { staff: { select: { name: true } } },
     take: 500,
     orderBy: { paidAt: "desc" },
-  });
+  }));
   return {
     columns: ["Payment Date", "Employee", "Exp Summary", "Amount", "Payment Mode"],
     rows: claims.map((c) => ({
@@ -2257,11 +2264,11 @@ async function runTadaPayment(_params?: { dateFrom?: Date; dateTo?: Date }) {
 
 // --- TADA Travel Summary Report ---
 
-async function runTadaTravelSummary(_params?: { dateFrom?: Date; dateTo?: Date }) {
-  const claims = await prisma.tadaClaim.findMany({
+async function runTadaTravelSummary(_params?: { dateFrom?: Date; dateTo?: Date }, tadaScope?: TadaScope | null) {
+  const claims = await prisma.tadaClaim.findMany(scopeTadaArgs(tadaScope, {
     include: { staff: { select: { name: true } } },
     take: 500,
-  });
+  }));
   const byLocation: Record<string, { trips: number; amount: number }> = {};
   for (const c of claims) {
     const loc = c.location;
@@ -2278,11 +2285,11 @@ async function runTadaTravelSummary(_params?: { dateFrom?: Date; dateTo?: Date }
 
 // --- TADA Budget vs Actual Report ---
 
-async function runTadaBudgetVsActual(_params?: { dateFrom?: Date; dateTo?: Date }) {
-  const claims = await prisma.tadaClaim.findMany({
+async function runTadaBudgetVsActual(_params?: { dateFrom?: Date; dateTo?: Date }, tadaScope?: TadaScope | null) {
+  const claims = await prisma.tadaClaim.findMany(scopeTadaArgs(tadaScope, {
     include: { staff: { select: { name: true, designation: true } } },
     take: 500,
-  });
+  }));
   const byDept: Record<string, { budget: number; actual: number }> = {};
   for (const c of claims) {
     const dept = c.staff.designation ?? "General";
@@ -2298,11 +2305,11 @@ async function runTadaBudgetVsActual(_params?: { dateFrom?: Date; dateTo?: Date 
 
 // --- TADA Employee Ledger Report ---
 
-async function runTadaEmployeeLedger(_params?: { dateFrom?: Date; dateTo?: Date }) {
-  const claims = await prisma.tadaClaim.findMany({
+async function runTadaEmployeeLedger(_params?: { dateFrom?: Date; dateTo?: Date }, tadaScope?: TadaScope | null) {
+  const claims = await prisma.tadaClaim.findMany(scopeTadaArgs(tadaScope, {
     include: { staff: { select: { name: true } } },
     take: 1000,
-  });
+  }));
   const byEmp: Record<string, { opening: number; claimed: number; approved: number; paid: number }> = {};
   for (const c of claims) {
     const name = c.staff.name;
@@ -2321,17 +2328,17 @@ async function runTadaEmployeeLedger(_params?: { dateFrom?: Date; dateTo?: Date 
 
 // --- TADA Overdue Claim Submission Report ---
 
-async function runTadaOverdueClaim(_params?: { dateFrom?: Date; dateTo?: Date }) {
+async function runTadaOverdueClaim(_params?: { dateFrom?: Date; dateTo?: Date }, tadaScope?: TadaScope | null) {
   const now = new Date();
   const limit = new Date(now.getTime() - 7 * 86400000);
-  const claims = await prisma.tadaClaim.findMany({
+  const claims = await prisma.tadaClaim.findMany(scopeTadaArgs(tadaScope, {
     where: {
       status: "DRAFT",
       toDate: { lt: limit },
     },
     include: { staff: { select: { name: true } } },
     take: 500,
-  });
+  }));
   return {
     columns: ["Employee", "Exp Summary", "Tour End Date", "Days Since Tour", "Amount", "Status"],
     rows: claims.map((c) => ({

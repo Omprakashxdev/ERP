@@ -4,6 +4,7 @@ import { generateText } from "ai";
 import { getGroqChatModel } from "@/lib/ai/groq";
 import { withPermission, checkRateLimit, ActionResult } from "./wrapper";
 import { requireAuth, hasPermissionWithOverrides } from "@/lib/authz";
+import { resolveTadaScope, withTadaScope } from "@/lib/tada-visibility";
 import { prisma } from "@/lib/prisma";
 
 async function checkAiAccess(role: string): Promise<boolean> {
@@ -60,6 +61,13 @@ export interface DashboardMetrics {
 }
 
 export async function loadDashboardMetrics(): Promise<DashboardMetrics> {
+  // Exported from a "use server" module, so the TADA scope is derived from the
+  // session here rather than accepted as a (client-forgeable) argument. A
+  // missing session yields a deny-all scope.
+  const sessionUser = await requireAuth();
+  const tadaScope = sessionUser
+    ? await resolveTadaScope(sessionUser)
+    : { staffId: null, teamStaffIds: [] };
   const now = new Date();
   const thirtyDaysFromNow = new Date(now.getTime() + 30 * 24 * 60 * 60 * 1000);
   const thirtyDaysAgo = new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000);
@@ -119,10 +127,10 @@ export async function loadDashboardMetrics(): Promise<DashboardMetrics> {
     }),
     prisma.task.groupBy({ by: ["status"], _count: true }),
     prisma.task.count({ where: { priority: "HIGH", status: { in: ["OPEN", "IN_PROGRESS"] } } }),
-    prisma.tadaClaim.count({ where: { status: { in: ["DRAFT", "SUBMITTED", "MANAGER_APPROVED", "ACCOUNTS_VERIFIED", "FINANCE_APPROVED"] } } }),
+    prisma.tadaClaim.count({ where: withTadaScope({ status: { in: ["DRAFT", "SUBMITTED", "MANAGER_APPROVED", "ACCOUNTS_VERIFIED", "FINANCE_APPROVED"] } }, tadaScope) }),
     prisma.tadaClaim.aggregate({
       _sum: { totalClaimAmount: true },
-      where: { status: { in: ["DRAFT", "SUBMITTED", "MANAGER_APPROVED", "ACCOUNTS_VERIFIED", "FINANCE_APPROVED"] } },
+      where: withTadaScope({ status: { in: ["DRAFT", "SUBMITTED", "MANAGER_APPROVED", "ACCOUNTS_VERIFIED", "FINANCE_APPROVED"] } }, tadaScope),
     }),
     prisma.tender.count({ where: { status: { in: ["UNDER_PREPARATION", "SUBMITTED", "UNDER_EVALUATION"] } } }),
     prisma.tender.findMany({

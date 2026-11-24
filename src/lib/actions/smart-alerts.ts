@@ -2,6 +2,7 @@
 
 import { withPermission, ActionResult } from "./wrapper";
 import { prisma } from "@/lib/prisma";
+import { resolveTadaScope, withTadaScope } from "@/lib/tada-visibility";
 
 export interface SmartAlert {
   id: string;
@@ -15,7 +16,7 @@ export interface SmartAlert {
 }
 
 export async function getSmartAlerts(): Promise<ActionResult<SmartAlert[]>> {
-  return withPermission("reports", "read", async () => {
+  return withPermission("reports", "read", async (user) => {
     const now = new Date();
     const sevenDaysFromNow = new Date(now.getTime() + 7 * 24 * 60 * 60 * 1000);
     const thirtyDaysFromNow = new Date(now.getTime() + 30 * 24 * 60 * 60 * 1000);
@@ -130,7 +131,10 @@ export async function getSmartAlerts(): Promise<ActionResult<SmartAlert[]>> {
 
     // 6. Pending TADA claims
     const pendingTada = await prisma.tadaClaim.count({
-      where: { status: { in: ["SUBMITTED", "MANAGER_APPROVED", "ACCOUNTS_VERIFIED"] } },
+      where: withTadaScope(
+        { status: { in: ["SUBMITTED", "MANAGER_APPROVED", "ACCOUNTS_VERIFIED"] } },
+        await resolveTadaScope(user)
+      ),
     });
 
     if (pendingTada > 0) {

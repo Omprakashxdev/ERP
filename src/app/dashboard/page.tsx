@@ -22,6 +22,7 @@ import {
 } from "lucide-react";
 import { allNavItems } from "@/lib/nav";
 import { getUserModuleAccess } from "@/lib/authz";
+import { resolveTadaScope, withTadaScope } from "@/lib/tada-visibility";
 
 export default async function DashboardPage() {
   const session = await auth();
@@ -73,7 +74,14 @@ export default async function DashboardPage() {
       ? prisma.task.count({ where: { status: { in: ["OPEN", "IN_PROGRESS", "PENDING_REVIEW", "ON_HOLD"] } } })
       : Promise.resolve(0),
     canRead("tadaBills")
-      ? prisma.tadaClaim.count({ where: { status: { in: ["DRAFT", "SUBMITTED", "MANAGER_APPROVED", "ACCOUNTS_VERIFIED", "FINANCE_APPROVED"] } } })
+      ? resolveTadaScope(session!.user).then((scope) =>
+          prisma.tadaClaim.count({
+            where: withTadaScope(
+              { status: { in: ["DRAFT", "SUBMITTED", "MANAGER_APPROVED", "ACCOUNTS_VERIFIED", "FINANCE_APPROVED"] } },
+              scope
+            ),
+          })
+        )
       : Promise.resolve(0),
     canRead("tenders")
       ? prisma.tender.count({ where: { status: { in: ["UNDER_PREPARATION", "SUBMITTED", "UNDER_EVALUATION"] } } })

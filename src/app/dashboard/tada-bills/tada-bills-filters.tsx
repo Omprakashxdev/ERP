@@ -29,7 +29,15 @@ const statusOptions = [
   { value: "PAID", label: "Paid" },
 ];
 
-export function TadaBillsFilters({ staff }: { staff: StaffOption[] }) {
+export function TadaBillsFilters({
+  staff,
+  isAdmin = true,
+  currentStaff = null,
+}: {
+  staff: StaffOption[];
+  isAdmin?: boolean;
+  currentStaff?: StaffOption | null;
+}) {
   const router = useRouter();
   const searchParams = useSearchParams();
 
@@ -61,6 +69,14 @@ export function TadaBillsFilters({ staff }: { staff: StaffOption[] }) {
         />
       </div>
 
+      {!isAdmin && staff.length <= 1 ? (
+        <div
+          className="flex h-8 w-40 items-center truncate rounded-md border bg-zinc-50 px-2.5 text-sm text-zinc-600"
+          title="You can only view your own TADA claims"
+        >
+          {currentStaff?.name ?? "No linked staff"}
+        </div>
+      ) : (
       <Select
         value={searchParams.get("staffId") ?? ""}
         onValueChange={(v) => updateParam("staffId", v || undefined)}
@@ -78,6 +94,7 @@ export function TadaBillsFilters({ staff }: { staff: StaffOption[] }) {
           ))}
         </SelectContent>
       </Select>
+      )}
 
       <Select
         value={searchParams.get("status") ?? ""}

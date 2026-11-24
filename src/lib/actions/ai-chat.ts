@@ -3,6 +3,7 @@
 import { generateText } from "ai";
 import { getChatModel } from "@/lib/ai/openrouter";
 import { requireAuth } from "@/lib/authz";
+import { resolveTadaScope, withTadaScope, type TadaScope } from "@/lib/tada-visibility";
 import { prisma } from "@/lib/prisma";
 import { ActionResult } from "./wrapper";
 
@@ -144,7 +145,10 @@ Supported formats: CSV, XLSX (Excel).
 - Use markdown formatting (## headers, **bold**, - bullet points).
 - Keep responses short — this is a chat interface, not a report.`;
 
-async function loadContextMetrics(allowed: Set<AiDataModule>): Promise<string> {
+async function loadContextMetrics(
+  allowed: Set<AiDataModule>,
+  tadaScope: TadaScope | null
+): Promise<string> {
   const metrics: Record<string, unknown> = {};
   const tasks: Promise<void>[] = [];
 
@@ -201,7 +205,7 @@ async function loadContextMetrics(allowed: Set<AiDataModule>): Promise<string> {
     tasks.push(
       (async () => {
         const pending = await prisma.tadaClaim.count({
-          where: { status: { in: ["DRAFT", "SUBMITTED", "MANAGER_APPROVED", "ACCOUNTS_VERIFIED", "FINANCE_APPROVED"] } },
+          where: withTadaScope({ status: { in: ["DRAFT", "SUBMITTED", "MANAGER_APPROVED", "ACCOUNTS_VERIFIED", "FINANCE_APPROVED"] } }, tadaScope),
         });
         metrics.tadaClaims = { pending };
       })()
@@ -281,7 +285,7 @@ export async function sendAiChatMessage(
     }
 
     const allowedModules = await getAiDataAccess(user.role);
-    const context = await loadContextMetrics(allowedModules);
+    const context = await loadContextMetrics(allowedModules, await resolveTadaScope(user));
 
     const moduleList = Array.from(allowedModules).join(", ");
     const dynamicPrompt = chatSystemPrompt + `\n\nIMPORTANT: You only have access to these data modules: ${moduleList}. If the user asks about data outside these modules, tell them you don't have access to that information and suggest they contact an administrator.`;

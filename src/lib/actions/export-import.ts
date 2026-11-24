@@ -1,6 +1,7 @@
 "use server";
 
 import { prisma } from "@/lib/prisma";
+import { resolveTadaScope, tadaScopeWhere, requireLinkedStaff } from "@/lib/tada-visibility";
 import { addMonths, getIndianFinancialYear } from "@/lib/date-utils";
 import {
   issueRegisterSerialNo,
@@ -243,6 +244,7 @@ async function fetchModuleData(
 
     case "tadaBills":
       return prisma.tadaClaim.findMany({
+        where: tadaScopeWhere(await resolveTadaScope(user)),
         include: { staff: { select: { name: true, id: true } } },
       }) as Promise<Record<string, unknown>[]>;
 
@@ -318,6 +320,8 @@ export async function importModule(
   return withPermission("exportImport", "create", async (user) => {
     const parsed = importRequestSchema.parse(input);
     await checkRateLimit(user.id);
+    const tadaScope =
+      parsed.module === "tadaBills" ? await resolveTadaScope(user) : null;
 
     const rawRows =
       parsed.format === "csv"
@@ -772,6 +776,7 @@ export async function importModule(
             for (const key of allowedFields) {
               if (data[key] !== undefined && data[key] !== null) cleanData[key] = data[key];
             }
+            if (tadaScope) cleanData.staffId = requireLinkedStaff(tadaScope);
             await prisma.tadaClaim.create({ data: cleanData as never });
             break;
           }

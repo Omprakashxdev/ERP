@@ -27,6 +27,7 @@ import { blockNegativeKeys, sanitizeNonNegativeValue } from "@/lib/non-negative-
 import { Plus, Loader2, Send } from "lucide-react";
 import { toast } from "sonner";
 import { ErrorBanner, useErrorHandler } from "@/components/error-handling";
+import { TADA_UNLINKED_STAFF_MESSAGE } from "@/lib/tada-scope";
 
 interface StaffOption {
   id: string;
@@ -78,16 +79,30 @@ function toMoneyString(value: unknown): string {
 
 const nonNegative = sanitizeNonNegativeValue;
 
-export function TadaClaimFormDialog({ staff, regions, cities }: { staff: StaffOption[]; regions: RegionOption[]; cities: CityOption[] }) {
+export function TadaClaimFormDialog({
+  staff,
+  regions,
+  cities,
+  isAdmin = true,
+  currentStaff = null,
+}: {
+  staff: StaffOption[];
+  regions: RegionOption[];
+  cities: CityOption[];
+  isAdmin?: boolean;
+  currentStaff?: StaffOption | null;
+}) {
+  const employeeLocked = !isAdmin;
+  const blockedUnlinked = employeeLocked && !currentStaff;
   const [open, setOpen] = useState(false);
   const [loading, setLoading] = useState(false);
   const { error, setError, askAi, askingAi, aiResponse } = useErrorHandler();
 
-  const [staffId, setStaffId] = useState("");
+  const [staffId, setStaffId] = useState(employeeLocked ? currentStaff?.id ?? "" : "");
   const [tourPurpose, setTourPurpose] = useState("");
   const [fromDate, setFromDate] = useState("");
   const [toDate, setToDate] = useState("");
-  const [regionId, setRegionId] = useState("");
+  const [regionId, setRegionId] = useState(employeeLocked ? currentStaff?.regionId ?? "" : "");
   const [location, setLocation] = useState("");
   const [travelExpense, setTravelExpense] = useState("0");
   const [accommodationExp, setAccommodationExp] = useState("0");
@@ -152,6 +167,19 @@ export function TadaClaimFormDialog({ staff, regions, cities }: { staff: StaffOp
           <div className="grid grid-cols-2 gap-3">
             <div className="space-y-1">
               <Label className="text-xs" htmlFor="tada-bills-employee">Employee</Label>
+              {employeeLocked ? (
+                currentStaff ? (
+                  <Input
+                    id="tada-bills-employee"
+                    value={currentStaff.name}
+                    readOnly
+                    disabled
+                    className="h-8"
+                  />
+                ) : (
+                  <p className="text-xs text-red-600">{TADA_UNLINKED_STAFF_MESSAGE}</p>
+                )
+              ) : (
               <Select value={staffId} onValueChange={(v) => {
                 setStaffId(v ?? "");
                 const emp = staff.find(s => s.id === v);
@@ -170,6 +198,7 @@ export function TadaClaimFormDialog({ staff, regions, cities }: { staff: StaffOp
                   ))}
                 </SelectContent>
               </Select>
+              )}
             </div>
             <div className="space-y-1">
               <Label className="text-xs" htmlFor="tada-bills-region">Region</Label>
@@ -370,7 +399,7 @@ export function TadaClaimFormDialog({ staff, regions, cities }: { staff: StaffOp
             <Button type="button" variant="outline" size="sm" onClick={() => setOpen(false)}>
               Cancel
             </Button>
-            <Button type="submit" size="sm" disabled={loading}>
+            <Button type="submit" size="sm" disabled={loading || blockedUnlinked}>
               {loading && <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />}
               Save as Draft
             </Button>
@@ -386,14 +415,19 @@ export function TadaClaimEditForm({
   staff,
   regions,
   cities,
+  isAdmin = true,
+  currentStaff = null,
   onClose,
 }: {
   claim: TadaClaimEditData;
   staff: StaffOption[];
   regions: RegionOption[];
   cities: CityOption[];
+  isAdmin?: boolean;
+  currentStaff?: StaffOption | null;
   onClose: () => void;
 }) {
+  const employeeLocked = !isAdmin;
   const router = useRouter();
   const [submitting, setSubmitting] = useState(false);
   const { error, setError, askAi, askingAi, aiResponse } = useErrorHandler();
@@ -497,6 +531,7 @@ export function TadaClaimEditForm({
         toast.error(res.error ?? "Failed to submit claim");
         return;
       }
+      if (res.data?.warning) toast.warning(res.data.warning);
     } catch (err) {
       const msg = err instanceof Error ? err.message : "An unexpected error occurred.";
       setError(msg);
@@ -533,6 +568,15 @@ export function TadaClaimEditForm({
             <div className="grid grid-cols-2 gap-3">
               <div className="space-y-1">
                 <Label className="text-xs" htmlFor="tada-bills-employee-2">Employee</Label>
+                {employeeLocked ? (
+                  <Input
+                    id="tada-bills-employee-2"
+                    value={claim.staff?.name ?? currentStaff?.name ?? ""}
+                    readOnly
+                    disabled
+                    className="h-8"
+                  />
+                ) : (
                 <Select
                   value={form.staffId}
                   onValueChange={(v) => {
@@ -554,6 +598,7 @@ export function TadaClaimEditForm({
                     ))}
                   </SelectContent>
                 </Select>
+                )}
               </div>
               <div className="space-y-1">
                 <Label className="text-xs" htmlFor="tada-bills-region-2">Region</Label>

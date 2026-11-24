@@ -11,7 +11,7 @@ vi.mock("@/lib/prisma", () => ({
       findUnique: vi.fn(),
       delete: vi.fn(),
     },
-    staff: { findFirst: vi.fn(), findUnique: vi.fn() },
+    staff: { findFirst: vi.fn(), findUnique: vi.fn(), findMany: vi.fn() },
     forwardRecord: { create: vi.fn() },
     auditLog: { create: vi.fn() },
   },
@@ -42,6 +42,7 @@ function mockUser(role: string, email = "admin@saec.com") {
 const baseClaim = { staffId: "cemp000000000000000000001" };
 const claimWithManager = (status: string, managerId: string | null = MANAGER_STAFF) => ({
   status,
+  staffId: baseClaim.staffId,
   staff: { reportingManagerId: managerId },
 });
 
@@ -84,13 +85,18 @@ describe("TADA approval stage gate (Phase 4E)", () => {
     }
   });
 
-  it("MANAGER role can manager-approve; STAFF cannot", async () => {
+  // CR Batch 3 Point 3: the MANAGER role alone no longer grants approval —
+  // only ADMIN or the claimant's assigned reporting manager may approve.
+  it("MANAGER role alone cannot manager-approve; STAFF cannot either", async () => {
     const { processTadaApproval } = await import("../actions/tada-bills");
     prismaMock.tadaClaim.findUnique.mockResolvedValue(claimWithManager("SUBMITTED"));
 
     mockUser("MANAGER", "manager@saec.com");
-    const ok = await processTadaApproval({ id: CLAIM_ID, action: "manager_approve" } as any);
-    expect(ok.success).toBe(true);
+    prismaMock.staff.findFirst.mockResolvedValue({ id: "cunrelatedmgr000000000001" });
+    prismaMock.staff.findMany.mockResolvedValue([]);
+    const blocked = await processTadaApproval({ id: CLAIM_ID, action: "manager_approve" } as any);
+    expect(blocked.success).toBe(false);
+    expect(blocked.error).toContain("not authorized");
 
     mockUser("STAFF", "foram@saec.com");
     prismaMock.staff.findFirst.mockResolvedValue({ id: "cother00000000000000000" });

@@ -20,6 +20,26 @@ import {
 } from "@/lib/schemas/tada-bills";
 import { z } from "zod";
 import { buildTadaClaimWhere } from "@/lib/queries/tada-bills";
+import {
+  resolveTadaScope,
+  withTadaScope,
+  canAccessTadaClaim,
+  canEditTadaClaim,
+  canApproveTadaClaim,
+  requireLinkedStaff,
+  notifyTadaApprover,
+} from "@/lib/tada-visibility";
+
+// Routing must never roll back a successful submit; a delivery failure is
+// surfaced as a warning instead.
+async function routeToApprover(claimId: string): Promise<string | undefined> {
+  try {
+    return (await notifyTadaApprover(claimId)).warning;
+  } catch (error) {
+    console.error("[TADA] approver notification failed:", error);
+    return "Claim submitted, but the approver notification could not be delivered.";
+  }
+}
 import { TadaClaimStatus } from "@prisma/client";
 import { Prisma } from "@prisma/client";
 
@@ -36,6 +56,11 @@ export async function createTadaClaim(
   return withPermission("tadaBills", "create", async (user) => {
     const parsed = tadaClaimCreateSchema.parse(input);
     await checkRateLimit(user.id);
+
+    // Non-admins may only file claims for their own linked Staff record —
+    // any client-supplied staffId is ignored.
+    const scope = await resolveTadaScope(user);
+    if (scope) parsed.staffId = requireLinkedStaff(scope);
 
     const totalClaimAmount = computeTotal(parsed);
     let balanceAmount: Prisma.Decimal | null = null;
@@ -84,7 +109,7 @@ export async function createTadaClaim(
 // at create time now runs here so drafts never reach approvers.
 export async function submitTadaClaim(
   id: string
-): Promise<ActionResult<{ id: string; status: string }>> {
+): Promise<ActionResult<{ id: string; status: string; warning?: string }>> {
   return withPermission("tadaBills", "create", async (user) => {
     if (!z.string().cuid().safeParse(id).success) {
       throw new Error("Invalid claim id");
@@ -95,10 +120,13 @@ export async function submitTadaClaim(
       where: { id },
       select: {
         status: true,
+        staffId: true,
         staff: { select: { reportingManagerId: true } },
       },
     });
-    if (!existing) throw new Error("TADA claim not found");
+    if (!existing || !canEditTadaClaim(await resolveTadaScope(user), existing)) {
+      throw new Error("TADA claim not found");
+    }
     if (existing.status !== TadaClaimStatus.DRAFT) {
       throw new Error(
         `Only draft claims can be submitted — this claim is currently ` +
@@ -125,13 +153,17 @@ export async function submitTadaClaim(
       });
     }
 
+    const warning = await routeToApprover(claim.id);
+
     await audit(user.id, "update", "TadaClaim", claim.id, {
       action: "submit",
       status: claim.status,
+      reportingManagerId: existing.staff?.reportingManagerId ?? null,
+      routingWarning: warning ?? null,
     });
 
     revalidatePath("/dashboard/tada-bills");
-    return { id: claim.id, status: claim.status };
+    return { id: claim.id, status: claim.status, warning };
   });
 }
 
@@ -144,7 +176,11 @@ export async function updateTadaClaim(
     await checkRateLimit(user.id);
 
     const existing = await prisma.tadaClaim.findUnique({ where: { id } });
-    if (!existing) throw new Error("TADA claim not found");
+    const scope = await resolveTadaScope(user);
+    if (!existing || !canEditTadaClaim(scope, existing)) {
+      throw new Error("TADA claim not found");
+    }
+    if (scope) data.staffId = requireLinkedStaff(scope);
 
     if (data.travelExpense || data.accommodationExp || data.foodExpense ||
         data.localConveyance || data.otherExpense) {
@@ -174,6 +210,9 @@ export async function updateTadaClaim(
       data: data as never,
     });
 
+    // A corrected returned claim re-enters the queue — route it again.
+    if (data.status === "SUBMITTED") await routeToApprover(claim.id);
+
     await audit(user.id, "update", "TadaClaim", claim.id, {});
 
     revalidatePath("/dashboard/tada-bills");
@@ -185,6 +224,13 @@ export async function deleteTadaClaim(
   id: string
 ): Promise<ActionResult<{ id: string }>> {
   return withPermission("tadaBills", "delete", async (user) => {
+    const existing = await prisma.tadaClaim.findUnique({
+      where: { id },
+      select: { staffId: true },
+    });
+    if (!existing || !canEditTadaClaim(await resolveTadaScope(user), existing)) {
+      throw new Error("TADA claim not found");
+    }
     await prisma.tadaClaim.delete({ where: { id } });
 
     await audit(user.id, "delete", "TadaClaim", id, {});
@@ -199,9 +245,9 @@ export async function getTadaClaims(
   page = 1,
   pageSize = 25
 ): Promise<ActionResult<{ rows: unknown[]; total: number }>> {
-  return withPermission("tadaBills", "read", async () => {
+  return withPermission("tadaBills", "read", async (user) => {
     const parsed = filter ? tadaClaimFilterSchema.parse(filter) : undefined;
-    const where = buildTadaClaimWhere(parsed);
+    const where = withTadaScope(buildTadaClaimWhere(parsed), await resolveTadaScope(user));
 
     const [rows, total] = await Promise.all([
       prisma.tadaClaim.findMany({
@@ -223,13 +269,17 @@ export async function getTadaClaims(
 export async function getTadaClaimById(
   id: string
 ): Promise<ActionResult<unknown>> {
-  return withPermission("tadaBills", "read", async () => {
-    return prisma.tadaClaim.findUnique({
+  return withPermission("tadaBills", "read", async (user) => {
+    const claim = await prisma.tadaClaim.findUnique({
       where: { id },
       include: {
         staff: true,
       },
     });
+    if (!claim || !canAccessTadaClaim(await resolveTadaScope(user), claim)) {
+      throw new Error("TADA claim not found");
+    }
+    return claim;
   });
 }
 
@@ -261,6 +311,7 @@ export async function processTadaApproval(
       where: { id: parsed.id },
       select: {
         status: true,
+        staffId: true,
         staff: { select: { reportingManagerId: true } },
       },
     });
@@ -269,24 +320,15 @@ export async function processTadaApproval(
     const isManagerAction =
       parsed.action === "manager_approve" || parsed.action === "manager_reject";
 
-    // Authorization — manager stage: reporting manager (via the staff
-    // record's email bridge), MANAGERs or ADMINs. Accounts / finance /
-    // payment stages stay ADMIN-only (no dedicated accounts role exists).
+    // Authorization — manager stage: ADMIN, or the claimant's assigned
+    // reporting manager (never self-approval). Accounts / finance / payment
+    // stages stay ADMIN-only (no dedicated accounts role exists).
     let authorized = user.role === "ADMIN";
     if (!authorized && isManagerAction) {
-      if (user.role === "MANAGER") {
-        authorized = true;
-      } else {
-        const actingStaff = user.email
-          ? await prisma.staff.findFirst({
-              where: { email: { equals: user.email, mode: "insensitive" } },
-              select: { id: true },
-            })
-          : null;
-        authorized =
-          !!actingStaff &&
-          actingStaff.id === existing.staff.reportingManagerId;
-      }
+      authorized = canApproveTadaClaim(await resolveTadaScope(user), {
+        staffId: existing.staffId,
+        reportingManagerId: existing.staff.reportingManagerId,
+      });
     }
     if (!authorized) {
       return {

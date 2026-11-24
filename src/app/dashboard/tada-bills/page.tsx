@@ -14,6 +14,9 @@ import { ReceiptText, Plus } from "lucide-react";
 import { TadaClaimFormDialog } from "./tada-bills-form";
 import { BulkImportDialog } from "@/components/bulk-import-dialog";
 import { ModuleHeader } from "@/components/module-header";
+import { isTadaAdmin } from "@/lib/tada-scope";
+import { resolveStaffForUser } from "@/lib/in-out-visibility";
+import { resolveTadaScope } from "@/lib/tada-visibility";
 
 interface TadaBillsPageProps {
   searchParams: Promise<{
@@ -49,7 +52,29 @@ export default async function TadaBillsPage({ searchParams }: TadaBillsPageProps
 
   const claims = claimsResult.success ? claimsResult.data!.rows : [];
   const total = claimsResult.success ? claimsResult.data!.total : 0;
-  const staff = staffResult.success ? staffResult.data! : [];
+  const allStaff = staffResult.success ? staffResult.data! : [];
+
+  // Non-admins only ever see (and file for) their own linked Staff record;
+  // the full staff list is never sent to their browser.
+  const isAdmin = isTadaAdmin(session.user);
+  const linkedStaff = isAdmin ? null : await resolveStaffForUser(session.user);
+  const currentStaff = linkedStaff
+    ? { id: linkedStaff.id, name: linkedStaff.name, regionId: linkedStaff.regionId }
+    : null;
+  const staff = isAdmin ? allStaff : currentStaff ? [currentStaff] : [];
+
+  // Reporting managers may filter between themselves and their direct reports
+  // only — the company-wide staff list never reaches a non-admin browser.
+  const tadaScope = isAdmin ? null : await resolveTadaScope(session.user);
+  const teamStaffIds = tadaScope?.teamStaffIds ?? [];
+  const teamStaff = teamStaffIds.length
+    ? await prisma.staff.findMany({
+        where: { id: { in: teamStaffIds } },
+        select: { id: true, name: true, regionId: true },
+        orderBy: { name: "asc" },
+      })
+    : [];
+  const filterStaff = isAdmin ? allStaff : [...staff, ...teamStaff];
 
   return (
     <div className="mx-auto max-w-7xl space-y-4">
@@ -62,10 +87,10 @@ export default async function TadaBillsPage({ searchParams }: TadaBillsPageProps
         countLabel="Claims"
       >
         <BulkImportDialog module="tadaBills" moduleLabel="TADA Bills" />
-        <TadaClaimFormDialog staff={serialize(staff) as never} regions={serialize(regions) as never} cities={serialize(cities) as never} />
+        <TadaClaimFormDialog staff={serialize(staff) as never} regions={serialize(regions) as never} cities={serialize(cities) as never} isAdmin={isAdmin} currentStaff={currentStaff} />
       </ModuleHeader>
 
-      <TadaBillsFilters staff={serialize(staff) as never} />
+      <TadaBillsFilters staff={serialize(filterStaff) as never} isAdmin={isAdmin} currentStaff={currentStaff} />
 
 
       <Suspense key={`tada-${page}`} fallback={<TadaBillsSkeleton />}>
@@ -78,6 +103,9 @@ export default async function TadaBillsPage({ searchParams }: TadaBillsPageProps
           regions={serialize(regions) as never}
           cities={serialize(cities) as never}
           userRole={session.user.role}
+          isAdmin={isAdmin}
+          currentStaff={currentStaff}
+          teamStaffIds={teamStaffIds}
         />
       </Suspense>
     </div>

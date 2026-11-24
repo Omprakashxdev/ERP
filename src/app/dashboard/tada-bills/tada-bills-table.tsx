@@ -112,6 +112,9 @@ export function TadaClaimTable({
   regions,
   cities,
   userRole,
+  isAdmin = true,
+  currentStaff = null,
+  teamStaffIds = [],
 }: {
   claims: TadaClaimRow[];
   total: number;
@@ -121,6 +124,9 @@ export function TadaClaimTable({
   regions: { id: string; name: string }[];
   cities: { id: string; name: string }[];
   userRole: string;
+  isAdmin?: boolean;
+  currentStaff?: { id: string; name: string; regionId?: string | null } | null;
+  teamStaffIds?: string[];
 }) {
   const [editClaim, setEditClaim] = useState<TadaClaimRow | null>(null);
   const [approvalClaim, setApprovalClaim] = useState<TadaClaimRow | null>(null);
@@ -139,6 +145,7 @@ export function TadaClaimTable({
       return;
     }
     toast.success("Claim submitted for approval");
+    if (res.data?.warning) toast.warning(res.data.warning);
     router.refresh();
   }
 
@@ -153,14 +160,20 @@ export function TadaClaimTable({
     );
   }
 
-  const canEdit = (status: string) => status === "DRAFT" || status === "MANAGER_REJECTED" || status === "ACCOUNTS_QUERY";
-  // Mirror the server stage rules: ADMIN may act at every stage;
-  // MANAGER sees only the manager-review stage (SUBMITTED claims).
-  const canApprove = (status: string) =>
+  // Non-admins may only edit/submit their own claims.
+  const isOwn = (claim: TadaClaimRow) => isAdmin || claim.staffId === currentStaff?.id;
+  const canEdit = (claim: TadaClaimRow) =>
+    isOwn(claim) &&
+    (claim.status === "DRAFT" || claim.status === "MANAGER_REJECTED" || claim.status === "ACCOUNTS_QUERY");
+  // Mirror the server stage rules: ADMIN may act at every stage; a reporting
+  // manager only at the manager-review stage, on direct reports' claims.
+  const canApprove = (claim: TadaClaimRow) =>
     (userRole === "ADMIN" &&
-      (status === "SUBMITTED" || status === "MANAGER_APPROVED" ||
-        status === "ACCOUNTS_VERIFIED" || status === "FINANCE_APPROVED")) ||
-    (userRole === "MANAGER" && status === "SUBMITTED");
+      (claim.status === "SUBMITTED" || claim.status === "MANAGER_APPROVED" ||
+        claim.status === "ACCOUNTS_VERIFIED" || claim.status === "FINANCE_APPROVED")) ||
+    (claim.status === "SUBMITTED" &&
+      claim.staffId !== currentStaff?.id &&
+      teamStaffIds.includes(claim.staffId));
 
   return (
     <div className="space-y-3">
@@ -256,7 +269,7 @@ export function TadaClaimTable({
                     onClick={(e) => e.stopPropagation()}
                   >
                     <div className="flex gap-1">
-                      {claim.status === "DRAFT" && (
+                      {claim.status === "DRAFT" && isOwn(claim) && (
                         <Button
                           variant="outline"
                           size="sm"
@@ -276,7 +289,7 @@ export function TadaClaimTable({
                           Submit
                         </Button>
                       )}
-                      {canEdit(claim.status) && (
+                      {canEdit(claim) && (
                         <Button
                           variant="outline"
                           size="sm"
@@ -290,7 +303,7 @@ export function TadaClaimTable({
                           Edit
                         </Button>
                       )}
-                      {canApprove(claim.status) && (
+                      {canApprove(claim) && (
                         <Button
                           variant="ghost"
                           size="sm"
@@ -357,6 +370,8 @@ export function TadaClaimTable({
           staff={staff}
           regions={regions}
           cities={cities}
+          isAdmin={isAdmin}
+          currentStaff={currentStaff}
           onClose={() => setEditClaim(null)}
         />
       )}
