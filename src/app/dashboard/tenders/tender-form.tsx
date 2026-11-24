@@ -88,13 +88,16 @@ function getInitialForm(tender?: Tender) {
       tenderFeeAmount: "",
       tenderFeeDate: "",
       tenderFeeMode: "",
+      tenderFeeInstrumentNumber: "",
       emdAmount: "",
       emdDate: "",
       emdMode: "",
+      emdInstrumentNumber: "",
       emdReturnCollectionDate: "",
       securityDepositAmount: "",
       securityDepositDate: "",
       securityDepositMode: "",
+      securityDepositInstrumentNumber: "",
       securityDepositAmountDate: "",
       l1DocumentPath: "",
       l2DocumentPath: "",
@@ -125,13 +128,16 @@ function getInitialForm(tender?: Tender) {
     tenderFeeAmount: toMoneyString(tender.tenderFeeAmount),
     tenderFeeDate: toInputDate(tender.tenderFeeDate),
     tenderFeeMode: tender.tenderFeeMode ?? "",
+    tenderFeeInstrumentNumber: tender.tenderFeeInstrumentNumber ?? "",
     emdAmount: toMoneyString(tender.emdAmount),
     emdDate: toInputDate(tender.emdDate),
     emdMode: tender.emdMode ?? "",
+    emdInstrumentNumber: tender.emdInstrumentNumber ?? "",
     emdReturnCollectionDate: toInputDate(tender.emdReturnCollectionDate),
     securityDepositAmount: toMoneyString(tender.securityDepositAmount),
     securityDepositDate: toInputDate(tender.securityDepositDate),
     securityDepositMode: tender.securityDepositMode ?? "",
+    securityDepositInstrumentNumber: tender.securityDepositInstrumentNumber ?? "",
     securityDepositAmountDate: toInputDate(tender.securityDepositAmountDate),
     l1DocumentPath: tender.l1DocumentPath ?? "",
     l2DocumentPath: tender.l2DocumentPath ?? "",
@@ -180,13 +186,16 @@ export function TenderForm({ tender, mode, masters, onClose }: TenderFormProps) 
       tenderFeeAmount: form.tenderFeeAmount || null,
       tenderFeeDate: form.tenderFeeDate || null,
       tenderFeeMode: emptyToNull(form.tenderFeeMode),
+      tenderFeeInstrumentNumber: emptyToNull(form.tenderFeeInstrumentNumber),
       emdAmount: form.emdAmount || null,
       emdDate: form.emdDate || null,
       emdMode: emptyToNull(form.emdMode),
+      emdInstrumentNumber: emptyToNull(form.emdInstrumentNumber),
       emdReturnCollectionDate: form.emdReturnCollectionDate || null,
       securityDepositAmount: form.securityDepositAmount || null,
       securityDepositDate: form.securityDepositDate || null,
       securityDepositMode: emptyToNull(form.securityDepositMode),
+      securityDepositInstrumentNumber: emptyToNull(form.securityDepositInstrumentNumber),
       securityDepositAmountDate: form.securityDepositAmountDate || null,
       l1DocumentPath: emptyToNull(form.l1DocumentPath),
       l2DocumentPath: emptyToNull(form.l2DocumentPath),
@@ -731,6 +740,17 @@ export function TenderForm({ tender, mode, masters, onClose }: TenderFormProps) 
                 </div>
 
                 <div className="space-y-1.5">
+                  <Label htmlFor="tenderFeeInstrumentNumber">Tender Fee Instrument Number</Label>
+                  <Input
+                    id="tenderFeeInstrumentNumber"
+                    value={form.tenderFeeInstrumentNumber}
+                    onChange={(e) => updateField("tenderFeeInstrumentNumber", e.target.value)}
+                    maxLength={100}
+                    placeholder="e.g. DD / UTR number"
+                  />
+                </div>
+
+                <div className="space-y-1.5">
                   <Label htmlFor="emdAmount">EMD amount (₹)</Label>
                   <Input
                     id="emdAmount"
@@ -763,6 +783,17 @@ export function TenderForm({ tender, mode, masters, onClose }: TenderFormProps) 
                     onChange={(e) => updateField("emdMode", e.target.value)
                     }
                     placeholder="e.g. BG / DD"
+                  />
+                </div>
+
+                <div className="space-y-1.5">
+                  <Label htmlFor="emdInstrumentNumber">EMD Instrument Number</Label>
+                  <Input
+                    id="emdInstrumentNumber"
+                    value={form.emdInstrumentNumber}
+                    onChange={(e) => updateField("emdInstrumentNumber", e.target.value)}
+                    maxLength={100}
+                    placeholder="e.g. DD / BG / UTR number"
                   />
                 </div>
 
@@ -832,6 +863,17 @@ export function TenderForm({ tender, mode, masters, onClose }: TenderFormProps) 
                       updateField("securityDepositMode", e.target.value)
                     }
                     placeholder="e.g. BG / DD / FDR"
+                  />
+                </div>
+
+                <div className="space-y-1.5">
+                  <Label htmlFor="securityDepositInstrumentNumber">Security Deposit Instrument Number</Label>
+                  <Input
+                    id="securityDepositInstrumentNumber"
+                    value={form.securityDepositInstrumentNumber}
+                    onChange={(e) => updateField("securityDepositInstrumentNumber", e.target.value)}
+                    maxLength={100}
+                    placeholder="e.g. BG / DD / FDR number"
                   />
                 </div>
 

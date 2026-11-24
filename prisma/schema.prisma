@@ -357,6 +357,9 @@ model Tender {
   securityDepositDate       DateTime?
   securityDepositMode       String?
   securityDepositAmountDate DateTime?
+  tenderFeeInstrumentNumber       String?
+  emdInstrumentNumber             String?
+  securityDepositInstrumentNumber String?
 
   l1ContractorName      String?
   l1City                String?

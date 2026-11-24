@@ -156,6 +156,18 @@ const TENDER_COLUMNS: GridColumnDef[] = [
     label: "SD Mode"
   },
   {
+    key: "sdInstrumentNo",
+    label: "SD Inst. No."
+  },
+  {
+    key: "tenderFeeInstrumentNo",
+    label: "Tender Fee Inst. No."
+  },
+  {
+    key: "emdInstrumentNo",
+    label: "EMD Inst. No."
+  },
+  {
     key: "sdAmountDate",
     label: "SD Amount Date"
   },
@@ -310,6 +322,21 @@ export function TendersTable({
                   SD Mode
                 </TableHead>
 )}
+                {visibility.isVisible("sdInstrumentNo") && (
+<TableHead className="whitespace-nowrap">
+                  SD Inst. No.
+                </TableHead>
+)}
+                {visibility.isVisible("tenderFeeInstrumentNo") && (
+<TableHead className="whitespace-nowrap">
+                  Tender Fee Inst. No.
+                </TableHead>
+)}
+                {visibility.isVisible("emdInstrumentNo") && (
+<TableHead className="whitespace-nowrap">
+                  EMD Inst. No.
+                </TableHead>
+)}
                 {visibility.isVisible("sdAmountDate") && (
 <TableHead className="whitespace-nowrap">
                   SD Amount Date
@@ -437,6 +464,21 @@ export function TendersTable({
                   {visibility.isVisible("sdMode") && (
 <TableCell className="whitespace-nowrap">
                     {row.securityDepositMode ?? "—"}
+                  </TableCell>
+)}
+                  {visibility.isVisible("sdInstrumentNo") && (
+<TableCell className="whitespace-nowrap">
+                    {row.securityDepositInstrumentNumber ?? "—"}
+                  </TableCell>
+)}
+                  {visibility.isVisible("tenderFeeInstrumentNo") && (
+<TableCell className="whitespace-nowrap">
+                    {row.tenderFeeInstrumentNumber ?? "—"}
+                  </TableCell>
+)}
+                  {visibility.isVisible("emdInstrumentNo") && (
+<TableCell className="whitespace-nowrap">
+                    {row.emdInstrumentNumber ?? "—"}
                   </TableCell>
 )}
                   {visibility.isVisible("sdAmountDate") && (

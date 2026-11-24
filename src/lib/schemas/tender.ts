@@ -28,15 +28,18 @@ export const tenderCreateSchema = z.object({
   tenderFeeAmount: positiveMoney.optional().nullable(),
   tenderFeeDate: z.coerce.date().optional().nullable(),
   tenderFeeMode: cleanedString(40).optional().nullable(),
+  tenderFeeInstrumentNumber: cleanedString(100).optional().nullable(),
 
   emdAmount: positiveMoney.optional().nullable(),
   emdDate: z.coerce.date().optional().nullable(),
   emdMode: cleanedString(40).optional().nullable(),
+  emdInstrumentNumber: cleanedString(100).optional().nullable(),
   emdReturnCollectionDate: z.coerce.date().optional().nullable(),
 
   securityDepositAmount: positiveMoney.optional().nullable(),
   securityDepositDate: z.coerce.date().optional().nullable(),
   securityDepositMode: cleanedString(100).optional().nullable(),
+  securityDepositInstrumentNumber: cleanedString(100).optional().nullable(),
   securityDepositAmountDate: z.coerce.date().optional().nullable(),
 
   l1ContractorName: cleanedString(200).optional().nullable(),

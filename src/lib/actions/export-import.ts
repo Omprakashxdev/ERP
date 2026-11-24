@@ -471,8 +471,10 @@ export async function importModule(
               "name", "tenderId", "department", "state", "city", "platform", "workName",
               "workType", "serviceType", "tenderDate", "preBidMeetingDate", "preBidMeetingAttended",
               "biddingLastDate", "dateOfOpening", "tenderFeeAmount", "tenderFeeDate",
-              "tenderFeeMode", "emdAmount", "emdDate", "emdMode", "emdReturnCollectionDate",
-              "clientId", "securityDepositAmount", "securityDepositDate", "securityDepositMode", "securityDepositAmountDate",
+              "tenderFeeMode", "tenderFeeInstrumentNumber", "emdAmount", "emdDate", "emdMode",
+              "emdInstrumentNumber", "emdReturnCollectionDate",
+              "clientId", "securityDepositAmount", "securityDepositDate", "securityDepositMode",
+              "securityDepositInstrumentNumber", "securityDepositAmountDate",
               "l1ContractorName", "l1City", "l1Amount", "l2ContractorName", "l2City", "l2Amount",
               "l3ContractorName", "l3City", "l3Amount", "negotiationMeeting", "advertisementCopyPath",
               "remarks", "status"
@@ -1895,7 +1897,7 @@ export async function getModuleTemplate(
 function getTemplateFields(module: string): string[] {
   const fieldMap: Record<string, string[]> = {
     contractors: ["name", "contactPerson", "phone", "email", "address", "contractAmount", "agreementDate", "workOrderDate", "tenderId", "detailedOrder", "workName", "workType", "serviceType", "dprReference", "tsAaReference", "scheduleBAmount", "raBillDetails", "finalProgressAmount", "finalProgressProjectExpense"],
-    tenders: ["name", "tenderId", "department", "state", "city", "platform", "concernAuthority", "workName", "workType", "serviceType", "tenderDate", "preBidMeetingDate", "preBidMeetingAttended", "preBidMeetingDetails", "biddingLastDate", "dateOfOpening", "tenderFeeAmount", "tenderFeeDate", "tenderFeeMode", "emdAmount", "emdDate", "emdMode", "emdReturnCollectionDate", "clientId", "securityDepositAmount", "securityDepositDate", "securityDepositMode", "securityDepositAmountDate", "l1ContractorName", "l1City", "l1Amount", "l2ContractorName", "l2City", "l2Amount", "l3ContractorName", "l3City", "l3Amount", "priceComparison", "negotiationMeetingDate", "negotiationMeeting", "negotiationMeetingAttended", "status", "remarks"],
+    tenders: ["name", "tenderId", "department", "state", "city", "platform", "concernAuthority", "workName", "workType", "serviceType", "tenderDate", "preBidMeetingDate", "preBidMeetingAttended", "preBidMeetingDetails", "biddingLastDate", "dateOfOpening", "tenderFeeAmount", "tenderFeeDate", "tenderFeeMode", "tenderFeeInstrumentNumber", "emdAmount", "emdDate", "emdMode", "emdInstrumentNumber", "emdReturnCollectionDate", "clientId", "securityDepositAmount", "securityDepositDate", "securityDepositMode", "securityDepositInstrumentNumber", "securityDepositAmountDate", "l1ContractorName", "l1City", "l1Amount", "l2ContractorName", "l2City", "l2Amount", "l3ContractorName", "l3City", "l3Amount", "priceComparison", "negotiationMeetingDate", "negotiationMeeting", "negotiationMeetingAttended", "status", "remarks"],
     paymentSchedules: ["date", "dueDate", "paymentType", "category", "detail", "amount", "status", "remarks"],
     assets: ["itemCode", "name", "category", "make", "model", "yearOfPurchase", "quantity", "securityCode", "assigneeType", "assignee", "assignedQuantity", "responsiblePerson", "currentHolder", "status", "remarks"],
     fundFlow: ["project", "project_region", "project_client", "project_workOrderDate", "project_timeLimitMonths", "project_totalFee", "project_workType", "project_serviceType", "miscExp", "staffExp", "totalProjectCost", "completedWorkAmt", "proposedDueBillAmount", "feeReceived"],
@@ -1930,7 +1932,7 @@ function getTemplateFields(module: string): string[] {
 function getTemplateSampleRow(module: string): string[] {
   const sampleMap: Record<string, string[]> = {
     contractors: ["ABC Contractors", "Jane Doe", "9876543210", "jane@abc.com", "123 Main St", "500000", "2025-01-15", "2025-02-01", "TND-123", "Order details", "Building Construction", "BUILDING", "CONSULTancy", "DPR-123", "TSAA-123", "0", "RA details", "0", "0"],
-    tenders: ["Tender Name", "TND-2025-001", "PWD", "Maharashtra", "Mumbai", "e-Tender", "John Doe", "Road Work", "BUILDING", "CONSULTANCY", "2025-01-10", "2025-01-15", "yes", "Meeting details", "2025-01-25", "2025-01-30", "5000", "2025-01-09", "DD", "25000", "2025-01-09", "DD", "2025-02-15", "XYZ Corp", "Mumbai", "450000", "ABC Corp", "Pune", "460000", "DEF Corp", "Nashik", "470000", "L1 is lowest", "2025-02-05", "Negotiation done", "yes", "SUBMITTED", "Looks good"],
+    tenders: ["Tender Name", "TND-2025-001", "PWD", "Maharashtra", "Mumbai", "e-Tender", "John Doe", "Road Work", "BUILDING", "CONSULTANCY", "2025-01-10", "2025-01-15", "yes", "Meeting details", "2025-01-25", "2025-01-30", "5000", "2025-01-09", "DD", "DD-458721", "25000", "2025-01-09", "DD", "BG-102938", "2025-02-15", "", "50000", "2025-03-01", "FDR", "FDR-776655", "2025-03-05", "XYZ Corp", "Mumbai", "450000", "ABC Corp", "Pune", "460000", "DEF Corp", "Nashik", "470000", "L1 is lowest", "2025-02-05", "Negotiation done", "yes", "SUBMITTED", "Looks good"],
     paymentSchedules: ["2025-01-15", "2025-02-15", "GST Payment", "GST", "Monthly GST", "50000", "PENDING", ""],
     assets: ["AST-001", "Dell Laptop", "Electronics", "Dell", "Latitude 5520", "2025-01-10", "1", "SC-001", "STAFF", "", "1", "", "John Doe", "ASSIGNED", ""],
     fundFlow: ["Project Alpha", "Mumbai Region", "ABC Corp", "2025-01-01", "12", "500000", "BUILDING", "CONSULTANCY", "0", "0", "1000000", "500000", "200000", "50000"],

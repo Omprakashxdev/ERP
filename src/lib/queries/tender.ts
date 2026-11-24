@@ -18,6 +18,9 @@ export function buildTenderWhere(
         { city: { contains: term, mode: "insensitive" } },
         { state: { contains: term, mode: "insensitive" } },
         { remarks: { contains: term, mode: "insensitive" } },
+        { tenderFeeInstrumentNumber: { contains: term, mode: "insensitive" } },
+        { emdInstrumentNumber: { contains: term, mode: "insensitive" } },
+        { securityDepositInstrumentNumber: { contains: term, mode: "insensitive" } },
       ],
     });
   }
