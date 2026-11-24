@@ -558,7 +558,7 @@ async function runTenderSecurityDeposit(_params?: { dateFrom?: Date; dateTo?: Da
     orderBy: { tenderDate: "desc" },
   });
   return {
-    columns: ["Date", "Tender Name", "Client", "Security Deposit Amount (₹)", "Security Deposit Date", "Security Deposit Mode", "Security Deposit Amount Date", "Tender Status"],
+    columns: ["Date", "Tender Name", "Client", "Security Deposit Amount (₹)", "Security Deposit Date", "Security Deposit Mode", "Security Deposit EMD Return & Collection Date", "Tender Status"],
     rows: tenders.map((t) => ({
       Date: t.tenderDate,
       "Tender Name": t.name,
@@ -566,7 +566,7 @@ async function runTenderSecurityDeposit(_params?: { dateFrom?: Date; dateTo?: Da
       "Security Deposit Amount (₹)": t.securityDepositAmount ? Number(t.securityDepositAmount) : "—",
       "Security Deposit Date": t.securityDepositDate ?? "—",
       "Security Deposit Mode": t.securityDepositMode ?? "—",
-      "Security Deposit Amount Date": t.securityDepositAmountDate ?? "—",
+      "Security Deposit EMD Return & Collection Date": t.securityDepositAmountDate ?? "—",
       "Tender Status": t.status,
     })),
     summary: {
@@ -1193,7 +1193,7 @@ async function runTenderApplied(_params?: { dateFrom?: Date; dateTo?: Date }) {
     orderBy: { tenderDate: "desc" },
   });
   return {
-    columns: ["Date", "Tender Name", "Tender ID", "Client", "Department", "State", "City", "Platform", "Work Type", "Tender Fee Instrument Number", "EMD Instrument Number", "Security Deposit Amount (₹)", "Security Deposit Date", "Security Deposit Mode", "Security Deposit Instrument Number", "Security Deposit Amount Date"],
+    columns: ["Date", "Tender Name", "Tender ID", "Client", "Department", "State", "City", "Platform", "Work Type", "Tender Fee Instrument Number", "EMD Instrument Number", "Security Deposit Amount (₹)", "Security Deposit Date", "Security Deposit Mode", "Security Deposit Instrument Number", "Security Deposit EMD Return & Collection Date"],
     rows: tenders.map((t) => ({
       Date: t.tenderDate,
       "Tender Name": t.name,
@@ -1210,7 +1210,7 @@ async function runTenderApplied(_params?: { dateFrom?: Date; dateTo?: Date }) {
       "Security Deposit Date": t.securityDepositDate ?? "—",
       "Security Deposit Mode": t.securityDepositMode ?? "—",
       "Security Deposit Instrument Number": t.securityDepositInstrumentNumber ?? "—",
-      "Security Deposit Amount Date": t.securityDepositAmountDate ?? "—",
+      "Security Deposit EMD Return & Collection Date": t.securityDepositAmountDate ?? "—",
     })),
     summary: { "Total tenders": tenders.length },
   };
@@ -1980,7 +1980,7 @@ async function runTenderFeeEmd(_params?: { dateFrom?: Date; dateTo?: Date }) {
   });
   const now = new Date();
   return {
-    columns: ["Date", "Tender Name", "Client", "Tender Fee", "Fee Mode", "Tender Fee Instrument Number", "EMD Amount", "EMD Mode", "EMD Instrument Number", "EMD Date", "EMD Return Date", "Refund Status", "Security Deposit Amount (₹)", "Security Deposit Date", "Security Deposit Mode", "Security Deposit Instrument Number", "Security Deposit Amount Date", "Tender Status"],
+    columns: ["Date", "Tender Name", "Client", "Tender Fee", "Fee Mode", "Tender Fee Instrument Number", "EMD Amount", "EMD Mode", "EMD Instrument Number", "EMD Date", "EMD Return Date", "Refund Status", "Security Deposit Amount (₹)", "Security Deposit Date", "Security Deposit Mode", "Security Deposit Instrument Number", "Security Deposit EMD Return & Collection Date", "Tender Status"],
     rows: tenders.map((t) => {
       let refundStatus = "—";
       if (t.emdAmount && Number(t.emdAmount) > 0) {
@@ -2009,7 +2009,7 @@ async function runTenderFeeEmd(_params?: { dateFrom?: Date; dateTo?: Date }) {
         "Security Deposit Date": t.securityDepositDate ?? "—",
         "Security Deposit Mode": t.securityDepositMode ?? "—",
         "Security Deposit Instrument Number": t.securityDepositInstrumentNumber ?? "—",
-        "Security Deposit Amount Date": t.securityDepositAmountDate ?? "—",
+        "Security Deposit EMD Return & Collection Date": t.securityDepositAmountDate ?? "—",
         "Tender Status": t.status,
       };
     }),

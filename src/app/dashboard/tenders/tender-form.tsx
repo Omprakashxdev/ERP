@@ -879,7 +879,7 @@ export function TenderForm({ tender, mode, masters, onClose }: TenderFormProps) 
 
                 <div className="space-y-1.5">
                   <Label htmlFor="securityDepositAmountDate">
-                    Security Deposit Amount Date
+                    Security Deposit EMD Return & Collection Date
                   </Label>
                   <Input
                     id="securityDepositAmountDate"

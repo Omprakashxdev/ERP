@@ -169,7 +169,7 @@ const TENDER_COLUMNS: GridColumnDef[] = [
   },
   {
     key: "sdAmountDate",
-    label: "SD Amount Date"
+    label: "Security Deposit EMD Return & Collection Date"
   },
   {
     key: "l1Doc",
@@ -339,7 +339,7 @@ export function TendersTable({
 )}
                 {visibility.isVisible("sdAmountDate") && (
 <TableHead className="whitespace-nowrap">
-                  SD Amount Date
+                  Security Deposit EMD Return & Collection Date
                 </TableHead>
 )}
                 {visibility.isVisible("l1Doc") && (

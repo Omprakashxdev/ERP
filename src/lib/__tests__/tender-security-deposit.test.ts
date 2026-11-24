@@ -186,7 +186,7 @@ describe("tender reports include client + security deposit columns", () => {
     expect(result.columns).toContain("Security Deposit Amount (₹)");
     expect(result.columns).toContain("Security Deposit Date");
     expect(result.columns).toContain("Security Deposit Mode");
-    expect(result.columns).toContain("Security Deposit Amount Date");
+    expect(result.columns).toContain("Security Deposit EMD Return & Collection Date");
 
     const row = result.rows[0];
     expect(row["Client"]).toBe("Acme Corp");
@@ -202,7 +202,7 @@ describe("tender reports include client + security deposit columns", () => {
     expect(result.columns).toContain("Security Deposit Amount (₹)");
     expect(result.columns).toContain("Security Deposit Date");
     expect(result.columns).toContain("Security Deposit Mode");
-    expect(result.columns).toContain("Security Deposit Amount Date");
+    expect(result.columns).toContain("Security Deposit EMD Return & Collection Date");
 
     const row = result.rows[0];
     expect(row["Client"]).toBe("Acme Corp");
