@@ -386,6 +386,7 @@ model Tender {
   advertisementCopyPath String?
   remarks               String?
 
+  attachments           TenderAttachment[]
   createdAt             DateTime      @default(now())
   updatedAt             DateTime      @updatedAt
 
@@ -393,6 +394,21 @@ model Tender {
   @@index([biddingLastDate])
   @@index([tenderDate])
   @@index([clientId])
+}
+
+// Tender "Attachment Copy" uploads — multiple files per tender. Files live in
+// public/uploads/tender-attachment/ and are served via /api/tender-documents.
+model TenderAttachment {
+  id        String   @id @default(cuid())
+  tenderId  String
+  path      String
+  fileName  String
+  fileSize  Int?
+  createdAt DateTime @default(now())
+
+  tender    Tender   @relation(fields: [tenderId], references: [id], onDelete: Cascade)
+
+  @@index([tenderId])
 }
 
 // Payment Schedules module

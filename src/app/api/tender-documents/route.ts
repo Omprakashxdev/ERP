@@ -59,6 +59,7 @@ async function isLinkedToTender(storedPath: string): Promise<boolean> {
         { l3DocumentPath: storedPath },
         { ratesCopyPath: storedPath },
         { advertisementCopyPath: storedPath },
+        { attachments: { some: { path: storedPath } } },
       ],
     },
     select: { id: true },

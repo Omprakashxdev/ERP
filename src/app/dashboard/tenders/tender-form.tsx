@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { useRouter } from "next/navigation";
 import {
   TenderStatus,
@@ -34,10 +34,25 @@ import {
 } from "@/lib/actions/tender";
 import type { MasterData } from "@/lib/master-data";
 import { FileUploadField } from "@/components/ui/file-upload-field";
-import { Loader2 } from "lucide-react";
+import { Eye, Loader2, Paperclip, X } from "lucide-react";
 import { toast } from "sonner";
 import { ErrorBanner, useErrorHandler } from "@/components/error-handling";
 import { blockNegativeKeys, sanitizeNonNegativeValue } from "@/lib/non-negative-input";
+import {
+  addTenderAttachments,
+  listTenderAttachments,
+  removeTenderAttachment,
+} from "@/lib/actions/tender-attachments";
+import {
+  ATTACHMENT_COPY_ACCEPT,
+  ATTACHMENT_COPY_MODULE,
+  QueuedAttachmentCopy,
+  TenderAttachmentItem,
+  queueAttachmentCopies,
+  toQueuedAttachment,
+  uploadAttachmentCopies,
+} from "@/lib/tender-attachment-copy";
+import { withBasePath } from "@/lib/base-path";
 
 interface TenderFormProps {
   tender?: Tender;
@@ -63,6 +78,12 @@ function toMoneyString(value: unknown): string {
 
 function emptyToNull(value: string): string | null {
   return value.trim() || null;
+}
+
+function formatFileSize(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
 function getInitialForm(tender?: Tender) {
@@ -155,6 +176,17 @@ export function TenderForm({ tender, mode, masters, onClose }: TenderFormProps) 
   const [form, setForm] = useState(() => getInitialForm(tender));
   const [activeTab, setActiveTab] = useState("details");
   const [submitting, setSubmitting] = useState(false);
+  const [attachmentQueue, setAttachmentQueue] = useState<QueuedAttachmentCopy[]>([]);
+  const [savedAttachments, setSavedAttachments] = useState<TenderAttachmentItem[]>([]);
+  const [attachmentError, setAttachmentError] = useState<string | null>(null);
+  const attachmentInputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (!isEdit || !tender?.id) return;
+    listTenderAttachments(tender.id).then((res) => {
+      if (res.success) setSavedAttachments(res.data?.attachments ?? []);
+    });
+  }, [isEdit, tender?.id]);
   const { error, setError, askAi, askingAi, aiResponse } = useErrorHandler();
 
   function updateField<K extends keyof typeof form>(
@@ -211,6 +243,62 @@ export function TenderForm({ tender, mode, masters, onClose }: TenderFormProps) 
     return base;
   }
 
+  function handleAttachmentSelect(e: React.ChangeEvent<HTMLInputElement>) {
+    const picked = Array.from(e.target.files ?? []);
+    e.target.value = "";
+    if (picked.length === 0) return;
+    const { accepted, rejected } = queueAttachmentCopies(
+      attachmentQueue,
+      picked
+    );
+    if (accepted.length > 0) {
+      setAttachmentQueue((prev) => [
+        ...prev,
+        ...accepted.map(toQueuedAttachment),
+      ]);
+    }
+    setAttachmentError(
+      rejected.length > 0
+        ? rejected.map((r) => `${r.name}: ${r.reason}`).join(" ")
+        : null
+    );
+  }
+
+  function removeQueuedAttachment(key: string) {
+    setAttachmentQueue((prev) => prev.filter((f) => f.key !== key));
+  }
+
+  async function handleRemoveSavedAttachment(attachmentId: string) {
+    const res = await removeTenderAttachment(attachmentId);
+    if (res.success) {
+      setSavedAttachments((prev) => prev.filter((a) => a.id !== attachmentId));
+      toast.success("Attachment removed");
+    } else {
+      toast.error(res.error ?? "Could not remove attachment");
+    }
+  }
+
+  async function uploadQueuedAttachments(tenderId: string) {
+    return uploadAttachmentCopies(tenderId, attachmentQueue, {
+      upload: async (queued) => {
+        const formData = new FormData();
+        formData.append("file", queued.file);
+        formData.append("module", ATTACHMENT_COPY_MODULE);
+        const res = await fetch(withBasePath("/api/upload"), {
+          method: "POST",
+          body: formData,
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error ?? "Upload failed");
+        return {
+          path: data.path as string,
+          filename: (data.filename as string) ?? queued.name,
+        };
+      },
+      link: (id, rows) => addTenderAttachments(id, rows),
+    });
+  }
+
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     setSubmitting(true);
@@ -253,6 +341,21 @@ export function TenderForm({ tender, mode, masters, onClose }: TenderFormProps) 
         setError(result.error ?? "Failed to save tender.");
         toast.error(result.error ?? "Failed to save tender.");
         return;
+      }
+
+      const savedTenderId = isEdit ? tender?.id : result.data?.id;
+      if (savedTenderId && attachmentQueue.length > 0) {
+        const outcome = await uploadQueuedAttachments(savedTenderId);
+        if (outcome.failed.length > 0) {
+          toast.warning(
+            `Tender saved, but ${outcome.failed.length} attachment${
+              outcome.failed.length > 1 ? "s" : ""
+            } could not be uploaded: ${outcome.failed
+              .map((f) => f.name)
+              .join(", ")}. Retry from Edit tender.`
+          );
+        }
+        setAttachmentQueue([]);
       }
     } catch (err) {
       const msg = err instanceof Error ? err.message : "An unexpected error occurred.";
@@ -890,6 +993,106 @@ export function TenderForm({ tender, mode, masters, onClose }: TenderFormProps) 
                     }
                   />
                 </div>
+              </div>
+
+              <div className="space-y-3 rounded-md border border-zinc-200 p-4">
+                <div className="flex items-center justify-between gap-2">
+                  <Label>Attachment Copy</Label>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => attachmentInputRef.current?.click()}
+                  >
+                    <Paperclip className="mr-1.5 h-4 w-4" />
+                    {attachmentQueue.length > 0 || savedAttachments.length > 0
+                      ? "+ Add More Attachment"
+                      : "Add Attachment Copy"}
+                  </Button>
+                  <input
+                    ref={attachmentInputRef}
+                    type="file"
+                    multiple
+                    accept={ATTACHMENT_COPY_ACCEPT}
+                    className="hidden"
+                    onChange={handleAttachmentSelect}
+                  />
+                </div>
+                <p className="text-xs text-muted-foreground">
+                  PDF, JPG, PNG, DOC, DOCX, XLS or XLSX — up to 10 MB each.
+                  Attach one or more files; they upload when you save.
+                </p>
+                {savedAttachments.length > 0 && (
+                  <ul className="space-y-1.5">
+                    {savedAttachments.map((a) => (
+                      <li
+                        key={a.id}
+                        className="flex items-center justify-between gap-2 rounded border border-zinc-200 bg-zinc-50 px-3 py-1.5 text-sm"
+                      >
+                        <a
+                          href={withBasePath(
+                            `/api/tender-documents?path=${encodeURIComponent(
+                              a.path
+                            )}`
+                          )}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="flex min-w-0 items-center gap-1.5 text-blue-600 hover:underline"
+                          title={`View ${a.fileName}`}
+                        >
+                          <Eye className="h-4 w-4 shrink-0" />
+                          <span className="truncate">{a.fileName}</span>
+                        </a>
+                        <span className="flex shrink-0 items-center gap-2">
+                          {a.fileSize != null && (
+                            <span className="text-xs text-muted-foreground">
+                              {formatFileSize(a.fileSize)}
+                            </span>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => handleRemoveSavedAttachment(a.id)}
+                            aria-label={`Remove ${a.fileName}`}
+                            className="text-muted-foreground hover:text-red-600"
+                          >
+                            <X className="h-4 w-4" />
+                          </button>
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+                {attachmentQueue.length > 0 && (
+                  <ul className="space-y-1.5">
+                    {attachmentQueue.map((f) => (
+                      <li
+                        key={f.key}
+                        className="flex items-center justify-between gap-2 rounded border border-dashed border-zinc-300 px-3 py-1.5 text-sm"
+                      >
+                        <span className="flex min-w-0 items-center gap-1.5">
+                          <Paperclip className="h-4 w-4 shrink-0 text-muted-foreground" />
+                          <span className="truncate">{f.name}</span>
+                        </span>
+                        <span className="flex shrink-0 items-center gap-2">
+                          <span className="text-xs text-muted-foreground">
+                            {formatFileSize(f.size)}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => removeQueuedAttachment(f.key)}
+                            aria-label={`Remove ${f.name}`}
+                            className="text-muted-foreground hover:text-red-600"
+                          >
+                            <X className="h-4 w-4" />
+                          </button>
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+                {attachmentError && (
+                  <p className="text-xs text-red-600">{attachmentError}</p>
+                )}
               </div>
             </TabsContent>
 
