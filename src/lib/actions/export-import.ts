@@ -144,6 +144,9 @@ function autoCorrectEnum(value: string, allowed: string[]): string | null {
 
   // Common aliases
   const aliases: Record<string, string> = {
+    // Legacy template taught STAFF for asset assigneeType — map to PERSON.
+    "staff": "PERSON",
+    "employee": "PERSON",
     "yes": "PAID",
     "no": "PENDING",
     "done": "COMPLETED",
@@ -338,6 +341,31 @@ export async function importModule(
     let imported = 0;
 
     const config = MODULE_EXPORT_CONFIGS[parsed.module];
+
+    // Columns outside the module's template/relation field set are ignored by
+    // the row loop — name them once so a mistyped or shifted header doesn't
+    // drop user data silently.
+    {
+      const known = new Set<string>([
+        ...getTemplateFields(parsed.module),
+        ...config.relationFields,
+        "id",
+        "createdAt",
+        "updatedAt",
+        // Extra DB columns some modules accept beyond the template header set
+        "billWarrantyPath",
+        "currentHolderId",
+        "responsiblePersonId",
+      ]);
+      const unknownHeaders = Object.keys(rawRows[0] ?? {}).filter(
+        (h) => h.trim() !== "" && !known.has(h)
+      );
+      if (unknownHeaders.length > 0) {
+        corrections.push(
+          `Ignored unrecognized column(s): ${unknownHeaders.join(", ")}`
+        );
+      }
+    }
     if (!config) {
       throw new Error(`Unknown module: ${parsed.module}`);
     }
@@ -509,6 +537,25 @@ export async function importModule(
             if (!data.itemCode || String(data.itemCode).trim() === "") {
               data.itemCode = `AST-${Date.now()}-${Math.floor(Math.random() * 1000).toString().padStart(3, "0")}`;
             }
+            if (data.responsiblePerson && !data.responsiblePersonId) {
+              const rpName = String(data.responsiblePerson).trim();
+              const rp = await prisma.staff.findFirst({
+                where: {
+                  OR: [
+                    { name: { equals: rpName, mode: "insensitive" } },
+                    { name: { contains: rpName, mode: "insensitive" } },
+                  ],
+                  isActive: true,
+                },
+              });
+              if (rp) {
+                data.responsiblePersonId = rp.id;
+                data.responsiblePerson = rp.name;
+                corrections.push(
+                  `Row ${rowNum}: Auto-matched responsiblePerson "${rpName}" -> "${rp.name}"`
+                );
+              }
+            }
             if (!data.securityCode || String(data.securityCode).trim() === "") {
               const cat = data.category ? String(data.category).slice(0, 3) : "Ast";
               const name = data.name ? String(data.name).split(/\s+/)[0].slice(0, 10) : "Item";
@@ -519,8 +566,8 @@ export async function importModule(
             const allowedAssetFields = [
               "itemCode", "name", "category", "make", "model", "yearOfPurchase",
               "quantity", "securityCode", "billWarrantyPath", "assigneeType",
-              "assignee", "assignedQuantity", "responsiblePerson", "currentHolderId",
-              "status", "remarks"
+              "assignee", "assignedQuantity", "responsiblePerson", "responsiblePersonId",
+              "currentHolderId", "status", "remarks"
             ];
             const cleanAssetData: Record<string, unknown> = {};
             for (const key of allowedAssetFields) {
@@ -1151,7 +1198,7 @@ async function resolveRelations(
         },
         fuzzyLookup: async (name: string) => {
           const s = await prisma.staff.findFirst({
-            where: { name: { equals: name, mode: "insensitive" }, isActive: true },
+            where: { name: { contains: name, mode: "insensitive" }, isActive: true },
           });
           return s?.id ?? null;
         },
@@ -1934,7 +1981,7 @@ function getTemplateSampleRow(module: string): string[] {
     contractors: ["ABC Contractors", "Jane Doe", "9876543210", "jane@abc.com", "123 Main St", "500000", "2025-01-15", "2025-02-01", "TND-123", "Order details", "Building Construction", "BUILDING", "CONSULTancy", "DPR-123", "TSAA-123", "0", "RA details", "0", "0"],
     tenders: ["Tender Name", "TND-2025-001", "PWD", "Maharashtra", "Mumbai", "e-Tender", "John Doe", "Road Work", "BUILDING", "CONSULTANCY", "2025-01-10", "2025-01-15", "yes", "Meeting details", "2025-01-25", "2025-01-30", "5000", "2025-01-09", "DD", "DD-458721", "25000", "2025-01-09", "DD", "BG-102938", "2025-02-15", "", "50000", "2025-03-01", "FDR", "FDR-776655", "2025-03-05", "XYZ Corp", "Mumbai", "450000", "ABC Corp", "Pune", "460000", "DEF Corp", "Nashik", "470000", "L1 is lowest", "2025-02-05", "Negotiation done", "yes", "SUBMITTED", "Looks good"],
     paymentSchedules: ["2025-01-15", "2025-02-15", "GST Payment", "GST", "Monthly GST", "50000", "PENDING", ""],
-    assets: ["AST-001", "Dell Laptop", "Electronics", "Dell", "Latitude 5520", "2025-01-10", "1", "SC-001", "STAFF", "", "1", "", "John Doe", "ASSIGNED", ""],
+    assets: ["AST-001", "Dell Laptop", "Electronics", "Dell", "Latitude 5520", "2025-01-10", "1", "SC-001", "PERSON", "John Doe", "1", "", "John Doe", "ASSIGNED", ""],
     fundFlow: ["Project Alpha", "Mumbai Region", "ABC Corp", "2025-01-01", "12", "500000", "BUILDING", "CONSULTANCY", "0", "0", "1000000", "500000", "200000", "50000"],
     dueBills: ["Project Alpha", "Mumbai Region", "ABC Corp", "2025-01-01", "12", "BUILDING", "CONSULTANCY", "GST", "RA-01", "100000", "9000", "9000", "118000", "100000", "5000", "2000", "95000", "2025-01-15", "2025-01-20", "PENDING", ""],
     contractorBills: ["Project Alpha", "Mumbai Region", "ABC Corp", "2025-01-01", "12", "BUILDING", "CONSULTANCY", "GST", "RA-01", "100000", "9000", "9000", "118000", "100000", "5000", "2000", "95000", "2025-01-15", "2025-01-20", "PENDING", ""],

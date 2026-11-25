@@ -192,6 +192,7 @@ export const MODULE_EXPORT_CONFIGS: Record<string, ModuleExportConfig> = {
     intFields: ["quantity", "assignedQuantity", "yearOfPurchase"],
     enumFields: {
       status: ["AVAILABLE", "ASSIGNED", "UNDER_MAINTENANCE", "DISPOSED"],
+      assigneeType: ["PERSON", "OFFICE"],
     },
     relationFields: ["currentHolder"],
   },
@@ -617,7 +618,7 @@ export function parseCsv(csvContent: string): Record<string, string>[] {
   const grid = parseCsvGrid(csvContent);
   if (grid.length === 0) return [];
 
-  const headers = grid[0];
+  const headers = grid[0].map((h) => h.trim());
   const rows: Record<string, string>[] = [];
 
   for (let i = 1; i < grid.length; i++) {
