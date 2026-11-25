@@ -780,6 +780,8 @@ model Project {
   targetCompletionDate     DateTime?
   estimatedCost            Decimal       @db.Decimal(19, 2) @default("0.00")
   totalFee                 Decimal       @db.Decimal(23, 6) @default("0.00")
+  totalConsultancyFeeApproved Decimal?   @db.Decimal(19, 2)
+  consultancyFeePercentage    Decimal?   @db.Decimal(6, 2)
   status                   ProjectStatus @default(ACTIVE)
   workType                 String
   serviceType              String

@@ -70,6 +70,8 @@ export async function createProject(
           targetCompletionDate: computed.targetCompletionDate,
           estimatedCost: parsed.estimatedCost,
           totalFee: parsed.totalFee,
+          totalConsultancyFeeApproved: parsed.totalConsultancyFeeApproved,
+          consultancyFeePercentage: parsed.consultancyFeePercentage,
           status: parsed.status,
           workType: parsed.workType,
           serviceType: parsed.serviceType,

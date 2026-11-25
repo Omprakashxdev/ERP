@@ -59,6 +59,12 @@ function formatMonths(value: unknown): string {
   return Number.isFinite(num) ? num.toFixed(2) : "—";
 }
 
+function formatPercent(value: unknown): string {
+  if (value === null || value === undefined || value === "") return "—";
+  const num = Number(value);
+  return Number.isFinite(num) ? `${num.toFixed(2)}%` : "—";
+}
+
 interface ProjectsTableProps {
   projects: FundFlowWithComputed[];
   canManage: boolean;
@@ -95,6 +101,14 @@ const PROJECT_COLUMNS: GridColumnDef[] = [
   {
     key: "estimatedCost",
     label: "Estimated Cost"
+  },
+  {
+    key: "consultancyFeeApproved",
+    label: "Consultancy Fee Approved"
+  },
+  {
+    key: "consultancyFeePct",
+    label: "Consultancy Fee %"
   },
   {
     key: "status",
@@ -206,6 +220,12 @@ export function ProjectsTable({
                 {visibility.isVisible("estimatedCost") && (
 <TableHead className="whitespace-nowrap text-right">Estimated Cost</TableHead>
 )}
+                {visibility.isVisible("consultancyFeeApproved") && (
+<TableHead className="whitespace-nowrap text-right">Consultancy Fee Approved</TableHead>
+)}
+                {visibility.isVisible("consultancyFeePct") && (
+<TableHead className="whitespace-nowrap text-right">Consultancy Fee %</TableHead>
+)}
                 {visibility.isVisible("status") && (
 <TableHead className="whitespace-nowrap">Status</TableHead>
 )}
@@ -270,6 +290,16 @@ export function ProjectsTable({
                     {visibility.isVisible("estimatedCost") && (
 <TableCell className="whitespace-nowrap text-right font-mono">
                       {formatMoney(project.estimatedCost)}
+                    </TableCell>
+)}
+                    {visibility.isVisible("consultancyFeeApproved") && (
+<TableCell className="whitespace-nowrap text-right font-mono">
+                      {formatMoney(project.totalConsultancyFeeApproved)}
+                    </TableCell>
+)}
+                    {visibility.isVisible("consultancyFeePct") && (
+<TableCell className="whitespace-nowrap text-right font-mono">
+                      {formatPercent(project.consultancyFeePercentage)}
                     </TableCell>
 )}
                     {visibility.isVisible("status") && (

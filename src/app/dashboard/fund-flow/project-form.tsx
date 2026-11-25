@@ -35,6 +35,10 @@ import { Plus, Trash2, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { ErrorBanner, useErrorHandler } from "@/components/error-handling";
 import { blockNegativeKeys, sanitizeNonNegativeValue } from "@/lib/non-negative-input";
+import {
+  calculateConsultancyFeeFromPercentage,
+  calculateConsultancyPercentageFromFee,
+} from "@/lib/project-consultancy-fee";
 
 interface ProjectFormProps {
   project?: FundFlowWithComputed;
@@ -130,6 +134,8 @@ function getInitialForm(project?: FundFlowWithComputed) {
       stipulatedCompletionDate: "",
       targetCompletionDate: "",
       estimatedCost: "",
+      totalConsultancyFeeApproved: "",
+      consultancyFeePercentage: "",
       status: ProjectStatus.ACTIVE,
       workType: "",
       serviceType: "",
@@ -149,6 +155,10 @@ function getInitialForm(project?: FundFlowWithComputed) {
     stipulatedCompletionDate: toInputDate(project.stipulatedCompletionDate),
     targetCompletionDate: toInputDate(project.targetCompletionDate),
     estimatedCost: toMoneyString(project.estimatedCost),
+    totalConsultancyFeeApproved: toMoneyString(
+      project.totalConsultancyFeeApproved
+    ),
+    consultancyFeePercentage: toMoneyString(project.consultancyFeePercentage),
     status: project.status,
     workType: project.workType,
     serviceType: project.serviceType,
@@ -269,6 +279,42 @@ export function ProjectForm({ project, mode, onClose, embedded }: ProjectFormPro
     setForm((prev) => ({ ...prev, [key]: value }));
   }
 
+  function handleEstimatedCostChange(value: string) {
+    setForm((prev) => {
+      const next = { ...prev, estimatedCost: value };
+      const fee = calculateConsultancyFeeFromPercentage(
+        value,
+        prev.consultancyFeePercentage
+      );
+      if (fee !== null) next.totalConsultancyFeeApproved = fee.toFixed(2);
+      return next;
+    });
+  }
+
+  function handleConsultancyPercentageChange(value: string) {
+    setForm((prev) => {
+      const next = { ...prev, consultancyFeePercentage: value };
+      const fee = calculateConsultancyFeeFromPercentage(
+        prev.estimatedCost,
+        value
+      );
+      if (fee !== null) next.totalConsultancyFeeApproved = fee.toFixed(2);
+      return next;
+    });
+  }
+
+  function handleConsultancyFeeChange(value: string) {
+    setForm((prev) => {
+      const next = { ...prev, totalConsultancyFeeApproved: value };
+      const pct = calculateConsultancyPercentageFromFee(
+        prev.estimatedCost,
+        value
+      );
+      if (pct !== null) next.consultancyFeePercentage = pct.toFixed(2);
+      return next;
+    });
+  }
+
   function addAssignment() {
     setAssignments((prev) => [
       ...prev,
@@ -339,6 +385,8 @@ export function ProjectForm({ project, mode, onClose, embedded }: ProjectFormPro
       stipulatedCompletionDate: shownStipulatedDate || null,
       targetCompletionDate: shownTargetDate || null,
       estimatedCost: form.estimatedCost || undefined,
+      totalConsultancyFeeApproved: form.totalConsultancyFeeApproved || null,
+      consultancyFeePercentage: form.consultancyFeePercentage || null,
       status: form.status,
       workType: form.workType,
       serviceType: form.serviceType,
@@ -450,7 +498,7 @@ export function ProjectForm({ project, mode, onClose, embedded }: ProjectFormPro
                   embedded ? "min-h-0 flex-1" : "max-h-[55vh]"
                 )}
               >
-                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 sm:items-end">
                   {isEdit ? (
                     <div className="space-y-1.5">
                       <Label htmlFor="region-readonly">Region</Label>
@@ -724,7 +772,46 @@ export function ProjectForm({ project, mode, onClose, embedded }: ProjectFormPro
                       step="0.01"
                       value={form.estimatedCost}
                       onChange={(e) =>
-                        updateField("estimatedCost", sanitizeNonNegativeValue(e.target.value))
+                        handleEstimatedCostChange(sanitizeNonNegativeValue(e.target.value))
+                      }
+                    />
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <Label htmlFor="consultancyFeePercentage">
+                      Consultancy Fee Percentage (%)
+                    </Label>
+                    <Input
+                      id="consultancyFeePercentage"
+                      type="number"
+                      onKeyDown={blockNegativeKeys}
+                      min="0"
+                      max="100"
+                      step="0.01"
+                      value={form.consultancyFeePercentage}
+                      onChange={(e) =>
+                        handleConsultancyPercentageChange(
+                          sanitizeNonNegativeValue(e.target.value)
+                        )
+                      }
+                    />
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <Label htmlFor="totalConsultancyFeeApproved">
+                      Total Consultancy Fee Approved (₹)
+                    </Label>
+                    <Input
+                      id="totalConsultancyFeeApproved"
+                      type="number"
+                      onKeyDown={blockNegativeKeys}
+                      min="0"
+                      step="0.01"
+                      value={form.totalConsultancyFeeApproved}
+                      onChange={(e) =>
+                        handleConsultancyFeeChange(
+                          sanitizeNonNegativeValue(e.target.value)
+                        )
                       }
                     />
                   </div>

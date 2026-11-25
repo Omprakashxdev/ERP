@@ -45,6 +45,13 @@ export const projectCreateSchema = z.object({
   targetCompletionDate: z.coerce.date().optional().nullable(),
   estimatedCost: positiveMoney.default(new Prisma.Decimal("0.00")),
   totalFee: positiveMoneyHighPrecision.default(new Prisma.Decimal("0.00")),
+  totalConsultancyFeeApproved: positiveMoney.optional().nullable(),
+  consultancyFeePercentage: z.coerce
+    .number()
+    .min(0, "Percentage must be at least 0")
+    .max(100, "Percentage must be at most 100")
+    .optional()
+    .nullable(),
   status: z.nativeEnum(ProjectStatus).default(ProjectStatus.ACTIVE),
   workType: z.string(),
   serviceType: z.string(),
