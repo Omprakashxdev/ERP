@@ -17,6 +17,8 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { DueBillFilterInput } from "@/lib/schemas/due-bill";
 import { DueBillWithComputed } from "@/types/due-bills";
 import { DueBillForm } from "./due-bill-form";
+import { combineBillCertificateCopies } from "@/lib/due-bill-attachments";
+import { withBasePath } from "@/lib/base-path";
 import { InvoiceDialog } from "./invoice-dialog";
 import { ReminderLetterDialog } from "./reminder-letter-dialog";
 import {
@@ -27,6 +29,7 @@ import {
   Plus,
   FileText,
   MailWarning,
+  Paperclip,
 } from "lucide-react";
 import { useColumnVisibility } from "@/hooks/use-column-visibility";
 import { ColumnVisibilityMenu } from "@/components/ui/column-visibility-menu";
@@ -121,6 +124,10 @@ const DUE_BILL_COLUMNS: GridColumnDef[] = [
   {
     key: "rcvDate",
     label: "Rcv Date"
+  },
+  {
+    key: "billCert",
+    label: "Bill Cert. Copy"
   },
   {
     key: "remarks",
@@ -240,6 +247,9 @@ export function DueBillsTable({
                 {visibility.isVisible("rcvDate") && (
 <TableHead className="whitespace-nowrap">Rcv Date</TableHead>
 )}
+                {visibility.isVisible("billCert") && (
+<TableHead className="whitespace-nowrap">Bill Cert. Copy</TableHead>
+)}
                 {visibility.isVisible("remarks") && (
 <TableHead className="whitespace-nowrap">Remarks</TableHead>
 )}
@@ -314,6 +324,38 @@ export function DueBillsTable({
                   {visibility.isVisible("rcvDate") && (
 <TableCell className="whitespace-nowrap">
                     {formatDate(row.receiveDate)}
+                  </TableCell>
+)}
+                  {visibility.isVisible("billCert") && (
+<TableCell className="whitespace-nowrap">
+                    {(() => {
+                      const copies = combineBillCertificateCopies(
+                        row.billCopyPath,
+                        row.attachments ?? []
+                      );
+                      if (copies.length === 0) {
+                        return <span className="text-zinc-400">—</span>;
+                      }
+                      return (
+                        <a
+                          href={withBasePath(
+                            `/api/due-bill-documents?path=${encodeURIComponent(
+                              copies[0].path
+                            )}`
+                          )}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          onClick={(e) => e.stopPropagation()}
+                          className="inline-flex items-center gap-1 text-blue-600 hover:underline"
+                          title={copies.map((c) => c.fileName).join(", ")}
+                        >
+                          <Paperclip className="h-3.5 w-3.5" />
+                          {copies.length === 1
+                            ? copies[0].fileName
+                            : `${copies.length} files`}
+                        </a>
+                      );
+                    })()}
                   </TableCell>
 )}
                   {visibility.isVisible("remarks") && (

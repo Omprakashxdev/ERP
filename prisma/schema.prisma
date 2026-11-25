@@ -902,11 +902,26 @@ model DueBill {
   updatedAt       DateTime      @updatedAt
 
   project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  attachments DueBillAttachment[]
 
   @@index([projectId])
   @@index([projectId, raBillNumber])
   @@index([status])
   @@index([billDate])
+}
+
+model DueBillAttachment {
+  id        String   @id @default(cuid())
+  dueBillId String
+  path      String
+  fileName  String
+  fileSize  Int?
+  label     String?
+  createdAt DateTime @default(now())
+
+  dueBill   DueBill  @relation(fields: [dueBillId], references: [id], onDelete: Cascade)
+
+  @@index([dueBillId])
 }
 
 model ContractorBill {

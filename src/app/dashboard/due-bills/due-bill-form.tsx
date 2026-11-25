@@ -3,7 +3,7 @@
 import { formatMoney } from "@/lib/format-money";
 import { resolveClientAfterProjectPick } from "@/lib/project-picker";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { DueBillWithComputed } from "@/types/due-bills";
 import {
@@ -25,9 +25,26 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Separator } from "@/components/ui/separator";
-import { FileUploadField } from "@/components/ui/file-upload-field";
+import { documentDisplayName } from "@/components/ui/file-upload-field";
 import { createDueBill, updateDueBill } from "@/lib/actions/due-bill";
-import { Loader2 } from "lucide-react";
+import {
+  addDueBillAttachments,
+  listDueBillAttachments,
+  removeDueBillAttachment,
+} from "@/lib/actions/due-bill-attachments";
+import {
+  DUE_BILL_ATTACHMENT_ACCEPT,
+  DUE_BILL_ATTACHMENT_MODULE,
+  DueBillAttachmentItem,
+} from "@/lib/due-bill-attachments";
+import {
+  QueuedAttachmentCopy,
+  queueAttachmentCopies,
+  toQueuedAttachment,
+  uploadAttachmentCopies,
+} from "@/lib/tender-attachment-copy";
+import { withBasePath } from "@/lib/base-path";
+import { Loader2, Paperclip, Eye, X } from "lucide-react";
 import { toast } from "sonner";
 import { ErrorBanner, useErrorHandler } from "@/components/error-handling";
 import { blockNegativeKeys, sanitizeNonNegativeValue } from "@/lib/non-negative-input";
@@ -62,6 +79,12 @@ function toMoneyString(value: unknown): string {
 
 function emptyToNull(value: string): string | null {
   return value.trim() || null;
+}
+
+function formatFileSize(bytes: number): string {
+  if (bytes >= 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+  if (bytes >= 1024) return `${Math.round(bytes / 1024)} KB`;
+  return `${bytes} B`;
 }
 
 function getInitialForm(bill?: DueBillWithComputed, projectId?: string) {
@@ -109,6 +132,22 @@ export function DueBillForm({ bill, mode, projects, clients = [], onClose }: Due
   const [submitting, setSubmitting] = useState(false);
   const { error, setError, askAi, askingAi, aiResponse } = useErrorHandler();
 
+  const [attachmentQueue, setAttachmentQueue] = useState<QueuedAttachmentCopy[]>(
+    []
+  );
+  const [savedAttachments, setSavedAttachments] = useState<
+    DueBillAttachmentItem[]
+  >([]);
+  const [attachmentError, setAttachmentError] = useState<string | null>(null);
+  const attachmentInputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (!bill?.id) return;
+    listDueBillAttachments(bill.id).then((res) => {
+      if (res.success) setSavedAttachments(res.data?.attachments ?? []);
+    });
+  }, [bill?.id]);
+
   const receivedAmount = useMemo(() => {
     const cheque = Number(form.chequeAmount) || 0;
     const sd = Number(form.sd) || 0;
@@ -121,6 +160,62 @@ export function DueBillForm({ bill, mode, projects, clients = [], onClose }: Due
     value: (typeof form)[K]
   ) {
     setForm((prev) => ({ ...prev, [key]: value }));
+  }
+
+  function handleAttachmentSelect(e: React.ChangeEvent<HTMLInputElement>) {
+    const picked = Array.from(e.target.files ?? []);
+    e.target.value = "";
+    if (picked.length === 0) return;
+    const { accepted, rejected } = queueAttachmentCopies(
+      attachmentQueue,
+      picked
+    );
+    if (accepted.length > 0) {
+      setAttachmentQueue((prev) => [
+        ...prev,
+        ...accepted.map(toQueuedAttachment),
+      ]);
+    }
+    setAttachmentError(
+      rejected.length > 0
+        ? rejected.map((r) => `${r.name}: ${r.reason}`).join(" ")
+        : null
+    );
+  }
+
+  function removeQueuedAttachment(key: string) {
+    setAttachmentQueue((prev) => prev.filter((f) => f.key !== key));
+  }
+
+  async function handleRemoveSavedAttachment(attachmentId: string) {
+    const res = await removeDueBillAttachment(attachmentId);
+    if (res.success) {
+      setSavedAttachments((prev) => prev.filter((a) => a.id !== attachmentId));
+      toast.success("Certificate copy removed");
+    } else {
+      toast.error(res.error ?? "Could not remove certificate copy");
+    }
+  }
+
+  async function uploadQueuedAttachments(dueBillId: string) {
+    return uploadAttachmentCopies(dueBillId, attachmentQueue, {
+      upload: async (queued) => {
+        const formData = new FormData();
+        formData.append("file", queued.file);
+        formData.append("module", DUE_BILL_ATTACHMENT_MODULE);
+        const res = await fetch(withBasePath("/api/upload"), {
+          method: "POST",
+          body: formData,
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error ?? "Upload failed");
+        return {
+          path: data.path as string,
+          filename: (data.filename as string) ?? queued.name,
+        };
+      },
+      link: (id, rows) => addDueBillAttachments(id, rows),
+    });
   }
 
   function buildPayload() {
@@ -161,6 +256,21 @@ export function DueBillForm({ bill, mode, projects, clients = [], onClose }: Due
         setError(result.error ?? "Failed to save bill.");
         toast.error(result.error ?? "Failed to save bill.");
         return;
+      }
+
+      const savedBillId = isEdit ? bill?.id : result.data?.id;
+      if (savedBillId && attachmentQueue.length > 0) {
+        const outcome = await uploadQueuedAttachments(savedBillId);
+        if (outcome.failed.length > 0) {
+          toast.warning(
+            `Bill saved, but ${outcome.failed.length} certificate cop${
+              outcome.failed.length > 1 ? "ies" : "y"
+            } could not be uploaded: ${outcome.failed
+              .map((f) => f.name)
+              .join(", ")}. Retry from Edit bill.`
+          );
+        }
+        setAttachmentQueue([]);
       }
     } catch (err) {
       const msg = err instanceof Error ? err.message : "An unexpected error occurred.";
@@ -363,13 +473,139 @@ export function DueBillForm({ bill, mode, projects, clients = [], onClose }: Due
             />
           </div>
 
-          <FileUploadField
-            id="due-bills"
-            label="Bill copy / document"
-            value={form.billCopyPath}
-            onChange={(v) => updateField("billCopyPath", v)}
-            placeholder="Upload scanned bill copy or enter path"
-          />
+          <div className="space-y-3 rounded-md border border-zinc-200 p-4">
+            <div className="flex items-center justify-between gap-2">
+              <Label>Bill Certificate Copy</Label>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => attachmentInputRef.current?.click()}
+              >
+                <Paperclip className="mr-1.5 h-4 w-4" />
+                {attachmentQueue.length > 0 ||
+                savedAttachments.length > 0 ||
+                form.billCopyPath
+                  ? "+ Add More"
+                  : "Add Bill Certificate Copy"}
+              </Button>
+              <input
+                ref={attachmentInputRef}
+                type="file"
+                multiple
+                accept={DUE_BILL_ATTACHMENT_ACCEPT}
+                className="hidden"
+                onChange={handleAttachmentSelect}
+              />
+            </div>
+            <p className="text-xs text-muted-foreground">
+              PDF, JPG, PNG, DOC, DOCX, XLS or XLSX — up to 10 MB each.
+              Attach one or more files; they upload when you save.
+            </p>
+            {form.billCopyPath && (
+              <ul className="space-y-1.5">
+                <li className="flex items-center justify-between gap-2 rounded border border-zinc-200 bg-zinc-50 px-3 py-1.5 text-sm">
+                  <a
+                    href={withBasePath(
+                      `/api/due-bill-documents?path=${encodeURIComponent(
+                        form.billCopyPath
+                      )}`
+                    )}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="flex min-w-0 items-center gap-1.5 text-blue-600 hover:underline"
+                    title="View existing bill copy"
+                  >
+                    <Eye className="h-4 w-4 shrink-0" />
+                    <span className="truncate">
+                      {documentDisplayName(form.billCopyPath)}
+                    </span>
+                  </a>
+                  <button
+                    type="button"
+                    onClick={() => updateField("billCopyPath", "")}
+                    aria-label="Remove existing bill copy"
+                    className="text-muted-foreground hover:text-red-600"
+                  >
+                    <X className="h-4 w-4" />
+                  </button>
+                </li>
+              </ul>
+            )}
+            {savedAttachments.length > 0 && (
+              <ul className="space-y-1.5">
+                {savedAttachments.map((a) => (
+                  <li
+                    key={a.id}
+                    className="flex items-center justify-between gap-2 rounded border border-zinc-200 bg-zinc-50 px-3 py-1.5 text-sm"
+                  >
+                    <a
+                      href={withBasePath(
+                        `/api/due-bill-documents?path=${encodeURIComponent(
+                          a.path
+                        )}`
+                      )}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="flex min-w-0 items-center gap-1.5 text-blue-600 hover:underline"
+                      title={`View ${a.fileName}`}
+                    >
+                      <Eye className="h-4 w-4 shrink-0" />
+                      <span className="truncate">
+                        {a.label?.trim() || a.fileName}
+                      </span>
+                    </a>
+                    <span className="flex shrink-0 items-center gap-2">
+                      {a.fileSize != null && (
+                        <span className="text-xs text-muted-foreground">
+                          {formatFileSize(a.fileSize)}
+                        </span>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => handleRemoveSavedAttachment(a.id)}
+                        aria-label={`Remove ${a.fileName}`}
+                        className="text-muted-foreground hover:text-red-600"
+                      >
+                        <X className="h-4 w-4" />
+                      </button>
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            )}
+            {attachmentQueue.length > 0 && (
+              <ul className="space-y-1.5">
+                {attachmentQueue.map((f) => (
+                  <li
+                    key={f.key}
+                    className="flex items-center justify-between gap-2 rounded border border-dashed border-zinc-300 px-3 py-1.5 text-sm"
+                  >
+                    <span className="flex min-w-0 items-center gap-1.5">
+                      <Paperclip className="h-4 w-4 shrink-0 text-muted-foreground" />
+                      <span className="truncate">{f.name}</span>
+                    </span>
+                    <span className="flex shrink-0 items-center gap-2">
+                      <span className="text-xs text-muted-foreground">
+                        {formatFileSize(f.size)}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => removeQueuedAttachment(f.key)}
+                        aria-label={`Remove ${f.name}`}
+                        className="text-muted-foreground hover:text-red-600"
+                      >
+                        <X className="h-4 w-4" />
+                      </button>
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            )}
+            {attachmentError && (
+              <p className="text-xs text-red-600">{attachmentError}</p>
+            )}
+          </div>
 
           <Separator />
 

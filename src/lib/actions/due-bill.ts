@@ -203,6 +203,7 @@ export async function getDueBills(
       prisma.dueBill.findMany({
         where,
         include: {
+          attachments: { orderBy: { createdAt: "asc" } },
           project: {
             include: {
               client: true,
