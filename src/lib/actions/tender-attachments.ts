@@ -21,7 +21,7 @@ import {
 // exactly one upload module, and the path is cross-checked against the
 // row's category so a "DOCUMENT" row can never point at an
 // ATTACHMENT_COPY file (or any other module's directory).
-export const ATTACHMENT_CATEGORY = z.enum(["ATTACHMENT_COPY", "DOCUMENT"]);
+const ATTACHMENT_CATEGORY = z.enum(["ATTACHMENT_COPY", "DOCUMENT"]);
 
 const MODULE_BY_CATEGORY: Record<z.infer<typeof ATTACHMENT_CATEGORY>, string> = {
   ATTACHMENT_COPY: "tender-attachment",
