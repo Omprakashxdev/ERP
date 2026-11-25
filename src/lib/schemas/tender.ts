@@ -5,7 +5,7 @@ import { cleanedString, optionalCuid, positiveMoney } from "./shared";
 export const tenderCreateSchema = z.object({
   status: z.nativeEnum(TenderStatus).default(TenderStatus.UNDER_PREPARATION),
   tenderDate: z.coerce.date().optional(),
-  name: cleanedString(255),
+  name: cleanedString(1000),
   tenderId: cleanedString(120).optional().nullable(),
   department: cleanedString(255).optional().nullable(),
   state: cleanedString(120).optional().nullable(),

@@ -33,7 +33,7 @@ export const projectFeeStageSchema = z.object({
 export const projectCreateSchema = z.object({
   regionId: z.string().cuid(),
   clientId: z.string().cuid(),
-  name: cleanedString(200),
+  name: cleanedString(1000),
   abbreviation: cleanedString(8).optional().nullable(),
   address: cleanedString(500).optional().nullable(),
   agreementDate: z.coerce.date().optional().nullable(),

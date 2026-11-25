@@ -387,8 +387,10 @@ export function TendersTable({
                   </TableCell>
 )}
                   {visibility.isVisible("tender") && (
-<TableCell className="max-w-xs truncate font-medium">
-                    {row.name}
+<TableCell className="max-w-[28rem] font-medium">
+                    <span className="line-clamp-2" title={row.name}>
+                      {row.name}
+                    </span>
                   </TableCell>
 )}
                   {visibility.isVisible("tenderId") && (

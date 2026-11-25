@@ -495,12 +495,17 @@ export function TenderForm({ tender, mode, masters, onClose }: TenderFormProps) 
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                 <div className="space-y-1.5 sm:col-span-2">
                   <Label htmlFor="name">Tender name</Label>
-                  <Input
+                  <Textarea
                     id="name"
+                    rows={3}
+                    maxLength={1000}
                     value={form.name}
                     onChange={(e) => updateField("name", e.target.value)}
                     placeholder="Name of tender applied"
                   />
+                  <p className="text-right text-xs text-muted-foreground">
+                    {form.name.length} / 1000
+                  </p>
                 </div>
 
                 <div className="space-y-1.5">
