@@ -429,38 +429,6 @@ export function DueBillForm({ bill, mode, projects, clients = [], projectBills =
             </div>
           </div>
 
-          <div className="grid grid-cols-2 gap-4">
-            <div className="space-y-1.5">
-              <Label htmlFor="totalBillAmount">Total Bill Amount (₹)</Label>
-              <Input
-                id="totalBillAmount"
-                type="number"
-                onKeyDown={blockNegativeKeys}
-                min="0"
-                step="0.01"
-                value={form.totalBillAmount}
-                onChange={(e) =>
-                  updateField(
-                    "totalBillAmount",
-                    sanitizeNonNegativeValue(e.target.value)
-                  )
-                }
-                placeholder="e.g. 500000.00"
-              />
-            </div>
-          </div>
-
-          {form.projectId ? (
-            <ProjectBillProgressCards
-              baseEstimationCost={selectedProject?.estimatedCost ?? bill?.project?.estimatedCost ?? null}
-              existingBills={projectBills.filter(
-                (b) => b.projectId === form.projectId
-              )}
-              editingBillId={isEdit ? bill?.id : null}
-              currentBillAmount={Number(form.totalBillAmount) || 0}
-            />
-          ) : null}
-
           <div className="grid grid-cols-3 gap-4">
             <div className="space-y-1.5">
               <Label htmlFor="chequeAmount">Cheque (₹)</Label>
@@ -646,6 +614,38 @@ export function DueBillForm({ bill, mode, projects, clients = [], projectBills =
               <p className="text-xs text-red-600">{attachmentError}</p>
             )}
           </div>
+
+          <div className="grid grid-cols-2 gap-4">
+            <div className="space-y-1.5">
+              <Label htmlFor="totalBillAmount">Total Bill Amount (₹)</Label>
+              <Input
+                id="totalBillAmount"
+                type="number"
+                onKeyDown={blockNegativeKeys}
+                min="0"
+                step="0.01"
+                value={form.totalBillAmount}
+                onChange={(e) =>
+                  updateField(
+                    "totalBillAmount",
+                    sanitizeNonNegativeValue(e.target.value)
+                  )
+                }
+                placeholder="e.g. 500000.00"
+              />
+            </div>
+          </div>
+
+          {form.projectId ? (
+            <ProjectBillProgressCards
+              baseEstimationCost={selectedProject?.estimatedCost ?? bill?.project?.estimatedCost ?? null}
+              existingBills={projectBills.filter(
+                (b) => b.projectId === form.projectId
+              )}
+              editingBillId={isEdit ? bill?.id : null}
+              currentBillAmount={Number(form.totalBillAmount) || 0}
+            />
+          ) : null}
 
           <Separator />
 
