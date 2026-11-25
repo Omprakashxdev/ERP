@@ -93,6 +93,7 @@ export async function createDueBill(
         sd: parsed.sd,
         itTds: parsed.itTds,
         receivedAmount,
+        totalBillAmount: parsed.totalBillAmount ?? null,
         billDate: parsed.billDate,
         receiveDate: parsed.receiveDate,
         status,
@@ -385,4 +386,26 @@ export async function getDueBillsSummary(
 
     return Array.from(grouped.values());
   });
+}
+
+export async function getDueBillProjectAmounts(): Promise<
+  ActionResult<
+    {
+      id: string;
+      projectId: string;
+      totalBillAmount: unknown;
+      billAmount: unknown;
+    }[]
+  >
+> {
+  return withPermission("dueBills", "read", async () =>
+    prisma.dueBill.findMany({
+      select: {
+        id: true,
+        projectId: true,
+        totalBillAmount: true,
+        billAmount: true,
+      },
+    })
+  );
 }

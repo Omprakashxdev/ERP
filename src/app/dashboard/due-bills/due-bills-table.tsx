@@ -31,6 +31,7 @@ import {
   MailWarning,
   Paperclip,
 } from "lucide-react";
+import { ProjectBillProgressEntry, resolveBillCertifiedAmount } from "@/lib/project-bill-progress";
 import { useColumnVisibility } from "@/hooks/use-column-visibility";
 import { ColumnVisibilityMenu } from "@/components/ui/column-visibility-menu";
 import type { GridColumnDef } from "@/lib/column-visibility";
@@ -50,6 +51,7 @@ interface DueBillsTableProps {
   }[];
   clients?: { id: string; name: string }[];
   staff?: { id: string; name: string }[];
+  projectBills?: ProjectBillProgressEntry[];
 }
 
 function formatDate(value: Date | string | null | undefined): string {
@@ -102,6 +104,10 @@ const DUE_BILL_COLUMNS: GridColumnDef[] = [
     label: "Bill Date"
   },
   {
+    key: "totalBillAmt",
+    label: "Total Bill Amt"
+  },
+  {
     key: "received",
     label: "Received"
   },
@@ -149,6 +155,7 @@ export function DueBillsTable({
   projects,
   clients,
   staff,
+  projectBills = [],
 }: DueBillsTableProps) {
   const router = useRouter();
   const visibility = useColumnVisibility("due-bills", DUE_BILL_COLUMNS);
@@ -229,6 +236,9 @@ export function DueBillsTable({
                 {visibility.isVisible("billDate") && (
 <TableHead className="whitespace-nowrap">Bill Date</TableHead>
 )}
+                {visibility.isVisible("totalBillAmt") && (
+<TableHead className="whitespace-nowrap text-right">Total Bill</TableHead>
+)}
                 {visibility.isVisible("received") && (
 <TableHead className="whitespace-nowrap text-right">Received</TableHead>
 )}
@@ -294,6 +304,14 @@ export function DueBillsTable({
                   {visibility.isVisible("billDate") && (
 <TableCell className="whitespace-nowrap">
                     {formatDate(row.billDate)}
+                  </TableCell>
+)}
+                  {visibility.isVisible("totalBillAmt") && (
+<TableCell className="whitespace-nowrap text-right font-mono">
+                    {(() => {
+                      const amt = resolveBillCertifiedAmount(row);
+                      return amt > 0 ? formatMoney(amt) : "—";
+                    })()}
                   </TableCell>
 )}
                   {visibility.isVisible("received") && (
@@ -457,6 +475,7 @@ export function DueBillsTable({
           mode="edit"
           projects={projects}
           clients={clients}
+          projectBills={projectBills}
           onClose={() => setSelectedBill(null)}
         />
       )}
@@ -466,6 +485,7 @@ export function DueBillsTable({
           mode="create"
           projects={projects}
           clients={clients}
+          projectBills={projectBills}
           onClose={() => setCreateBillOpen(false)}
         />
       )}

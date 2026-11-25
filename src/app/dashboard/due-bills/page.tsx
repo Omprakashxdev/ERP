@@ -1,7 +1,7 @@
 import { Suspense } from "react";
 import { redirect } from "next/navigation";
 import { auth } from "@/lib/auth";
-import { getDueBills, getDueBillsSummary } from "@/lib/actions/due-bill";
+import { getDueBillProjectAmounts, getDueBills, getDueBillsSummary } from "@/lib/actions/due-bill";
 import { getRegions } from "@/lib/actions/region";
 import { getClients } from "@/lib/actions/client";
 import { getActiveProjectsForSelect, getProjects } from "@/lib/actions/project";
@@ -53,7 +53,7 @@ export default async function DueBillsPage({
     scheme: params.scheme,
   };
 
-  const [dueBillsResult, summaryResult, regionsResult, clientsResult, projectsResult, activeProjectsResult, staffResult] =
+  const [dueBillsResult, summaryResult, regionsResult, clientsResult, projectsResult, activeProjectsResult, staffResult, billAmountsResult] =
     await Promise.all([
       getDueBills(filter, page, pageSize),
       getDueBillsSummary(filter),
@@ -62,6 +62,7 @@ export default async function DueBillsPage({
       getProjects(undefined, 1, 500),
       getActiveProjectsForSelect(),
       getStaff(),
+      getDueBillProjectAmounts(),
     ]);
 
   const rows = dueBillsResult.success ? (dueBillsResult.data?.rows ?? []) : [];
@@ -76,6 +77,9 @@ export default async function DueBillsPage({
     ? (activeProjectsResult.data ?? [])
     : [];
   const staff = staffResult.success ? (staffResult.data ?? []) : [];
+  const projectBills = billAmountsResult.success
+    ? (billAmountsResult.data ?? [])
+    : [];
 
   const totalPages = Math.ceil(total / pageSize);
 
@@ -118,6 +122,7 @@ export default async function DueBillsPage({
           projects={serialize(activeProjects) as { id: string; name: string; clientId?: string | null; estimatedCost?: string | number | null }[]}
           clients={serialize(clients) as { id: string; name: string }[]}
           staff={serialize(staff) as { id: string; name: string }[]}
+          projectBills={serialize(projectBills) as { id: string; projectId: string; totalBillAmount?: string | number | null; billAmount?: string | number | null }[]}
         />
       ) : (
         <Card className="shadow-sm">

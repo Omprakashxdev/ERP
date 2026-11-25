@@ -29,6 +29,7 @@ import {
   FileText,
   MailWarning,
 } from "lucide-react";
+import { ProjectBillProgressEntry, resolveBillCertifiedAmount } from "@/lib/project-bill-progress";
 import { useColumnVisibility } from "@/hooks/use-column-visibility";
 import { ColumnVisibilityMenu } from "@/components/ui/column-visibility-menu";
 import type { GridColumnDef } from "@/lib/column-visibility";
@@ -49,6 +50,7 @@ interface ContractorBillsTableProps {
   clients?: { id: string; name: string }[];
   staff?: { id: string; name: string }[];
   agencyRaBillNumbers?: string[];
+  projectBills?: ProjectBillProgressEntry[];
 }
 
 const statusVariantMap: Record<DueBillStatus, string> = {
@@ -125,6 +127,10 @@ const DUE_BILL_COLUMNS: GridColumnDef[] = [
     label: "Bill Amt"
   },
   {
+    key: "totalBillAmt",
+    label: "Total Bill Amt"
+  },
+  {
     key: "received",
     label: "Received"
   },
@@ -173,6 +179,7 @@ export function ContractorBillsTable({
   clients,
   staff,
   agencyRaBillNumbers = [],
+  projectBills = [],
 }: ContractorBillsTableProps) {
   const router = useRouter();
   const visibility = useColumnVisibility("contractor-bills", DUE_BILL_COLUMNS);
@@ -266,6 +273,9 @@ export function ContractorBillsTable({
                 {visibility.isVisible("billAmt") && (
 <TableHead className="whitespace-nowrap text-right">Bill Amt</TableHead>
 )}
+                {visibility.isVisible("totalBillAmt") && (
+<TableHead className="whitespace-nowrap text-right">Total Bill</TableHead>
+)}
                 {visibility.isVisible("received") && (
 <TableHead className="whitespace-nowrap text-right">Received</TableHead>
 )}
@@ -351,6 +361,14 @@ export function ContractorBillsTable({
                   {visibility.isVisible("billAmt") && (
 <TableCell className="whitespace-nowrap text-right font-mono">
                     {formatMoney(row.billAmount)}
+                  </TableCell>
+)}
+                  {visibility.isVisible("totalBillAmt") && (
+<TableCell className="whitespace-nowrap text-right font-mono">
+                    {(() => {
+                      const amt = resolveBillCertifiedAmount(row);
+                      return amt > 0 ? formatMoney(amt) : "—";
+                    })()}
                   </TableCell>
 )}
                   {visibility.isVisible("received") && (
@@ -492,6 +510,7 @@ export function ContractorBillsTable({
           mode="edit"
           projects={projects}
           clients={clients}
+          projectBills={projectBills}
           agencyRaBillNumbers={agencyRaBillNumbers}
           onClose={() => setSelectedBill(null)}
         />
@@ -502,6 +521,7 @@ export function ContractorBillsTable({
           mode="create"
           projects={projects}
           clients={clients}
+          projectBills={projectBills}
           agencyRaBillNumbers={agencyRaBillNumbers}
           onClose={() => setCreateBillOpen(false)}
         />

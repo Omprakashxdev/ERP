@@ -93,6 +93,7 @@ export async function createContractorBill(
         sd: parsed.sd,
         itTds: parsed.itTds,
         receivedAmount,
+        totalBillAmount: parsed.totalBillAmount ?? null,
         billDate: parsed.billDate,
         receiveDate: parsed.receiveDate,
         status,
@@ -115,7 +116,21 @@ export async function updateContractorBill(
 ): Promise<ActionResult<{ id: string }>> {
   return withPermission("contractorBills", "update", async (user) => {
     const parsed = contractorBillUpdateSchema.parse(input);
-    const { id, ...data } = parsed;
+    const { id } = parsed;
+    // contractorBillUpdateSchema derives via .partial(), but Zod keeps
+    // .default() values (money fields → 0.00) — absent keys would be spread
+    // into the update and clobber stored values. Keep only sent keys.
+    const data: Partial<Omit<typeof parsed, "id">> = {};
+    for (const k of Object.keys(input as Record<string, unknown>)) {
+      const key = k as keyof typeof data;
+      if (
+        (key as string) !== "id" &&
+        parsed[key as keyof typeof parsed] !== undefined
+      ) {
+        (data as Record<string, unknown>)[key] =
+          parsed[key as keyof typeof parsed];
+      }
+    }
     await checkRateLimit(user.id);
 
     const existing = await prisma.contractorBill.findUnique({ where: { id } });
@@ -138,7 +153,11 @@ export async function updateContractorBill(
       sd,
       itTds
     );
-    const status = computeStatus(billAmount, receivedAmount, data.status);
+    const status = computeStatus(
+      billAmount,
+      receivedAmount,
+      data.status ?? existing.status
+    );
 
     const contractorBill = await prisma.contractorBill.update({
       where: { id },
@@ -351,4 +370,26 @@ export async function getContractorBillsSummary(
 
     return Array.from(grouped.values());
   });
+}
+
+export async function getContractorBillProjectAmounts(): Promise<
+  ActionResult<
+    {
+      id: string;
+      projectId: string;
+      totalBillAmount: unknown;
+      billAmount: unknown;
+    }[]
+  >
+> {
+  return withPermission("contractorBills", "read", async () =>
+    prisma.contractorBill.findMany({
+      select: {
+        id: true,
+        projectId: true,
+        totalBillAmount: true,
+        billAmount: true,
+      },
+    })
+  );
 }

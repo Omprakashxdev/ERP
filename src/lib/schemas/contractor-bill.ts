@@ -9,6 +9,7 @@ export const contractorBillCreateSchema = z.object({
   grossAmount: positiveMoney.default(new Prisma.Decimal("0.00")),
   sgst: positiveMoney.default(new Prisma.Decimal("0.00")),
   cgst: positiveMoney.default(new Prisma.Decimal("0.00")),
+  totalBillAmount: positiveMoney.optional().nullable(),
   chequeAmount: positiveMoney.default(new Prisma.Decimal("0.00")),
   sd: positiveMoney.default(new Prisma.Decimal("0.00")),
   itTds: positiveMoney.default(new Prisma.Decimal("0.00")),

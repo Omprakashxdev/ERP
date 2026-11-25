@@ -423,6 +423,7 @@ export async function getActiveProjectsForSelect(): Promise<
       abbreviation: string | null;
       clientId: string;
       estimatedCost: unknown;
+      totalConsultancyFeeApproved: unknown;
       status: string;
     }[]
   >
@@ -436,6 +437,7 @@ export async function getActiveProjectsForSelect(): Promise<
         abbreviation: true,
         clientId: true,
         estimatedCost: true,
+        totalConsultancyFeeApproved: true,
         status: true,
       },
       orderBy: { name: "asc" },

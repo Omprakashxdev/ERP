@@ -898,6 +898,7 @@ model DueBill {
   status          DueBillStatus @default(PENDING)
   remarks         String?
   billCopyPath    String?
+  totalBillAmount Decimal?       @db.Decimal(19, 2)
   createdAt       DateTime      @default(now())
   updatedAt       DateTime      @updatedAt
 
@@ -942,6 +943,7 @@ model ContractorBill {
   status          DueBillStatus @default(PENDING)
   remarks         String?
   billCopyPath    String?
+  totalBillAmount Decimal?       @db.Decimal(19, 2)
   createdAt       DateTime      @default(now())
   updatedAt       DateTime      @updatedAt
 

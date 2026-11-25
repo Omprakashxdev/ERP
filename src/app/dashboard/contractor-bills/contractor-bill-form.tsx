@@ -33,6 +33,9 @@ import { Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { ErrorBanner, useErrorHandler } from "@/components/error-handling";
 import { blockNegativeKeys, sanitizeNonNegativeValue } from "@/lib/non-negative-input";
+import { ProjectBillProgressCards } from "@/components/project-bill-progress-cards";
+import { ProjectBillProgressEntry } from "@/lib/project-bill-progress";
+
 
 interface ContractorBillFormProps {
   bill?: ContractorBillWithComputed;
@@ -42,7 +45,9 @@ interface ContractorBillFormProps {
     name: string;
     clientId?: string | null;
     estimatedCost?: string | number | null;
+    totalConsultancyFeeApproved?: string | number | null;
   }[];
+  projectBills?: ProjectBillProgressEntry[];
   clients?: { id: string; name: string }[];
   agencyRaBillNumbers?: string[];
   onClose: () => void;
@@ -79,6 +84,7 @@ function getInitialForm(bill?: ContractorBillWithComputed, projectId?: string) {
       chequeAmount: "",
       sd: "",
       itTds: "",
+      totalBillAmount: "",
       billDate: "",
       receiveDate: "",
       status: DueBillStatus.PENDING,
@@ -96,6 +102,7 @@ function getInitialForm(bill?: ContractorBillWithComputed, projectId?: string) {
     chequeAmount: toMoneyString(bill.chequeAmount),
     sd: toMoneyString(bill.sd),
     itTds: toMoneyString(bill.itTds),
+    totalBillAmount: toMoneyString(bill.totalBillAmount),
     billDate: toInputDate(bill.billDate),
     receiveDate: toInputDate(bill.receiveDate),
     status: bill.status,
@@ -104,7 +111,7 @@ function getInitialForm(bill?: ContractorBillWithComputed, projectId?: string) {
   };
 }
 
-export function ContractorBillForm({ bill, mode, projects, clients = [], agencyRaBillNumbers = [], onClose }: ContractorBillFormProps) {
+export function ContractorBillForm({ bill, mode, projects, clients = [], agencyRaBillNumbers = [], projectBills = [], onClose }: ContractorBillFormProps) {
   const router = useRouter();
   const isEdit = mode === "edit";
 
@@ -155,6 +162,7 @@ export function ContractorBillForm({ bill, mode, projects, clients = [], agencyR
       chequeAmount: form.chequeAmount || undefined,
       sd: form.sd || undefined,
       itTds: form.itTds || undefined,
+      totalBillAmount: form.totalBillAmount || null,
       billDate: form.billDate || null,
       receiveDate: form.receiveDate || null,
       status: form.status,
@@ -426,6 +434,39 @@ export function ContractorBillForm({ bill, mode, projects, clients = [], agencyR
               />
             </div>
           </div>
+
+          <div className="grid grid-cols-2 gap-4">
+            <div className="space-y-1.5">
+              <Label htmlFor="totalBillAmount">Total Bill Amount (₹)</Label>
+              <Input
+                id="totalBillAmount"
+                type="number"
+                onKeyDown={blockNegativeKeys}
+                min="0"
+                step="0.01"
+                value={form.totalBillAmount}
+                onChange={(e) =>
+                  updateField(
+                    "totalBillAmount",
+                    sanitizeNonNegativeValue(e.target.value)
+                  )
+                }
+                placeholder="e.g. 500000.00"
+              />
+            </div>
+          </div>
+
+          {form.projectId ? (
+            <ProjectBillProgressCards
+              baseEstimationCost={selectedProject?.totalConsultancyFeeApproved ?? bill?.project?.totalConsultancyFeeApproved ?? null}
+              existingBills={projectBills.filter(
+                (b) => b.projectId === form.projectId
+              )}
+              editingBillId={isEdit ? bill?.id : null}
+              currentBillAmount={Number(form.totalBillAmount) || 0}
+              baseMissingHint="Consultancy fee not yet approved on this project"
+            />
+          ) : null}
 
           <div className="grid grid-cols-3 gap-4">
             <div className="space-y-1.5">

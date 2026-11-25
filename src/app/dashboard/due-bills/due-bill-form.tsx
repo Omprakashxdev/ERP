@@ -48,6 +48,9 @@ import { Loader2, Paperclip, Eye, X } from "lucide-react";
 import { toast } from "sonner";
 import { ErrorBanner, useErrorHandler } from "@/components/error-handling";
 import { blockNegativeKeys, sanitizeNonNegativeValue } from "@/lib/non-negative-input";
+import { ProjectBillProgressCards } from "@/components/project-bill-progress-cards";
+import { ProjectBillProgressEntry } from "@/lib/project-bill-progress";
+
 
 interface DueBillFormProps {
   bill?: DueBillWithComputed;
@@ -57,7 +60,9 @@ interface DueBillFormProps {
     name: string;
     clientId?: string | null;
     estimatedCost?: string | number | null;
+    totalConsultancyFeeApproved?: string | number | null;
   }[];
+  projectBills?: ProjectBillProgressEntry[];
   clients?: { id: string; name: string }[];
   onClose: () => void;
 }
@@ -96,6 +101,7 @@ function getInitialForm(bill?: DueBillWithComputed, projectId?: string) {
       chequeAmount: "",
       sd: "",
       itTds: "",
+      totalBillAmount: "",
       billDate: "",
       receiveDate: "",
       remarks: "",
@@ -109,6 +115,7 @@ function getInitialForm(bill?: DueBillWithComputed, projectId?: string) {
     chequeAmount: toMoneyString(bill.chequeAmount),
     sd: toMoneyString(bill.sd),
     itTds: toMoneyString(bill.itTds),
+    totalBillAmount: toMoneyString(bill.totalBillAmount),
     billDate: toInputDate(bill.billDate),
     receiveDate: toInputDate(bill.receiveDate),
     remarks: bill.remarks ?? "",
@@ -116,7 +123,7 @@ function getInitialForm(bill?: DueBillWithComputed, projectId?: string) {
   };
 }
 
-export function DueBillForm({ bill, mode, projects, clients = [], onClose }: DueBillFormProps) {
+export function DueBillForm({ bill, mode, projects, clients = [], projectBills = [], onClose }: DueBillFormProps) {
   const router = useRouter();
   const isEdit = mode === "edit";
 
@@ -225,6 +232,7 @@ export function DueBillForm({ bill, mode, projects, clients = [], onClose }: Due
       chequeAmount: form.chequeAmount || undefined,
       sd: form.sd || undefined,
       itTds: form.itTds || undefined,
+      totalBillAmount: form.totalBillAmount || null,
       billDate: form.billDate || null,
       receiveDate: form.receiveDate || null,
       remarks: emptyToNull(form.remarks),
@@ -420,6 +428,38 @@ export function DueBillForm({ bill, mode, projects, clients = [], onClose }: Due
               />
             </div>
           </div>
+
+          <div className="grid grid-cols-2 gap-4">
+            <div className="space-y-1.5">
+              <Label htmlFor="totalBillAmount">Total Bill Amount (₹)</Label>
+              <Input
+                id="totalBillAmount"
+                type="number"
+                onKeyDown={blockNegativeKeys}
+                min="0"
+                step="0.01"
+                value={form.totalBillAmount}
+                onChange={(e) =>
+                  updateField(
+                    "totalBillAmount",
+                    sanitizeNonNegativeValue(e.target.value)
+                  )
+                }
+                placeholder="e.g. 500000.00"
+              />
+            </div>
+          </div>
+
+          {form.projectId ? (
+            <ProjectBillProgressCards
+              baseEstimationCost={selectedProject?.estimatedCost ?? bill?.project?.estimatedCost ?? null}
+              existingBills={projectBills.filter(
+                (b) => b.projectId === form.projectId
+              )}
+              editingBillId={isEdit ? bill?.id : null}
+              currentBillAmount={Number(form.totalBillAmount) || 0}
+            />
+          ) : null}
 
           <div className="grid grid-cols-3 gap-4">
             <div className="space-y-1.5">

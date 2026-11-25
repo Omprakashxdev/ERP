@@ -1,7 +1,7 @@
 import { Suspense } from "react";
 import { redirect } from "next/navigation";
 import { auth } from "@/lib/auth";
-import { getContractorBills, getContractorBillsSummary } from "@/lib/actions/contractor-bill";
+import { getContractorBillProjectAmounts, getContractorBills, getContractorBillsSummary } from "@/lib/actions/contractor-bill";
 import { getDistinctAgencyRaBillNumbers } from "@/lib/actions/due-bill";
 import { getRegions } from "@/lib/actions/region";
 import { getClients } from "@/lib/actions/client";
@@ -54,7 +54,7 @@ export default async function ContractorBillsPage({
     scheme: params.scheme,
   };
 
-  const [contractorBillsResult, summaryResult, regionsResult, clientsResult, projectsResult, activeProjectsResult, staffResult, raResult] =
+  const [contractorBillsResult, summaryResult, regionsResult, clientsResult, projectsResult, activeProjectsResult, staffResult, raResult, billAmountsResult] =
     await Promise.all([
       getContractorBills(filter, page, pageSize),
       getContractorBillsSummary(filter),
@@ -64,6 +64,7 @@ export default async function ContractorBillsPage({
       getActiveProjectsForSelect(),
       getStaff(),
       getDistinctAgencyRaBillNumbers(),
+      getContractorBillProjectAmounts(),
     ]);
 
   const rows = contractorBillsResult.success ? (contractorBillsResult.data?.rows ?? []) : [];
@@ -79,6 +80,9 @@ export default async function ContractorBillsPage({
     : [];
   const staff = staffResult.success ? (staffResult.data ?? []) : [];
   const agencyRaBillNumbers = raResult.success ? (raResult.data ?? []) : [];
+  const projectBills = billAmountsResult.success
+    ? (billAmountsResult.data ?? [])
+    : [];
 
   const totalPages = Math.ceil(total / pageSize);
 
@@ -121,6 +125,7 @@ export default async function ContractorBillsPage({
           projects={serialize(activeProjects) as { id: string; name: string; clientId?: string | null; estimatedCost?: string | number | null }[]}
           clients={serialize(clients) as { id: string; name: string }[]}
           staff={serialize(staff) as { id: string; name: string }[]}
+          projectBills={serialize(projectBills) as { id: string; projectId: string; totalBillAmount?: string | number | null; billAmount?: string | number | null }[]}
           agencyRaBillNumbers={agencyRaBillNumbers}
         />
       ) : (

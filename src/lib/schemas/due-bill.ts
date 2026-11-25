@@ -9,6 +9,7 @@ export const dueBillCreateSchema = z.object({
   grossAmount: positiveMoney.optional(),
   sgst: positiveMoney.optional(),
   cgst: positiveMoney.optional(),
+  totalBillAmount: positiveMoney.optional().nullable(),
   chequeAmount: positiveMoney.default(new Prisma.Decimal("0.00")),
   sd: positiveMoney.default(new Prisma.Decimal("0.00")),
   itTds: positiveMoney.default(new Prisma.Decimal("0.00")),
