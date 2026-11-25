@@ -157,6 +157,7 @@ describe("due-bill actions — safe create defaults and edit preservation", () =
       grossAmount: dec("100000"),
       sgst: dec("9000"),
       cgst: dec("9000"),
+      igst: dec("0"),
       chequeAmount: dec("50000"),
       sd: dec("0"),
       itTds: dec("0"),
@@ -205,7 +206,7 @@ describe("agency bills UI — removed fields absent from form/table/filters", ()
   it("form has no Gross/GST/Net/Status inputs or auto-calc leftovers", () => {
     const src = readSrc("src/app/dashboard/due-bills/due-bill-form.tsx");
     expect(src).not.toMatch(
-      /grossAmount|sgst|cgst|calcNinePercentGst|form\.status|htmlFor="status"|id="status"/
+      /grossAmount|calcNinePercentGst|form\.status|htmlFor="status"|id="status"/
     );
     expect(src).not.toMatch(/billAmount|pendingAmount/);
     // remaining fields still present

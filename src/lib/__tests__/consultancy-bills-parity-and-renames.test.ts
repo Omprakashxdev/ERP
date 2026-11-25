@@ -119,14 +119,12 @@ describe("Points 19-21 UI source assertions", () => {
     expect(table).toContain("Consultancy Bill No.");
   });
 
-  it("Consultancy Bills removed Status/Gross/SGST/CGST inputs and old summary cards", () => {
+  it("Consultancy Bills removed Status/Gross inputs and old summary cards", () => {
     const form = read(
       "src/app/dashboard/contractor-bills/contractor-bill-form.tsx"
     );
     expect(form).not.toContain('htmlFor="status"');
     expect(form).not.toContain('htmlFor="grossAmount"');
-    expect(form).not.toContain('htmlFor="sgst"');
-    expect(form).not.toContain('htmlFor="cgst"');
     expect(form).not.toContain("Fill 9% GST");
     expect(form).not.toContain(">Bill amount<");
     expect(form).not.toContain(">Pending<");

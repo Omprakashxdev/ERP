@@ -114,6 +114,7 @@ export interface SourceDueBill {
   grossAmount: Decimal;
   sgst: Decimal;
   cgst: Decimal;
+  igst: Decimal;
   billAmount: Decimal;
   chequeAmount: Decimal;
   sd: Decimal;
@@ -381,7 +382,7 @@ export function reconcileProject(
   let outstandingTotal = new Decimal("0.00");
 
   for (const bill of dueBills) {
-    const computedBillAmount = d(bill.grossAmount).plus(d(bill.sgst)).plus(d(bill.cgst));
+    const computedBillAmount = d(bill.grossAmount).plus(d(bill.igst)).plus(d(bill.sgst)).plus(d(bill.cgst));
     const computedReceivedAmount = d(bill.chequeAmount).plus(d(bill.sd)).plus(d(bill.itTds));
 
     // Contradictory stored vs computed values
@@ -389,13 +390,13 @@ export function reconcileProject(
       discrepancies.push({
         code: DiscrepancyCode.CONTRADICTORY_PAYMENT_DETAILS,
         severity: "CRITICAL",
-        message: "Stored billAmount does not match computed gross + SGST + CGST.",
+        message: "Stored billAmount does not match computed gross + IGST + SGST + CGST.",
         projectId: project.id,
         sourceModel: "DueBill",
         sourceRecordIds: [bill.id],
         comparedValues: {
           storedBillAmount: { value: bill.billAmount.toString(), source: "DueBill.billAmount" },
-          computedBillAmount: { value: computedBillAmount.toString(), source: "gross + sgst + cgst" },
+          computedBillAmount: { value: computedBillAmount.toString(), source: "gross + igst + sgst + cgst" },
         },
         explanation:
           "The stored invoice total differs from the arithmetic sum of its components. This may indicate a data integrity issue.",
@@ -426,7 +427,7 @@ export function reconcileProject(
     }
 
     // GST ambiguity: if gross > 0 and both sgst and cgst are 0, flag ambiguity
-    if (gt(bill.grossAmount, new Decimal("0")) && eq(bill.sgst, new Decimal("0")) && eq(bill.cgst, new Decimal("0"))) {
+    if (gt(bill.grossAmount, new Decimal("0")) && eq(bill.sgst, new Decimal("0")) && eq(bill.cgst, new Decimal("0")) && eq(bill.igst, new Decimal("0"))) {
       ambiguousGstData = true;
       discrepancies.push({
         code: DiscrepancyCode.MISSING_AMBIGUOUS_SOURCE_DATA,
@@ -439,6 +440,7 @@ export function reconcileProject(
           grossAmount: { value: bill.grossAmount.toString(), source: "DueBill.grossAmount" },
           sgst: { value: bill.sgst.toString(), source: "DueBill.sgst" },
           cgst: { value: bill.cgst.toString(), source: "DueBill.cgst" },
+          igst: { value: String(bill.igst ?? 0), source: "DueBill.igst" },
         },
         explanation:
           "GST components are zero despite a positive gross amount. Verify whether the invoice is GST-exempt or whether tax data is missing.",

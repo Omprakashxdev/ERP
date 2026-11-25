@@ -64,7 +64,7 @@ Tracks project finances. Fields: project, miscExp, staffExp, totalProjectCost, c
 Filter by region, client, status. Supports bulk import and export.
 
 ### Agency Bills (/dashboard/due-bills)
-Tracks billing lifecycle. Fields: project, scheme, grossAmount, sgst, cgst, billAmount, chequeAmount, sd, itTds, receivedAmount, billDate, receiveDate, status.
+Tracks billing lifecycle. Fields: project, scheme, grossAmount, sgst, cgst, igst, billAmount, chequeAmount, sd, itTds, receivedAmount, billDate, receiveDate, status.
 Statuses: PENDING, PARTIAL, PAID, ON_HOLD, CANCELLED.
 Filter by project, region, client, status, scheme.
 

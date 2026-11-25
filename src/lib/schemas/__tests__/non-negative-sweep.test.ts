@@ -50,7 +50,7 @@ describe("non-negative schema sweep — module schemas", () => {
       name: "due-bill",
       schema: dueBillCreateSchema,
       valid: { projectId: CUID, scheme: "Main" },
-      fields: ["grossAmount", "sgst", "cgst", "chequeAmount", "sd", "itTds"],
+      fields: ["grossAmount", "sgst", "cgst", "igst", "chequeAmount", "sd", "itTds"],
     },
     {
       name: "fund-flow",

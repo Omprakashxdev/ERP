@@ -9,6 +9,7 @@ import {
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Printer, Loader2 } from "lucide-react";
+import { computeInvoiceTotals } from "@/lib/invoice-tax";
 
 interface InvoiceData {
   id: string;
@@ -16,6 +17,8 @@ interface InvoiceData {
   grossAmount: number;
   sgst: number;
   cgst: number;
+  igst: number;
+  totalBillAmount?: number | null;
   billAmount: number;
   chequeAmount: number;
   sd: number;
@@ -73,7 +76,14 @@ export function InvoiceDialog({
   const [printing, setPrinting] = useState(false);
 
   const invoiceNo = generateInvoiceNumber(bill);
-  const pendingAmount = Number(bill.billAmount) - Number(bill.receivedAmount);
+  const baseAmount = bill.totalBillAmount ?? bill.grossAmount;
+  const { grandTotal } = computeInvoiceTotals({
+    baseAmount,
+    igst: bill.igst,
+    sgst: bill.sgst,
+    cgst: bill.cgst,
+  });
+  const pendingAmount = grandTotal - Number(bill.receivedAmount);
 
   function handlePrint() {
     setPrinting(true);
@@ -159,16 +169,17 @@ export function InvoiceDialog({
       <tr><th>Description</th><th class="right">Amount (Rs.)</th></tr>
     </thead>
     <tbody>
-      <tr><td>Consultancy Fee - Scheme: ${bill.scheme}</td><td class="right">${formatMoney(bill.grossAmount)}</td></tr>
-      <tr><td>SGST (9%)</td><td class="right">${formatMoney(bill.sgst)}</td></tr>
-      <tr><td>CGST (9%)</td><td class="right">${formatMoney(bill.cgst)}</td></tr>
+      <tr><td>Consultancy Fee - Scheme: ${bill.scheme}</td><td class="right">${formatMoney(baseAmount)}</td></tr>
+      <tr><td>SGST</td><td class="right">${formatMoney(bill.sgst)}</td></tr>
+      <tr><td>CGST</td><td class="right">${formatMoney(bill.cgst)}</td></tr>
+      <tr><td>IGST</td><td class="right">${formatMoney(bill.igst)}</td></tr>
     </tbody>
     <tfoot>
-      <tr><td>Total Bill Amount</td><td class="right">Rs. ${formatMoney(bill.billAmount)}</td></tr>
+      <tr><td>Total Bill Amount</td><td class="right">Rs. ${formatMoney(grandTotal)}</td></tr>
     </tfoot>
   </table>
   <div class="summary-box">
-    <div class="summary-card"><div class="summary-label">Bill Amount</div><div class="summary-value">Rs. ${formatMoney(bill.billAmount)}</div></div>
+    <div class="summary-card"><div class="summary-label">Bill Amount</div><div class="summary-value">Rs. ${formatMoney(grandTotal)}</div></div>
     <div class="summary-card"><div class="summary-label">Received</div><div class="summary-value received">Rs. ${formatMoney(bill.receivedAmount)}</div></div>
     <div class="summary-card"><div class="summary-label">Pending</div><div class="summary-value pending">Rs. ${formatMoney(pendingAmount)}</div></div>
   </div>
@@ -231,7 +242,7 @@ export function InvoiceDialog({
             </div>
             <div className="border-t pt-2 flex justify-between text-sm">
               <span className="text-zinc-500">Bill Amount</span>
-              <span className="font-mono font-bold">Rs.{formatMoney(bill.billAmount)}</span>
+              <span className="font-mono font-bold">Rs.{formatMoney(grandTotal)}</span>
             </div>
             <div className="flex justify-between text-sm">
               <span className="text-zinc-500">Received</span>

@@ -25,13 +25,15 @@ function computeBillAmounts(
   grossAmount: Decimal,
   sgst: Decimal,
   cgst: Decimal,
+  igst: Decimal,
   chequeAmount: Decimal,
   sd: Decimal,
   itTds: Decimal
 ) {
   const billAmount = new Decimal(grossAmount.toString())
     .plus(sgst.toString())
-    .plus(cgst.toString());
+    .plus(cgst.toString())
+    .plus(igst.toString());
   const receivedAmount = new Decimal(chequeAmount.toString())
     .plus(sd.toString())
     .plus(itTds.toString());
@@ -74,6 +76,7 @@ export async function createContractorBill(
       parsed.grossAmount ?? new Decimal(0),
       parsed.sgst ?? new Decimal(0),
       parsed.cgst ?? new Decimal(0),
+      parsed.igst ?? new Decimal(0),
       parsed.chequeAmount,
       parsed.sd,
       parsed.itTds
@@ -88,6 +91,7 @@ export async function createContractorBill(
         grossAmount: parsed.grossAmount ?? new Decimal(0),
         sgst: parsed.sgst ?? new Decimal(0),
         cgst: parsed.cgst ?? new Decimal(0),
+        igst: parsed.igst ?? new Decimal(0),
         billAmount,
         chequeAmount: parsed.chequeAmount,
         sd: parsed.sd,
@@ -141,6 +145,7 @@ export async function updateContractorBill(
     const grossAmount = data.grossAmount ?? existing.grossAmount;
     const sgst = data.sgst ?? existing.sgst;
     const cgst = data.cgst ?? existing.cgst;
+    const igst = data.igst ?? existing.igst;
     const chequeAmount = data.chequeAmount ?? existing.chequeAmount;
     const sd = data.sd ?? existing.sd;
     const itTds = data.itTds ?? existing.itTds;
@@ -149,6 +154,7 @@ export async function updateContractorBill(
       grossAmount,
       sgst,
       cgst,
+      igst,
       chequeAmount,
       sd,
       itTds

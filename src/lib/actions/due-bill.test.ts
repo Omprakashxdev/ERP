@@ -110,6 +110,7 @@ describe("updateDueBill", () => {
       grossAmount: dec("100000"),
       sgst: dec("9000"),
       cgst: dec("9000"),
+      igst: dec("0"),
       chequeAmount: dec("50000"),
       sd: dec("0"),
       itTds: dec("0"),

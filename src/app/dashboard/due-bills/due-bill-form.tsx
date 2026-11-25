@@ -102,6 +102,9 @@ function getInitialForm(bill?: DueBillWithComputed, projectId?: string) {
       sd: "",
       itTds: "",
       totalBillAmount: "",
+      igst: "",
+      sgst: "",
+      cgst: "",
       billDate: "",
       receiveDate: "",
       remarks: "",
@@ -116,6 +119,9 @@ function getInitialForm(bill?: DueBillWithComputed, projectId?: string) {
     sd: toMoneyString(bill.sd),
     itTds: toMoneyString(bill.itTds),
     totalBillAmount: toMoneyString(bill.totalBillAmount),
+    igst: toMoneyString(bill.igst),
+    sgst: toMoneyString(bill.sgst),
+    cgst: toMoneyString(bill.cgst),
     billDate: toInputDate(bill.billDate),
     receiveDate: toInputDate(bill.receiveDate),
     remarks: bill.remarks ?? "",
@@ -161,6 +167,12 @@ export function DueBillForm({ bill, mode, projects, clients = [], projectBills =
     const itTds = Number(form.itTds) || 0;
     return cheque + sd + itTds;
   }, [form.chequeAmount, form.sd, form.itTds]);
+
+  const invoiceTotal =
+    (Number(form.totalBillAmount) || 0) +
+    (Number(form.igst) || 0) +
+    (Number(form.sgst) || 0) +
+    (Number(form.cgst) || 0);
 
   function updateField<K extends keyof typeof form>(
     key: K,
@@ -233,6 +245,9 @@ export function DueBillForm({ bill, mode, projects, clients = [], projectBills =
       sd: form.sd || undefined,
       itTds: form.itTds || undefined,
       totalBillAmount: form.totalBillAmount || null,
+      igst: form.igst || undefined,
+      sgst: form.sgst || undefined,
+      cgst: form.cgst || undefined,
       billDate: form.billDate || null,
       receiveDate: form.receiveDate || null,
       remarks: emptyToNull(form.remarks),
@@ -635,6 +650,66 @@ export function DueBillForm({ bill, mode, projects, clients = [], projectBills =
               />
             </div>
           </div>
+
+          <div className="grid grid-cols-3 gap-4">
+            <div className="space-y-1.5">
+              <Label htmlFor="igst">IGST (₹)</Label>
+              <Input
+                id="igst"
+                type="number"
+                onKeyDown={blockNegativeKeys}
+                min="0"
+                step="0.01"
+                value={form.igst}
+                onChange={(e) =>
+                  updateField("igst", sanitizeNonNegativeValue(e.target.value))
+                }
+                placeholder="0.00"
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <Label htmlFor="sgst">SGST (₹)</Label>
+              <Input
+                id="sgst"
+                type="number"
+                onKeyDown={blockNegativeKeys}
+                min="0"
+                step="0.01"
+                value={form.sgst}
+                onChange={(e) =>
+                  updateField("sgst", sanitizeNonNegativeValue(e.target.value))
+                }
+                placeholder="0.00"
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <Label htmlFor="cgst">CGST (₹)</Label>
+              <Input
+                id="cgst"
+                type="number"
+                onKeyDown={blockNegativeKeys}
+                min="0"
+                step="0.01"
+                value={form.cgst}
+                onChange={(e) =>
+                  updateField("cgst", sanitizeNonNegativeValue(e.target.value))
+                }
+                placeholder="0.00"
+              />
+            </div>
+          </div>
+
+          <p className="text-[11px] text-zinc-500">
+            Invoice total (incl. GST):{" "}
+            <span className="font-mono font-medium text-zinc-700">
+              ₹{invoiceTotal.toLocaleString("en-IN", {
+                minimumFractionDigits: 2,
+                maximumFractionDigits: 2,
+              })}
+            </span>
+          </p>
 
           {form.projectId ? (
             <ProjectBillProgressCards

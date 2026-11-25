@@ -356,6 +356,7 @@ export async function getFundFlowByProjectId(
         grossAmount: bill.grossAmount,
         sgst: bill.sgst,
         cgst: bill.cgst,
+        igst: bill.igst,
         billAmount: bill.billAmount,
         chequeAmount: bill.chequeAmount,
         sd: bill.sd,
