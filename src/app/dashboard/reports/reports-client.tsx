@@ -22,10 +22,11 @@ import {
 } from "@/components/ui/select";
 import { Loader2, FileBarChart, Calendar, Download, RotateCcw } from "lucide-react";
 import { runReportAction } from "@/lib/actions/reports";
+import { buildReportCsv } from "@/lib/report-csv";
 import { ReportFilterParams } from "@/lib/reports";
 import { toast } from "sonner";
 import { ErrorBanner, useErrorHandler } from "@/components/error-handling";
-import { formatDateIST, toInputDateIST } from "@/lib/date-utils";
+import { formatDateIST } from "@/lib/date-utils";
 
 interface ReportCategoryInfo {
   id: string;
@@ -141,20 +142,7 @@ export function ReportsClient({
 
   const handleExport = useCallback(() => {
     if (!result || result.rows.length === 0) return;
-    const headers = result.columns.join(",");
-    const csvRows = result.rows.map((row) =>
-      result.columns
-        .map((col) => {
-          const val = row[col];
-          if (val === null || val === undefined) return "";
-          if (val instanceof Date) return toInputDateIST(val);
-          const str = String(val).replace(/"/g, '""');
-          return str.includes(",") || str.includes("\n") ? `"${str}"` : str;
-        })
-        .join(",")
-    );
-    // UTF-8 BOM so Microsoft Excel renders Gujarati/Unicode correctly.
-    const csv = "\uFEFF" + [headers, ...csvRows].join("\n");
+    const csv = buildReportCsv(result.columns, result.rows);
     const blob = new Blob([csv], { type: "text/csv;charset=utf-8" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
@@ -451,17 +439,23 @@ export function ReportsClient({
                       <TableRow key={i}>
                         {result.columns.map((col) => {
                           const val = row[col];
+                          const display =
+                            val === null || val === undefined
+                              ? "—"
+                              : val instanceof Date
+                                ? formatDateIST(val)
+                                : typeof val === "number"
+                                  ? val.toLocaleString("en-IN", {
+                                      minimumFractionDigits: Number.isInteger(val) ? 0 : 2,
+                                    })
+                                  : String(val);
                           return (
-                            <TableCell key={col} className="whitespace-nowrap">
-                              {val === null || val === undefined
-                                ? "—"
-                                : val instanceof Date
-                                  ? formatDateIST(val)
-                                  : typeof val === "number"
-                                    ? val.toLocaleString("en-IN", {
-                                        minimumFractionDigits: Number.isInteger(val) ? 0 : 2,
-                                      })
-                                    : String(val)}
+                            <TableCell
+                              key={col}
+                              className="max-w-[16rem] truncate"
+                              title={display}
+                            >
+                              {display}
                             </TableCell>
                           );
                         })}

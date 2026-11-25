@@ -1186,31 +1186,157 @@ async function runFundFlowSummary(_params?: { dateFrom?: Date; dateTo?: Date }) 
   };
 }
 
+function yesNoLabel(value: boolean | null | undefined): string {
+  return value ? "Yes" : "No";
+}
+
+function fileDisplayName(path: string | null | undefined): string {
+  if (!path) return "\u2014";
+  const base = path.split("/").filter(Boolean).pop();
+  return base ?? "\u2014";
+}
+
+function tenderAttachmentList(
+  attachments:
+    | { category: string; fileName: string; label: string | null }[]
+    | null
+    | undefined,
+  category: "ATTACHMENT_COPY" | "DOCUMENT"
+): string {
+  const names = (attachments ?? [])
+    .filter((a) => a.category === category)
+    .map((a) => (category === "DOCUMENT" ? a.label || a.fileName : a.fileName));
+  return names.length > 0 ? names.join(", ") : "\u2014";
+}
+
 async function runTenderApplied(_params?: { dateFrom?: Date; dateTo?: Date }) {
   const tenders = await prisma.tender.findMany({
-    include: { client: { select: { id: true, name: true, abbreviation: true } } },
+    include: {
+      client: { select: { id: true, name: true, abbreviation: true } },
+      concernAuthority: { select: { name: true } },
+      attachments: {
+        select: { category: true, fileName: true, label: true },
+      },
+    },
     take: 500,
     orderBy: { tenderDate: "desc" },
   });
   return {
-    columns: ["Date", "Tender Name", "Tender ID", "Client", "Department", "State", "City", "Platform", "Work Type", "Tender Fee Instrument Number", "EMD Instrument Number", "Security Deposit Amount (₹)", "Security Deposit Date", "Security Deposit Mode", "Security Deposit Instrument Number", "Security Deposit EMD Return & Collection Date"],
+    columns: [
+      "Tender Date",
+      "Tender Name",
+      "Tender ID",
+      "Tender Status",
+      "Department",
+      "Client",
+      "State",
+      "City",
+      "Platform",
+      "Concerned Authority",
+      "Work Name",
+      "Work Type",
+      "Service Type",
+      "Pre-bid Meeting Date",
+      "Pre-bid Meeting Attended",
+      "Pre-bid Meeting Details",
+      "Bidding Last Date",
+      "Date of Opening",
+      "Tender Fee Amount (\u20B9)",
+      "Tender Fee Date",
+      "Tender Fee Mode",
+      "Tender Fee Instrument Number",
+      "EMD Amount (\u20B9)",
+      "EMD Date",
+      "EMD Mode",
+      "EMD Instrument Number",
+      "EMD Return & Collection Date",
+      "Security Deposit Amount (\u20B9)",
+      "Security Deposit Date",
+      "Security Deposit Mode",
+      "Security Deposit Instrument Number",
+      "Security Deposit EMD Return & Collection Date",
+      "Attachment Copy",
+      "Advertisement Copy",
+      "Rates Copy",
+      "Additional Documents",
+      "Remarks",
+      "L1 Contractor",
+      "L1 City",
+      "L1 Amount (\u20B9)",
+      "L1 Stage Document",
+      "L2 Contractor",
+      "L2 City",
+      "L2 Amount (\u20B9)",
+      "L2 Stage Document",
+      "L3 Contractor",
+      "L3 City",
+      "L3 Amount (\u20B9)",
+      "L3 Stage Document",
+      "Price Comparison",
+      "Negotiation Meeting Date",
+      "Negotiation Meeting Attended",
+      "Negotiation Meeting Details",
+    ],
     rows: tenders.map((t) => ({
-      Date: t.tenderDate,
+      "Tender Date": t.tenderDate,
       "Tender Name": t.name,
-      "Tender ID": t.tenderId ?? "—",
-      Client: t.client?.name ?? "—",
-      Department: t.department ?? "—",
-      State: t.state ?? "—",
-      City: t.city ?? "—",
-      Platform: t.platform ?? "—",
-      "Work Type": t.workType ?? "—",
-      "Tender Fee Instrument Number": t.tenderFeeInstrumentNumber ?? "—",
-      "EMD Instrument Number": t.emdInstrumentNumber ?? "—",
-      "Security Deposit Amount (₹)": t.securityDepositAmount ? Number(t.securityDepositAmount) : "—",
-      "Security Deposit Date": t.securityDepositDate ?? "—",
-      "Security Deposit Mode": t.securityDepositMode ?? "—",
-      "Security Deposit Instrument Number": t.securityDepositInstrumentNumber ?? "—",
-      "Security Deposit EMD Return & Collection Date": t.securityDepositAmountDate ?? "—",
+      "Tender ID": t.tenderId ?? "\u2014",
+      "Tender Status": t.status,
+      Department: t.department ?? "\u2014",
+      Client: t.client?.name ?? "\u2014",
+      State: t.state ?? "\u2014",
+      City: t.city ?? "\u2014",
+      Platform: t.platform ?? "\u2014",
+      "Concerned Authority": t.concernAuthority?.name ?? "\u2014",
+      "Work Name": t.workName ?? "\u2014",
+      "Work Type": t.workType ?? "\u2014",
+      "Service Type": t.serviceType ?? "\u2014",
+      "Pre-bid Meeting Date": t.preBidMeetingDate ?? "\u2014",
+      "Pre-bid Meeting Attended": yesNoLabel(t.preBidMeetingAttended),
+      "Pre-bid Meeting Details": t.preBidMeetingDetails ?? "\u2014",
+      "Bidding Last Date": t.biddingLastDate ?? "\u2014",
+      "Date of Opening": t.dateOfOpening ?? "\u2014",
+      "Tender Fee Amount (\u20B9)":
+        t.tenderFeeAmount != null ? Number(t.tenderFeeAmount) : "\u2014",
+      "Tender Fee Date": t.tenderFeeDate ?? "\u2014",
+      "Tender Fee Mode": t.tenderFeeMode ?? "\u2014",
+      "Tender Fee Instrument Number": t.tenderFeeInstrumentNumber ?? "\u2014",
+      "EMD Amount (\u20B9)": t.emdAmount != null ? Number(t.emdAmount) : "\u2014",
+      "EMD Date": t.emdDate ?? "\u2014",
+      "EMD Mode": t.emdMode ?? "\u2014",
+      "EMD Instrument Number": t.emdInstrumentNumber ?? "\u2014",
+      "EMD Return & Collection Date": t.emdReturnCollectionDate ?? "\u2014",
+      "Security Deposit Amount (\u20B9)":
+        t.securityDepositAmount != null
+          ? Number(t.securityDepositAmount)
+          : "\u2014",
+      "Security Deposit Date": t.securityDepositDate ?? "\u2014",
+      "Security Deposit Mode": t.securityDepositMode ?? "\u2014",
+      "Security Deposit Instrument Number":
+        t.securityDepositInstrumentNumber ?? "\u2014",
+      "Security Deposit EMD Return & Collection Date":
+        t.securityDepositAmountDate ?? "\u2014",
+      "Attachment Copy": tenderAttachmentList(t.attachments, "ATTACHMENT_COPY"),
+      "Advertisement Copy": fileDisplayName(t.advertisementCopyPath),
+      "Rates Copy": fileDisplayName(t.ratesCopyPath),
+      "Additional Documents": tenderAttachmentList(t.attachments, "DOCUMENT"),
+      Remarks: t.remarks ?? "\u2014",
+      "L1 Contractor": t.l1ContractorName ?? "\u2014",
+      "L1 City": t.l1City ?? "\u2014",
+      "L1 Amount (\u20B9)": t.l1Amount != null ? Number(t.l1Amount) : "\u2014",
+      "L1 Stage Document": fileDisplayName(t.l1DocumentPath),
+      "L2 Contractor": t.l2ContractorName ?? "\u2014",
+      "L2 City": t.l2City ?? "\u2014",
+      "L2 Amount (\u20B9)": t.l2Amount != null ? Number(t.l2Amount) : "\u2014",
+      "L2 Stage Document": fileDisplayName(t.l2DocumentPath),
+      "L3 Contractor": t.l3ContractorName ?? "\u2014",
+      "L3 City": t.l3City ?? "\u2014",
+      "L3 Amount (\u20B9)": t.l3Amount != null ? Number(t.l3Amount) : "\u2014",
+      "L3 Stage Document": fileDisplayName(t.l3DocumentPath),
+      "Price Comparison": t.priceComparison ?? "\u2014",
+      "Negotiation Meeting Date": t.negotiationMeetingDate ?? "\u2014",
+      "Negotiation Meeting Attended": yesNoLabel(t.negotiationMeetingAttended),
+      "Negotiation Meeting Details": t.negotiationMeeting ?? "\u2014",
     })),
     summary: { "Total tenders": tenders.length },
   };
