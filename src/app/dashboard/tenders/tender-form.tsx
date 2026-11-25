@@ -34,7 +34,8 @@ import {
 } from "@/lib/actions/tender";
 import type { MasterData } from "@/lib/master-data";
 import { FileUploadField } from "@/components/ui/file-upload-field";
-import { Eye, Loader2, Paperclip, X } from "lucide-react";
+import { ChevronDown, Eye, Loader2, Paperclip, X } from "lucide-react";
+import { formatLinkedTaskDisplayTitle } from "@/lib/linked-task-title";
 import { toast } from "sonner";
 import { ErrorBanner, useErrorHandler } from "@/components/error-handling";
 import { blockNegativeKeys, sanitizeNonNegativeValue } from "@/lib/non-negative-input";
@@ -466,7 +467,7 @@ export function TenderForm({ tender, mode, masters, onClose }: TenderFormProps) 
 
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="sm:max-w-3xl max-h-[90vh] overflow-hidden flex flex-col">
+      <DialogContent className="sm:max-w-4xl max-h-[90vh] overflow-hidden flex flex-col">
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
           <DialogDescription>{description}</DialogDescription>
@@ -474,12 +475,12 @@ export function TenderForm({ tender, mode, masters, onClose }: TenderFormProps) 
 
         <form
           onSubmit={handleSubmit}
-          className="flex flex-col overflow-hidden"
+          className="flex flex-col flex-1 min-h-0 overflow-hidden"
         >
           <Tabs
             value={activeTab}
             onValueChange={(v) => setActiveTab(v ?? "details")}
-            className="flex-1 overflow-hidden"
+            className="flex flex-col flex-1 min-h-0 overflow-hidden"
           >
             <TabsList className="grid w-full grid-cols-4">
               <TabsTrigger value="details">Details</TabsTrigger>
@@ -490,9 +491,9 @@ export function TenderForm({ tender, mode, masters, onClose }: TenderFormProps) 
 
             <TabsContent
               value="details"
-              className="max-h-[55vh] overflow-y-auto py-4"
+              className="flex-1 min-h-0 overflow-y-auto py-4 pr-1"
             >
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 sm:items-end">
                 <div className="space-y-1.5 sm:col-span-2">
                   <Label htmlFor="name">Tender name</Label>
                   <Textarea
@@ -516,7 +517,7 @@ export function TenderForm({ tender, mode, masters, onClose }: TenderFormProps) 
                       updateField("status", v as TenderStatus)
                     }
                   >
-                    <SelectTrigger id="status">
+                    <SelectTrigger id="status" className="w-full">
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
@@ -555,7 +556,7 @@ export function TenderForm({ tender, mode, masters, onClose }: TenderFormProps) 
                       value={form.department}
                       onValueChange={(v) => updateField("department", v ?? "")}
                     >
-                      <SelectTrigger id="department">
+                      <SelectTrigger id="department" className="w-full">
                         <SelectValue placeholder="Select department" />
                       </SelectTrigger>
                       <SelectContent>
@@ -584,7 +585,7 @@ export function TenderForm({ tender, mode, masters, onClose }: TenderFormProps) 
                       updateField("clientId", v === "none" || !v ? "" : v)
                     }
                   >
-                    <SelectTrigger id="clientId">
+                    <SelectTrigger id="clientId" className="w-full">
                       <SelectValue placeholder="Select client">
                         {(v: string) =>
                           v === "none" || !v
@@ -620,7 +621,7 @@ export function TenderForm({ tender, mode, masters, onClose }: TenderFormProps) 
                         updateField("state", next);
                       }}
                     >
-                      <SelectTrigger id="state">
+                      <SelectTrigger id="state" className="w-full">
                         <SelectValue placeholder="Select state">
                           {(value: string) => value || "Select state"}
                         </SelectValue>
@@ -654,7 +655,7 @@ export function TenderForm({ tender, mode, masters, onClose }: TenderFormProps) 
                       value={form.city}
                       onValueChange={(v) => updateField("city", v ?? "")}
                     >
-                      <SelectTrigger id="city">
+                      <SelectTrigger id="city" className="w-full">
                         <SelectValue placeholder="Select city">
                           {(value: string) => value || "Select city"}
                         </SelectValue>
@@ -683,7 +684,7 @@ export function TenderForm({ tender, mode, masters, onClose }: TenderFormProps) 
                       value={form.platform}
                       onValueChange={(v) => updateField("platform", v ?? "")}
                     >
-                      <SelectTrigger id="platform">
+                      <SelectTrigger id="platform" className="w-full">
                         <SelectValue placeholder="Select platform" />
                       </SelectTrigger>
                       <SelectContent>
@@ -745,7 +746,7 @@ export function TenderForm({ tender, mode, masters, onClose }: TenderFormProps) 
                       value={form.workName}
                       onValueChange={(v) => updateField("workName", v || "")}
                     >
-                      <SelectTrigger id="workName">
+                      <SelectTrigger id="workName" className="w-full">
                         <SelectValue placeholder="Select work category" />
                       </SelectTrigger>
                       <SelectContent>
@@ -773,7 +774,7 @@ export function TenderForm({ tender, mode, masters, onClose }: TenderFormProps) 
                       updateField("workType", v === "none" ? "" : (v || ""))
                     }
                   >
-                    <SelectTrigger id="workType">
+                    <SelectTrigger id="workType" className="w-full">
                       <SelectValue placeholder="Select type from Type Master" />
                     </SelectTrigger>
                     <SelectContent>
@@ -830,9 +831,9 @@ export function TenderForm({ tender, mode, masters, onClose }: TenderFormProps) 
 
             <TabsContent
               value="timeline"
-              className="max-h-[55vh] overflow-y-auto py-4"
+              className="flex-1 min-h-0 overflow-y-auto py-4 pr-1"
             >
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 sm:items-end">
                 <div className="space-y-1.5">
                   <Label htmlFor="preBidMeetingDate">Pre-bid meeting date</Label>
                   <Input
@@ -1191,7 +1192,7 @@ export function TenderForm({ tender, mode, masters, onClose }: TenderFormProps) 
 
             <TabsContent
               value="comparison"
-              className="max-h-[55vh] overflow-y-auto py-4"
+              className="flex-1 min-h-0 overflow-y-auto py-4 pr-1"
             >
               <div className="space-y-6">
                 {[
@@ -1228,9 +1229,9 @@ export function TenderForm({ tender, mode, masters, onClose }: TenderFormProps) 
 
             <TabsContent
               value="documents"
-              className="max-h-[55vh] overflow-y-auto py-4"
+              className="flex-1 min-h-0 overflow-y-auto py-4 pr-1"
             >
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 sm:items-end">
                 <div className="space-y-1.5 sm:col-span-2">
                   <FileUploadField
                     id="tender-advertisement"
@@ -1371,7 +1372,7 @@ export function TenderForm({ tender, mode, masters, onClose }: TenderFormProps) 
 
           <Separator className="my-4" />
 
-          {isEdit && <TenderLinkedTasksPanel tenderId={tender!.id} />}
+          {isEdit && <TenderLinkedTasksPanel tenderId={tender!.id} tenderName={tender!.name} />}
 
           <ErrorBanner error={error} onAskAi={(e) => askAi(e, mode === "create" ? "Creating tender" : "Editing tender")} askingAi={askingAi} aiResponse={aiResponse} />
 
@@ -1397,11 +1398,18 @@ export function TenderForm({ tender, mode, masters, onClose }: TenderFormProps) 
   );
 }
 
-/** Lists the deadline follow-up tasks already linked to this tender. */
-function TenderLinkedTasksPanel({ tenderId }: { tenderId: string }) {
+/** Collapsible list of the deadline follow-up tasks linked to this tender. */
+function TenderLinkedTasksPanel({
+  tenderId,
+  tenderName,
+}: {
+  tenderId: string;
+  tenderName: string;
+}) {
   const [tasks, setTasks] = useState<
     { id: string; title: string; status: string; dueDate: string | Date | null; assignedTo: { name: string } | null }[] | null
   >(null);
+  const [open, setOpen] = useState(false);
 
   useEffect(() => {
     getTenderLinkedTasks(tenderId).then((res) => {
@@ -1412,26 +1420,56 @@ function TenderLinkedTasksPanel({ tenderId }: { tenderId: string }) {
   if (!tasks || tasks.length === 0) return null;
 
   return (
-    <div className="space-y-1.5 rounded-md border border-zinc-200 bg-zinc-50 p-3">
-      <Label className="text-xs">Linked follow-up tasks</Label>
-      <ul className="space-y-1">
-        {tasks.map((t) => (
-          <li key={t.id} className="flex items-center gap-2 text-sm">
-            <span className="font-medium">{t.title}</span>
-            <span className="text-xs text-zinc-500">
-              {t.dueDate
-                ? `due ${new Date(t.dueDate).toLocaleDateString("en-IN")}`
-                : "no date"}
-              {" · "}
-              {t.status.replace(/_/g, " ").toLowerCase()}
-              {t.assignedTo?.name ? ` · ${t.assignedTo.name}` : ""}
-            </span>
-          </li>
-        ))}
-      </ul>
-      <p className="text-xs text-zinc-500">
-        Track progress and approval in the Tasks module.
-      </p>
+    <div className="rounded-md border border-zinc-200 bg-zinc-50">
+      <button
+        type="button"
+        onClick={() => setOpen((o) => !o)}
+        aria-expanded={open}
+        className="flex w-full items-center justify-between gap-2 px-3 py-2 text-left"
+      >
+        <span className="flex items-center gap-2 text-xs font-medium">
+          Linked follow-up tasks
+          <span className="rounded-full bg-zinc-200 px-1.5 py-0.5 text-[10px] font-semibold text-zinc-700">
+            {tasks.length}
+          </span>
+        </span>
+        <span className="flex items-center gap-1.5 text-xs text-zinc-500">
+          Track in Tasks
+          <ChevronDown
+            className={`h-3.5 w-3.5 transition-transform ${open ? "rotate-180" : ""}`}
+          />
+        </span>
+      </button>
+      {open && (
+        <div className="border-t border-zinc-200 px-3 py-2">
+          <ul className="max-h-48 space-y-1 overflow-y-auto pr-1">
+            {tasks.map((t) => (
+              <li
+                key={t.id}
+                className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-sm"
+              >
+                <span
+                  className="min-w-0 flex-1 truncate font-medium"
+                  title={t.title}
+                >
+                  {formatLinkedTaskDisplayTitle(t.title, tenderName)}
+                </span>
+                <span className="whitespace-nowrap text-xs text-zinc-500">
+                  {t.dueDate
+                    ? `due ${new Date(t.dueDate).toLocaleDateString("en-IN")}`
+                    : "no date"}
+                  {" · "}
+                  {t.status.replace(/_/g, " ").toLowerCase()}
+                  {t.assignedTo?.name ? ` · ${t.assignedTo.name}` : ""}
+                </span>
+              </li>
+            ))}
+          </ul>
+          <p className="pt-1.5 text-xs text-zinc-500">
+            Track progress and approval in the Tasks module.
+          </p>
+        </div>
+      )}
     </div>
   );
 }
