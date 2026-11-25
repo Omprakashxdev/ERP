@@ -120,7 +120,7 @@ export async function updateContractorBill(
 
     const existing = await prisma.contractorBill.findUnique({ where: { id } });
     if (!existing) {
-      throw new Error("Contractor bill not found");
+      throw new Error("Consultancy bill not found");
     }
 
     const grossAmount = data.grossAmount ?? existing.grossAmount;

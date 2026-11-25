@@ -86,14 +86,14 @@ export default async function ContractorBillsPage({
     <div className="mx-auto max-w-7xl space-y-6">
       <ModuleHeader
         icon={FileText}
-        title="Contractor Bills Status"
+        title="Consultancy Bills Status"
         description="Consultancy billing lifecycle and collection tracking"
         reportCategory="contractor-bills"
         totalCount={total}
         countLabel="Bills"
       >
         <ContractorBillsViewToggle currentView={view} />
-        <BulkImportDialog module="contractorBills" moduleLabel="Contractor Bills" />
+        <BulkImportDialog module="contractorBills" moduleLabel="Consultancy Bills" />
       </ModuleHeader>
 
 
@@ -127,7 +127,7 @@ export default async function ContractorBillsPage({
         <Card className="shadow-sm">
           <CardContent className="flex flex-col items-center justify-center py-16 text-center">
             <FileSpreadsheet className="h-12 w-12 text-zinc-300" />
-            <h3 className="mt-4 text-lg font-medium">Failed to load Contractor Bills</h3>
+            <h3 className="mt-4 text-lg font-medium">Failed to load Consultancy Bills</h3>
             <p className="mt-1 max-w-sm text-sm text-zinc-500">
               {contractorBillsResult.error ?? "An unexpected error occurred."}
             </p>

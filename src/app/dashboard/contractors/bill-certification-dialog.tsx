@@ -59,14 +59,14 @@ export function BillCertificationDialog({ contractor, onClose }: BillCertificati
     <Dialog open onOpenChange={onClose}>
       <DialogContent className="max-w-2xl max-h-[90vh] overflow-auto print:max-w-none print:max-h-none print:overflow-visible">
         <DialogHeader className="print:hidden">
-          <DialogTitle>Contractor Bill Certification</DialogTitle>
+          <DialogTitle>Consultancy Bill Certification</DialogTitle>
         </DialogHeader>
 
         <div className="rounded-lg border border-zinc-200 bg-white p-8 print:border-0 print:p-0">
           <div className="mb-8 text-center">
             <h1 className="text-xl font-bold uppercase tracking-wide">SAEC Consultancy</h1>
             <p className="text-xs text-zinc-500">Consulting Engineers & Project Managers</p>
-            <h2 className="mt-4 text-base font-semibold underline">Contractor Bill Certification</h2>
+            <h2 className="mt-4 text-base font-semibold underline">Consultancy Bill Certification</h2>
           </div>
 
           <div className="mb-6 flex justify-between text-sm">

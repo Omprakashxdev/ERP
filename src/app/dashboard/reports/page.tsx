@@ -25,7 +25,7 @@ const CATEGORY_TO_ROUTE: Record<string, { label: string; href: string }> = {
   "vehicle-log-book": { label: "Vehicle Log Book", href: "/dashboard/vehicle-log-book" },
   assets: { label: "Property", href: "/dashboard/property" },
   "due-bills": { label: "Agency Bills", href: "/dashboard/due-bills" },
-  "contractor-bills": { label: "Contractor Bills", href: "/dashboard/contractor-bills" },
+  "contractor-bills": { label: "Consultancy Bills", href: "/dashboard/contractor-bills" },
   "fund-flow": { label: "Fund Flow", href: "/dashboard/fund-flow" },
   tenders: { label: "Tenders", href: "/dashboard/tenders" },
   "payment-schedules": { label: "Payment Schedules", href: "/dashboard/payment-schedules" },

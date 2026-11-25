@@ -131,7 +131,7 @@ export const REPORT_DEFINITIONS: ReportDefinition[] = [
 {
     id: "contractorbills-summary",
     category: "contractor-bills",
-    title: "Contractor Bills Summary Report",
+    title: "Consultancy Bills Summary Report",
     description: "Client wise, project wise, division wise, region wise",
     groupBy: ["client", "project", "division", "region"],
   },
@@ -525,7 +525,7 @@ export const REPORT_CATEGORIES: { id: ReportCategory; label: string; icon: strin
   { id: "vehicle-log-book", label: "Vehicle Log Book", icon: "Car" },
   { id: "assets", label: "Property", icon: "Box" },
   { id: "due-bills", label: "Agency Bills", icon: "FileText" },
-  { id: "contractor-bills", label: "Contractor Bills", icon: "FileText" },
+  { id: "contractor-bills", label: "Consultancy Bills", icon: "FileText" },
   { id: "fund-flow", label: "Fund Flow", icon: "Landmark" },
   { id: "tenders", label: "Tenders", icon: "ClipboardList" },
   { id: "payment-schedules", label: "Payment Schedules", icon: "CalendarDays" },

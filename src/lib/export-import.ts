@@ -59,7 +59,7 @@ export const MODULE_EXPORT_CONFIGS: Record<string, ModuleExportConfig> = {
     relationFields: ["project"],
   },
   contractorBills: {
-    label: "Contractor Bills",
+    label: "Consultancy Bills",
     model: "contractorBill",
     excludedFields: [],
     dateFields: ["billDate", "receiveDate"],

@@ -38,7 +38,7 @@ const navigationItems = [
   { label: "Dashboard", href: "/dashboard", icon: LayoutDashboard },
   { label: "Fund Flow", href: "/dashboard/fund-flow", icon: Landmark },
   { label: "Agency Bills", href: "/dashboard/due-bills", icon: FileText },
-  { label: "Contractor Bills", href: "/dashboard/contractor-bills", icon: FileText },
+  { label: "Consultancy Bills", href: "/dashboard/contractor-bills", icon: FileText },
   { label: "WIP", href: "/dashboard/wip", icon: Hammer },
   { label: "Clients", href: "/dashboard/masters?tab=clients", icon: Users },
   { label: "Masters", href: "/dashboard/masters", icon: Database },

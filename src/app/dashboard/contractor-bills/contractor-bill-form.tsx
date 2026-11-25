@@ -197,15 +197,15 @@ export function ContractorBillForm({ bill, mode, projects, clients = [], agencyR
       setSubmitting(false);
     }
 
-    toast.success(mode === "create" ? "Contractor bill created successfully" : "Contractor bill updated successfully");
+    toast.success(mode === "create" ? "Consultancy bill created successfully" : "Consultancy bill updated successfully");
     router.refresh();
     onClose();
   }
 
-  const title = isEdit ? "Edit bill" : "New bill";
+  const title = isEdit ? "Edit Consultancy Bill" : "New Consultancy Bill";
   const description = isEdit
-    ? "Update billing and receipt details."
-    : "Add a new bill against a project.";
+    ? "Update consultancy billing and receipt details."
+    : "Add a new consultancy bill against a project.";
 
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
@@ -519,7 +519,7 @@ export function ContractorBillForm({ bill, mode, projects, clients = [], agencyR
             </div>
           </div>
 
-          <ErrorBanner error={error} onAskAi={(e) => askAi(e, mode === "create" ? "Creating contractor bill" : "Editing contractor bill")} askingAi={askingAi} aiResponse={aiResponse} />
+          <ErrorBanner error={error} onAskAi={(e) => askAi(e, mode === "create" ? "Creating consultancy bill" : "Editing consultancy bill")} askingAi={askingAi} aiResponse={aiResponse} />
 
           <div className="flex justify-end gap-2">
             <Button
@@ -534,7 +534,7 @@ export function ContractorBillForm({ bill, mode, projects, clients = [], agencyR
               {submitting && (
                 <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
               )}
-              {isEdit ? "Save Changes" : "Create Contractor Bill"}
+              {isEdit ? "Save Changes" : "Create Consultancy Bill"}
             </Button>
           </div>
         </form>

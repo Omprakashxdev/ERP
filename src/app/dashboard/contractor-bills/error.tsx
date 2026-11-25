@@ -13,7 +13,7 @@ export default function ContractorBillsError({
   reset: () => void;
 }) {
   useEffect(() => {
-    console.error("Contractor Bills page error:", error);
+    console.error("Consultancy Bills page error:", error);
   }, [error]);
 
   return (
@@ -23,7 +23,7 @@ export default function ContractorBillsError({
           <AlertCircle className="h-12 w-12 text-red-300" />
           <h3 className="mt-4 text-lg font-medium">Something went wrong</h3>
           <p className="mt-1 max-w-sm text-sm text-zinc-500">
-            {error.message ?? "Failed to load Contractor Bills."}
+            {error.message ?? "Failed to load Consultancy Bills."}
           </p>
           <Button className="mt-4" onClick={reset}>
             Try again

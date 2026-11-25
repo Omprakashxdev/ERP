@@ -27,7 +27,7 @@ export async function generateReminderLetter(
       },
     });
 
-    if (!bill) throw new Error("Contractor bill not found");
+    if (!bill) throw new Error("Consultancy bill not found");
 
     const pendingAmount = Number(bill.billAmount) - Number(bill.receivedAmount);
     const daysPending = bill.billDate
@@ -79,7 +79,7 @@ export async function generateReminderLetter(
     const task = await prisma.task.create({
       data: {
         title: `Reminder: ${bill.scheme} - ${bill.project.name}`,
-        description: `Follow up on pending contractor bill for ${bill.project.client.name} - ${bill.project.name}. Bill amount: ₹${Number(bill.billAmount).toLocaleString("en-IN")}, Pending: ₹${pendingAmount.toLocaleString("en-IN")}, Pending for ${daysPending} days. Reminder letter generated on ${new Date().toLocaleDateString("en-IN")}.`,
+        description: `Follow up on pending consultancy bill for ${bill.project.client.name} - ${bill.project.name}. Bill amount: ₹${Number(bill.billAmount).toLocaleString("en-IN")}, Pending: ₹${pendingAmount.toLocaleString("en-IN")}, Pending for ${daysPending} days. Reminder letter generated on ${new Date().toLocaleDateString("en-IN")}.`,
         status: "OPEN",
         priority: daysPending > 180 ? "CRITICAL" : daysPending > 90 ? "HIGH" : "MEDIUM",
         assignedToId: staffId,

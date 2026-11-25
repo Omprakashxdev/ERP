@@ -170,7 +170,7 @@ export async function updateAiAllowedRoles(
 const moduleLabels: Record<string, string> = {
   fundFlow: "Fund Flow",
   dueBills: "Agency Bills",
-  contractorBills: "Contractor Bills",
+  contractorBills: "Consultancy Bills",
   wip: "Work in Progress",
   contractors: "Contractors",
   tenders: "Tenders",

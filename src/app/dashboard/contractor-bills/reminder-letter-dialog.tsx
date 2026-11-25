@@ -76,7 +76,7 @@ export function ReminderLetterDialog({ bill, onClose }: ReminderLetterDialogProp
     <Dialog open onOpenChange={onClose}>
       <DialogContent className="max-w-2xl max-h-[90vh] overflow-auto print:max-w-none print:max-h-none print:overflow-visible">
         <DialogHeader className="print:hidden">
-          <DialogTitle>Contractor Bill Reminder Letter</DialogTitle>
+          <DialogTitle>Consultancy Bill Reminder Letter</DialogTitle>
         </DialogHeader>
 
         <div className="rounded-lg border border-zinc-200 bg-white p-8 print:border-0 print:p-0">

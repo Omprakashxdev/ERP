@@ -9,7 +9,7 @@ const labelMap: Record<string, string> = {
   dashboard: "Dashboard",
   "fund-flow": "Fund Flow",
   "due-bills": "Agency Bills",
-  "contractor-bills": "Contractor Bills",
+  "contractor-bills": "Consultancy Bills",
   wip: "Work in Progress",
   contractors: "Contractors",
   tenders: "Tenders",

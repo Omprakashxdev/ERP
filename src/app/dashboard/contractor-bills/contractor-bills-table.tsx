@@ -205,7 +205,7 @@ export function ContractorBillsTable({
   return (
     <div className="space-y-4">
       <div className="flex items-center justify-between">
-        <h2 className="text-sm font-medium text-zinc-600">Contractor Bills records</h2>
+        <h2 className="text-sm font-medium text-zinc-600">Consultancy Bills records</h2>
         <ColumnVisibilityMenu columns={DUE_BILL_COLUMNS} visibility={visibility} />
         <Button size="sm" onClick={() => setCreateBillOpen(true)}>
           <Plus className="mr-1.5 h-3.5 w-3.5" />
@@ -217,7 +217,7 @@ export function ContractorBillsTable({
         <Card className="shadow-sm">
           <CardContent className="flex flex-col items-center justify-center py-16 text-center">
             <FileSpreadsheet className="h-12 w-12 text-zinc-300" />
-            <h3 className="mt-4 text-lg font-medium">No Contractor Bill records</h3>
+            <h3 className="mt-4 text-lg font-medium">No Consultancy Bill records</h3>
             <p className="mt-1 max-w-sm text-sm text-zinc-500 mb-4">
               Add a bill to start tracking consultancy billing status.
             </p>
