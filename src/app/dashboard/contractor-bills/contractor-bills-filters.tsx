@@ -2,7 +2,6 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { DueBillStatus } from "@prisma/client";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import {
@@ -33,7 +32,6 @@ export function ContractorBillsFilters({
   const [regionId, setRegionId] = useState(initialFilter.regionId ?? "");
   const [clientId, setClientId] = useState(initialFilter.clientId ?? "");
   const [projectId, setProjectId] = useState(initialFilter.projectId ?? "");
-  const [status, setStatus] = useState(initialFilter.status ?? "");
   const [scheme, setScheme] = useState(initialFilter.scheme ?? "");
 
   function buildQueryString(): string {
@@ -42,7 +40,6 @@ export function ContractorBillsFilters({
     if (regionId) params.set("regionId", regionId);
     if (clientId) params.set("clientId", clientId);
     if (projectId) params.set("projectId", projectId);
-    if (status) params.set("status", status);
     if (scheme.trim()) params.set("scheme", scheme.trim());
     return params.toString() ? `?${params.toString()}` : "";
   }
@@ -57,7 +54,6 @@ export function ContractorBillsFilters({
     setRegionId("");
     setClientId("");
     setProjectId("");
-    setStatus("");
     setScheme("");
     router.push("/dashboard/contractor-bills");
   }
@@ -131,23 +127,6 @@ export function ContractorBillsFilters({
             {projects.map((project) => (
               <SelectItem key={project.id} value={project.id}>
                 {project.name}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-      </div>
-
-      <div className="flex min-w-32 flex-col gap-1.5">
-        <label className="text-xs font-medium text-zinc-600" htmlFor="contractor-bills-status">Status</label>
-        <Select value={status} onValueChange={(v) => setStatus(v ?? "")}>
-          <SelectTrigger id="contractor-bills-status" className="w-full min-w-32" size="sm">
-            <SelectValue placeholder="All statuses" />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="">All statuses</SelectItem>
-            {Object.values(DueBillStatus).map((s) => (
-              <SelectItem key={s} value={s}>
-                {s.toLowerCase().replace(/_/g, " ")}
               </SelectItem>
             ))}
           </SelectContent>

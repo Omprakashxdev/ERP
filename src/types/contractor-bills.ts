@@ -1,6 +1,7 @@
 import { Decimal } from "@prisma/client/runtime/library";
 import {
   ContractorBill,
+  ContractorBillAttachment,
   DueBillStatus,
   Project,
   Client,
@@ -8,6 +9,7 @@ import {
 } from "@prisma/client";
 
 export type ContractorBillListRow = ContractorBill & {
+  attachments: ContractorBillAttachment[];
   project: Project & {
     client: Client;
     region: Region;

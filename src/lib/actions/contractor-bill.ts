@@ -71,9 +71,9 @@ export async function createContractorBill(
     await checkRateLimit(user.id);
 
     const { billAmount, receivedAmount } = computeBillAmounts(
-      parsed.grossAmount,
-      parsed.sgst,
-      parsed.cgst,
+      parsed.grossAmount ?? new Decimal(0),
+      parsed.sgst ?? new Decimal(0),
+      parsed.cgst ?? new Decimal(0),
       parsed.chequeAmount,
       parsed.sd,
       parsed.itTds
@@ -85,9 +85,9 @@ export async function createContractorBill(
         projectId: parsed.projectId,
         scheme: parsed.scheme,
         raBillNumber: parsed.raBillNumber,
-        grossAmount: parsed.grossAmount,
-        sgst: parsed.sgst,
-        cgst: parsed.cgst,
+        grossAmount: parsed.grossAmount ?? new Decimal(0),
+        sgst: parsed.sgst ?? new Decimal(0),
+        cgst: parsed.cgst ?? new Decimal(0),
         billAmount,
         chequeAmount: parsed.chequeAmount,
         sd: parsed.sd,
@@ -214,6 +214,7 @@ export async function getContractorBills(
               region: true,
             },
           },
+          attachments: true,
         },
         orderBy: { billDate: "desc" },
         skip: (page - 1) * pageSize,
@@ -255,6 +256,7 @@ export async function getContractorBillById(
             region: true,
           },
         },
+        attachments: true,
       },
     });
 

@@ -399,7 +399,7 @@ export function DueBillForm({ bill, mode, projects, clients = [], projectBills =
             </div>
 
             <div className="space-y-1.5">
-              <Label htmlFor="raBillNumber">RA Bill Number</Label>
+              <Label htmlFor="raBillNumber">Agency RA Bill Number</Label>
               <Input
                 id="raBillNumber"
                 value={form.raBillNumber}

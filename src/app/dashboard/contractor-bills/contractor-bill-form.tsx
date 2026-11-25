@@ -1,12 +1,11 @@
 "use client";
 
-import { calcNinePercentGst } from "@/lib/contractor-bill-calc";
 import { formatMoney } from "@/lib/format-money";
 import { resolveClientAfterProjectPick } from "@/lib/project-picker";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { DueBillStatus, ContractorBillWithComputed } from "@/types/contractor-bills";
+import { ContractorBillWithComputed } from "@/types/contractor-bills";
 import { buildContractorRaBillOptions } from "@/lib/queries/contractor-bills";
 import {
   Dialog,
@@ -27,9 +26,26 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Separator } from "@/components/ui/separator";
-import { FileUploadField } from "@/components/ui/file-upload-field";
+import { documentDisplayName } from "@/components/ui/file-upload-field";
 import { createContractorBill, updateContractorBill } from "@/lib/actions/contractor-bill";
-import { Loader2 } from "lucide-react";
+import {
+  addContractorBillAttachments,
+  listContractorBillAttachments,
+  removeContractorBillAttachment,
+} from "@/lib/actions/contractor-bill-attachments";
+import {
+  CONTRACTOR_BILL_ATTACHMENT_ACCEPT,
+  CONTRACTOR_BILL_ATTACHMENT_MODULE,
+  ContractorBillAttachmentItem,
+} from "@/lib/contractor-bill-attachments";
+import {
+  QueuedAttachmentCopy,
+  queueAttachmentCopies,
+  toQueuedAttachment,
+  uploadAttachmentCopies,
+} from "@/lib/tender-attachment-copy";
+import { withBasePath } from "@/lib/base-path";
+import { Loader2, Paperclip, Eye, X } from "lucide-react";
 import { toast } from "sonner";
 import { ErrorBanner, useErrorHandler } from "@/components/error-handling";
 import { blockNegativeKeys, sanitizeNonNegativeValue } from "@/lib/non-negative-input";
@@ -72,22 +88,24 @@ function emptyToNull(value: string): string | null {
   return value.trim() || null;
 }
 
+function formatFileSize(bytes: number): string {
+  if (bytes >= 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+  if (bytes >= 1024) return `${Math.round(bytes / 1024)} KB`;
+  return `${bytes} B`;
+}
+
 function getInitialForm(bill?: ContractorBillWithComputed, projectId?: string) {
   if (!bill) {
     return {
       projectId: projectId ?? "",
       scheme: "",
       raBillNumber: "",
-      grossAmount: "",
-      sgst: "",
-      cgst: "",
       chequeAmount: "",
       sd: "",
       itTds: "",
       totalBillAmount: "",
       billDate: "",
       receiveDate: "",
-      status: DueBillStatus.PENDING,
       remarks: "",
       billCopyPath: "",
     };
@@ -96,16 +114,12 @@ function getInitialForm(bill?: ContractorBillWithComputed, projectId?: string) {
     projectId: bill.projectId,
     scheme: bill.scheme,
     raBillNumber: bill.raBillNumber ?? "",
-    grossAmount: toMoneyString(bill.grossAmount),
-    sgst: toMoneyString(bill.sgst),
-    cgst: toMoneyString(bill.cgst),
     chequeAmount: toMoneyString(bill.chequeAmount),
     sd: toMoneyString(bill.sd),
     itTds: toMoneyString(bill.itTds),
     totalBillAmount: toMoneyString(bill.totalBillAmount),
     billDate: toInputDate(bill.billDate),
     receiveDate: toInputDate(bill.receiveDate),
-    status: bill.status,
     remarks: bill.remarks ?? "",
     billCopyPath: bill.billCopyPath ?? "",
   };
@@ -127,12 +141,21 @@ export function ContractorBillForm({ bill, mode, projects, clients = [], agencyR
   const [submitting, setSubmitting] = useState(false);
   const { error, setError, askAi, askingAi, aiResponse } = useErrorHandler();
 
-  const billAmount = useMemo(() => {
-    const gross = Number(form.grossAmount) || 0;
-    const sgst = Number(form.sgst) || 0;
-    const cgst = Number(form.cgst) || 0;
-    return gross + sgst + cgst;
-  }, [form.grossAmount, form.sgst, form.cgst]);
+  const [attachmentQueue, setAttachmentQueue] = useState<QueuedAttachmentCopy[]>(
+    []
+  );
+  const [savedAttachments, setSavedAttachments] = useState<
+    ContractorBillAttachmentItem[]
+  >([]);
+  const [attachmentError, setAttachmentError] = useState<string | null>(null);
+  const attachmentInputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (!bill?.id) return;
+    listContractorBillAttachments(bill.id).then((res) => {
+      if (res.success) setSavedAttachments(res.data?.attachments ?? []);
+    });
+  }, [bill?.id]);
 
   const receivedAmount = useMemo(() => {
     const cheque = Number(form.chequeAmount) || 0;
@@ -141,10 +164,6 @@ export function ContractorBillForm({ bill, mode, projects, clients = [], agencyR
     return cheque + sd + itTds;
   }, [form.chequeAmount, form.sd, form.itTds]);
 
-  const pendingAmount = useMemo(() => {
-    return Math.max(0, billAmount - receivedAmount);
-  }, [billAmount, receivedAmount]);
-
   function updateField<K extends keyof typeof form>(
     key: K,
     value: (typeof form)[K]
@@ -152,20 +171,72 @@ export function ContractorBillForm({ bill, mode, projects, clients = [], agencyR
     setForm((prev) => ({ ...prev, [key]: value }));
   }
 
+  function handleAttachmentSelect(e: React.ChangeEvent<HTMLInputElement>) {
+    const picked = Array.from(e.target.files ?? []);
+    e.target.value = "";
+    if (picked.length === 0) return;
+    const { accepted, rejected } = queueAttachmentCopies(
+      attachmentQueue,
+      picked
+    );
+    if (accepted.length > 0) {
+      setAttachmentQueue((prev) => [
+        ...prev,
+        ...accepted.map(toQueuedAttachment),
+      ]);
+    }
+    setAttachmentError(
+      rejected.length > 0
+        ? rejected.map((r) => `${r.name}: ${r.reason}`).join(" ")
+        : null
+    );
+  }
+
+  function removeQueuedAttachment(key: string) {
+    setAttachmentQueue((prev) => prev.filter((f) => f.key !== key));
+  }
+
+  async function handleRemoveSavedAttachment(attachmentId: string) {
+    const res = await removeContractorBillAttachment(attachmentId);
+    if (res.success) {
+      setSavedAttachments((prev) => prev.filter((a) => a.id !== attachmentId));
+      toast.success("Certificate copy removed");
+    } else {
+      toast.error(res.error ?? "Could not remove certificate copy");
+    }
+  }
+
+  async function uploadQueuedAttachments(contractorBillId: string) {
+    return uploadAttachmentCopies(contractorBillId, attachmentQueue, {
+      upload: async (queued) => {
+        const formData = new FormData();
+        formData.append("file", queued.file);
+        formData.append("module", CONTRACTOR_BILL_ATTACHMENT_MODULE);
+        const res = await fetch(withBasePath("/api/upload"), {
+          method: "POST",
+          body: formData,
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error ?? "Upload failed");
+        return {
+          path: data.path as string,
+          filename: (data.filename as string) ?? queued.name,
+        };
+      },
+      link: (id, rows) => addContractorBillAttachments(id, rows),
+    });
+  }
+
   function buildPayload() {
     const base = {
       scheme: form.scheme.trim(),
       raBillNumber: emptyToNull(form.raBillNumber),
-      grossAmount: form.grossAmount || undefined,
-      sgst: form.sgst || undefined,
-      cgst: form.cgst || undefined,
       chequeAmount: form.chequeAmount || undefined,
       sd: form.sd || undefined,
       itTds: form.itTds || undefined,
       totalBillAmount: form.totalBillAmount || null,
       billDate: form.billDate || null,
       receiveDate: form.receiveDate || null,
-      status: form.status,
       remarks: emptyToNull(form.remarks),
       billCopyPath: emptyToNull(form.billCopyPath),
     };
@@ -195,6 +266,21 @@ export function ContractorBillForm({ bill, mode, projects, clients = [], agencyR
         setError(result.error ?? "Failed to save bill.");
         toast.error(result.error ?? "Failed to save bill.");
         return;
+      }
+
+      const savedBillId = isEdit ? bill?.id : result.data?.id;
+      if (savedBillId && attachmentQueue.length > 0) {
+        const outcome = await uploadQueuedAttachments(savedBillId);
+        if (outcome.failed.length > 0) {
+          toast.warning(
+            `Bill saved, but ${outcome.failed.length} certificate cop${
+              outcome.failed.length > 1 ? "ies" : "y"
+            } could not be uploaded: ${outcome.failed
+              .map((f) => f.name)
+              .join(", ")}. Retry from Edit bill.`
+          );
+        }
+        setAttachmentQueue([]);
       }
     } catch (err) {
       const msg = err instanceof Error ? err.message : "An unexpected error occurred.";
@@ -289,15 +375,15 @@ export function ContractorBillForm({ bill, mode, projects, clients = [], agencyR
           )}
 
           <div className="space-y-1.5">
-            <Label htmlFor="projectEstimatedCost">Project Estimated Cost (₹)</Label>
+            <Label htmlFor="totalConsultancyFeeApproved">Total Consultancy Fee Approved (₹)</Label>
             <div
-              id="projectEstimatedCost"
+              id="totalConsultancyFeeApproved"
               className="flex h-9 items-center rounded-lg border border-zinc-200 bg-zinc-50 px-3 text-sm text-zinc-700"
             >
               {isEdit
-                ? formatMoney(bill?.project?.estimatedCost ?? null)
+                ? formatMoney(bill?.project?.totalConsultancyFeeApproved ?? null)
                 : selectedProject
-                  ? formatMoney(selectedProject.estimatedCost ?? null)
+                  ? formatMoney(selectedProject.totalConsultancyFeeApproved ?? null)
                   : "—"}
             </div>
           </div>
@@ -315,7 +401,7 @@ export function ContractorBillForm({ bill, mode, projects, clients = [], agencyR
             </div>
 
             <div className="space-y-1.5">
-              <Label htmlFor="raBillNumber">RA Bill Number</Label>
+              <Label htmlFor="raBillNumber">Consultancy Bill Number</Label>
               <Select
                 value={form.raBillNumber || "__none"}
                 onValueChange={(v) =>
@@ -323,7 +409,9 @@ export function ContractorBillForm({ bill, mode, projects, clients = [], agencyR
                 }
               >
                 <SelectTrigger id="raBillNumber" className="w-full">
-                  <SelectValue placeholder="Select RA bill number" />
+                  <SelectValue placeholder="Select bill number">
+                    {(value: string) => (value === "__none" ? "None" : value)}
+                  </SelectValue>
                 </SelectTrigger>
                 <SelectContent>
                   {buildContractorRaBillOptions(
@@ -332,25 +420,6 @@ export function ContractorBillForm({ bill, mode, projects, clients = [], agencyR
                   ).map((o) => (
                     <SelectItem key={o.value} value={o.value} disabled={o.disabled}>
                       {o.label}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-
-            <div className="space-y-1.5">
-              <Label htmlFor="status">Status</Label>
-              <Select
-                value={form.status}
-                onValueChange={(v) => updateField("status", v as DueBillStatus)}
-              >
-                <SelectTrigger id="status">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {Object.values(DueBillStatus).map((s) => (
-                    <SelectItem key={s} value={s}>
-                      {s.toLowerCase().replace(/_/g, " ")}
                     </SelectItem>
                   ))}
                 </SelectContent>
@@ -374,63 +443,6 @@ export function ContractorBillForm({ bill, mode, projects, clients = [], agencyR
                 type="date"
                 value={form.receiveDate}
                 onChange={(e) => updateField("receiveDate", e.target.value)}
-              />
-            </div>
-          </div>
-
-          <div className="grid grid-cols-4 gap-4">
-            <div className="space-y-1.5">
-              <Label htmlFor="grossAmount">Gross (₹)</Label>
-              <Input
-                id="grossAmount"
-                type="number"
-                    onKeyDown={blockNegativeKeys}
-                    min="0"
-                step="0.01"
-                value={form.grossAmount}
-                onChange={(e) => updateField("grossAmount", sanitizeNonNegativeValue(e.target.value))}
-              />
-            </div>
-
-            <div className="flex items-end">
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                className="h-9 w-full text-xs"
-                title="Fill SGST and CGST at 9% of Gross each, as per the Excel format"
-                onClick={() => {
-                  const gst = calcNinePercentGst(Number(form.grossAmount) || 0);
-                  setForm((prev) => ({ ...prev, sgst: gst, cgst: gst }));
-                }}
-              >
-                Fill 9% GST
-              </Button>
-            </div>
-
-            <div className="space-y-1.5">
-              <Label htmlFor="sgst">SGST (₹)</Label>
-              <Input
-                id="sgst"
-                type="number"
-                    onKeyDown={blockNegativeKeys}
-                    min="0"
-                step="0.01"
-                value={form.sgst}
-                onChange={(e) => updateField("sgst", sanitizeNonNegativeValue(e.target.value))}
-              />
-            </div>
-
-            <div className="space-y-1.5">
-              <Label htmlFor="cgst">CGST (₹)</Label>
-              <Input
-                id="cgst"
-                type="number"
-                    onKeyDown={blockNegativeKeys}
-                    min="0"
-                step="0.01"
-                value={form.cgst}
-                onChange={(e) => updateField("cgst", sanitizeNonNegativeValue(e.target.value))}
               />
             </div>
           </div>
@@ -487,13 +499,139 @@ export function ContractorBillForm({ bill, mode, projects, clients = [], agencyR
             />
           </div>
 
-          <FileUploadField
-            id="contractor-bills"
-            label="Bill copy / document"
-            value={form.billCopyPath}
-            onChange={(v) => updateField("billCopyPath", v)}
-            placeholder="Upload scanned bill copy or enter path"
-          />
+          <div className="space-y-3 rounded-md border border-zinc-200 p-4">
+            <div className="flex items-center justify-between gap-2">
+              <Label>Bill Certificate Copy</Label>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => attachmentInputRef.current?.click()}
+              >
+                <Paperclip className="mr-1.5 h-4 w-4" />
+                {attachmentQueue.length > 0 ||
+                savedAttachments.length > 0 ||
+                form.billCopyPath
+                  ? "+ Add More"
+                  : "Add Bill Certificate Copy"}
+              </Button>
+              <input
+                ref={attachmentInputRef}
+                type="file"
+                multiple
+                accept={CONTRACTOR_BILL_ATTACHMENT_ACCEPT}
+                className="hidden"
+                onChange={handleAttachmentSelect}
+              />
+            </div>
+            <p className="text-xs text-muted-foreground">
+              PDF, JPG, PNG, DOC, DOCX, XLS or XLSX — up to 10 MB each.
+              Attach one or more files; they upload when you save.
+            </p>
+            {form.billCopyPath && (
+              <ul className="space-y-1.5">
+                <li className="flex items-center justify-between gap-2 rounded border border-zinc-200 bg-zinc-50 px-3 py-1.5 text-sm">
+                  <a
+                    href={withBasePath(
+                      `/api/contractor-bill-documents?path=${encodeURIComponent(
+                        form.billCopyPath
+                      )}`
+                    )}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="flex min-w-0 items-center gap-1.5 text-blue-600 hover:underline"
+                    title="View existing bill copy"
+                  >
+                    <Eye className="h-4 w-4 shrink-0" />
+                    <span className="truncate">
+                      {documentDisplayName(form.billCopyPath)}
+                    </span>
+                  </a>
+                  <button
+                    type="button"
+                    onClick={() => updateField("billCopyPath", "")}
+                    aria-label="Remove existing bill copy"
+                    className="text-muted-foreground hover:text-red-600"
+                  >
+                    <X className="h-4 w-4" />
+                  </button>
+                </li>
+              </ul>
+            )}
+            {savedAttachments.length > 0 && (
+              <ul className="space-y-1.5">
+                {savedAttachments.map((a) => (
+                  <li
+                    key={a.id}
+                    className="flex items-center justify-between gap-2 rounded border border-zinc-200 bg-zinc-50 px-3 py-1.5 text-sm"
+                  >
+                    <a
+                      href={withBasePath(
+                        `/api/contractor-bill-documents?path=${encodeURIComponent(
+                          a.path
+                        )}`
+                      )}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="flex min-w-0 items-center gap-1.5 text-blue-600 hover:underline"
+                      title={`View ${a.fileName}`}
+                    >
+                      <Eye className="h-4 w-4 shrink-0" />
+                      <span className="truncate">
+                        {a.label?.trim() || a.fileName}
+                      </span>
+                    </a>
+                    <span className="flex shrink-0 items-center gap-2">
+                      {a.fileSize != null && (
+                        <span className="text-xs text-muted-foreground">
+                          {formatFileSize(a.fileSize)}
+                        </span>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => handleRemoveSavedAttachment(a.id)}
+                        aria-label={`Remove ${a.fileName}`}
+                        className="text-muted-foreground hover:text-red-600"
+                      >
+                        <X className="h-4 w-4" />
+                      </button>
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            )}
+            {attachmentQueue.length > 0 && (
+              <ul className="space-y-1.5">
+                {attachmentQueue.map((f) => (
+                  <li
+                    key={f.key}
+                    className="flex items-center justify-between gap-2 rounded border border-dashed border-zinc-300 px-3 py-1.5 text-sm"
+                  >
+                    <span className="flex min-w-0 items-center gap-1.5">
+                      <Paperclip className="h-4 w-4 shrink-0 text-muted-foreground" />
+                      <span className="truncate">{f.name}</span>
+                    </span>
+                    <span className="flex shrink-0 items-center gap-2">
+                      <span className="text-xs text-muted-foreground">
+                        {formatFileSize(f.size)}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => removeQueuedAttachment(f.key)}
+                        aria-label={`Remove ${f.name}`}
+                        className="text-muted-foreground hover:text-red-600"
+                      >
+                        <X className="h-4 w-4" />
+                      </button>
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            )}
+            {attachmentError && (
+              <p className="text-xs text-red-600">{attachmentError}</p>
+            )}
+          </div>
 
           <div className="grid grid-cols-2 gap-4">
             <div className="space-y-1.5">
@@ -530,29 +668,11 @@ export function ContractorBillForm({ bill, mode, projects, clients = [], agencyR
 
           <Separator />
 
-          <div className="grid grid-cols-3 gap-4 text-sm">
+          <div className="text-sm">
             <div className="rounded-md bg-zinc-50 p-3">
-              <p className="text-xs text-zinc-500">Bill amount</p>
-              <p className="font-mono font-medium">
-                ₹{billAmount.toLocaleString("en-IN", {
-                  minimumFractionDigits: 2,
-                  maximumFractionDigits: 2,
-                })}
-              </p>
-            </div>
-            <div className="rounded-md bg-zinc-50 p-3">
-              <p className="text-xs text-zinc-500">Received</p>
+              <p className="text-xs text-zinc-500">Received (Cheque + SD + IT/TDS)</p>
               <p className="font-mono font-medium">
                 ₹{receivedAmount.toLocaleString("en-IN", {
-                  minimumFractionDigits: 2,
-                  maximumFractionDigits: 2,
-                })}
-              </p>
-            </div>
-            <div className="rounded-md bg-zinc-50 p-3">
-              <p className="text-xs text-zinc-500">Pending</p>
-              <p className="font-mono font-medium">
-                ₹{pendingAmount.toLocaleString("en-IN", {
                   minimumFractionDigits: 2,
                   maximumFractionDigits: 2,
                 })}

@@ -12,11 +12,10 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ContractorBillFilterInput } from "@/lib/schemas/contractor-bill";
-import { ContractorBillWithComputed, DueBillStatus } from "@/types/contractor-bills";
+import { ContractorBillWithComputed } from "@/types/contractor-bills";
 import { ContractorBillForm } from "./contractor-bill-form";
 import { InvoiceDialog } from "./invoice-dialog";
 import { ReminderLetterDialog } from "./reminder-letter-dialog";
@@ -28,8 +27,11 @@ import {
   Plus,
   FileText,
   MailWarning,
+  Paperclip,
 } from "lucide-react";
 import { ProjectBillProgressEntry, resolveBillCertifiedAmount } from "@/lib/project-bill-progress";
+import { combineConsultancyBillCertificateCopies } from "@/lib/contractor-bill-attachments";
+import { withBasePath } from "@/lib/base-path";
 import { useColumnVisibility } from "@/hooks/use-column-visibility";
 import { ColumnVisibilityMenu } from "@/components/ui/column-visibility-menu";
 import type { GridColumnDef } from "@/lib/column-visibility";
@@ -53,13 +55,7 @@ interface ContractorBillsTableProps {
   projectBills?: ProjectBillProgressEntry[];
 }
 
-const statusVariantMap: Record<DueBillStatus, string> = {
-  [DueBillStatus.PENDING]: "bg-amber-50 text-amber-700 border-amber-200",
-  [DueBillStatus.PARTIAL]: "bg-blue-50 text-blue-700 border-blue-200",
-  [DueBillStatus.PAID]: "bg-emerald-50 text-emerald-700 border-emerald-200",
-  [DueBillStatus.ON_HOLD]: "bg-zinc-100 text-zinc-700 border-zinc-200",
-  [DueBillStatus.CANCELLED]: "bg-red-50 text-red-700 border-red-200",
-};
+
 
 function formatDate(value: Date | string | null | undefined): string {
   if (!value) return "—";
@@ -104,27 +100,11 @@ const DUE_BILL_COLUMNS: GridColumnDef[] = [
   },
   {
     key: "raBillNo",
-    label: "RA Bill No."
+    label: "Consultancy Bill No."
   },
   {
     key: "billDate",
     label: "Bill Date"
-  },
-  {
-    key: "gross",
-    label: "Gross"
-  },
-  {
-    key: "sgst",
-    label: "SGST"
-  },
-  {
-    key: "cgst",
-    label: "CGST"
-  },
-  {
-    key: "billAmt",
-    label: "Bill Amt"
   },
   {
     key: "totalBillAmt",
@@ -155,8 +135,8 @@ const DUE_BILL_COLUMNS: GridColumnDef[] = [
     label: "Rcv Date"
   },
   {
-    key: "status",
-    label: "Status"
+    key: "billCert",
+    label: "Bill Cert. Copy"
   },
   {
     key: "remarks",
@@ -203,7 +183,6 @@ export function ContractorBillsTable({
     if (filter.regionId) params.set("regionId", filter.regionId);
     if (filter.clientId) params.set("clientId", filter.clientId);
     if (filter.projectId) params.set("projectId", filter.projectId);
-    if (filter.status) params.set("status", filter.status);
     if (filter.scheme) params.set("scheme", filter.scheme);
     if (newPage > 1) params.set("page", String(newPage));
     return params.toString() ? `?${params.toString()}` : "";
@@ -256,22 +235,10 @@ export function ContractorBillsTable({
 <TableHead className="whitespace-nowrap">Scheme</TableHead>
 )}
                 {visibility.isVisible("raBillNo") && (
-<TableHead className="whitespace-nowrap">RA Bill No.</TableHead>
+<TableHead className="whitespace-nowrap">Consultancy Bill No.</TableHead>
 )}
                 {visibility.isVisible("billDate") && (
 <TableHead className="whitespace-nowrap">Bill Date</TableHead>
-)}
-                {visibility.isVisible("gross") && (
-<TableHead className="whitespace-nowrap text-right">Gross</TableHead>
-)}
-                {visibility.isVisible("sgst") && (
-<TableHead className="whitespace-nowrap text-right">SGST</TableHead>
-)}
-                {visibility.isVisible("cgst") && (
-<TableHead className="whitespace-nowrap text-right">CGST</TableHead>
-)}
-                {visibility.isVisible("billAmt") && (
-<TableHead className="whitespace-nowrap text-right">Bill Amt</TableHead>
 )}
                 {visibility.isVisible("totalBillAmt") && (
 <TableHead className="whitespace-nowrap text-right">Total Bill</TableHead>
@@ -294,8 +261,8 @@ export function ContractorBillsTable({
                 {visibility.isVisible("rcvDate") && (
 <TableHead className="whitespace-nowrap">Rcv Date</TableHead>
 )}
-                {visibility.isVisible("status") && (
-<TableHead className="whitespace-nowrap">Status</TableHead>
+                {visibility.isVisible("billCert") && (
+<TableHead className="whitespace-nowrap">Bill Cert. Copy</TableHead>
 )}
                 {visibility.isVisible("remarks") && (
 <TableHead className="whitespace-nowrap">Remarks</TableHead>
@@ -343,26 +310,6 @@ export function ContractorBillsTable({
                     {formatDate(row.billDate)}
                   </TableCell>
 )}
-                  {visibility.isVisible("gross") && (
-<TableCell className="whitespace-nowrap text-right font-mono">
-                    {formatMoney(row.grossAmount)}
-                  </TableCell>
-)}
-                  {visibility.isVisible("sgst") && (
-<TableCell className="whitespace-nowrap text-right font-mono">
-                    {formatMoney(row.sgst)}
-                  </TableCell>
-)}
-                  {visibility.isVisible("cgst") && (
-<TableCell className="whitespace-nowrap text-right font-mono">
-                    {formatMoney(row.cgst)}
-                  </TableCell>
-)}
-                  {visibility.isVisible("billAmt") && (
-<TableCell className="whitespace-nowrap text-right font-mono">
-                    {formatMoney(row.billAmount)}
-                  </TableCell>
-)}
                   {visibility.isVisible("totalBillAmt") && (
 <TableCell className="whitespace-nowrap text-right font-mono">
                     {(() => {
@@ -401,14 +348,36 @@ export function ContractorBillsTable({
                     {formatDate(row.receiveDate)}
                   </TableCell>
 )}
-                  {visibility.isVisible("status") && (
+                  {visibility.isVisible("billCert") && (
 <TableCell className="whitespace-nowrap">
-                    <Badge
-                      variant="outline"
-                      className={statusVariantMap[row.computedStatus]}
-                    >
-                      {row.computedStatus.toLowerCase().replace(/_/g, " ")}
-                    </Badge>
+                    {(() => {
+                      const copies = combineConsultancyBillCertificateCopies(
+                        row.billCopyPath,
+                        row.attachments ?? []
+                      );
+                      if (copies.length === 0) {
+                        return <span className="text-zinc-400">—</span>;
+                      }
+                      return (
+                        <a
+                          href={withBasePath(
+                            `/api/contractor-bill-documents?path=${encodeURIComponent(
+                              copies[0].path
+                            )}`
+                          )}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          onClick={(e) => e.stopPropagation()}
+                          className="inline-flex items-center gap-1 text-blue-600 hover:underline"
+                          title={copies.map((c) => c.fileName).join(", ")}
+                        >
+                          <Paperclip className="h-3.5 w-3.5" />
+                          {copies.length === 1
+                            ? copies[0].fileName
+                            : `${copies.length} files`}
+                        </a>
+                      );
+                    })()}
                   </TableCell>
 )}
                   {visibility.isVisible("remarks") && (

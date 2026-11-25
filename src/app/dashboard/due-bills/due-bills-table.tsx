@@ -97,7 +97,7 @@ const DUE_BILL_COLUMNS: GridColumnDef[] = [
   },
   {
     key: "raBillNo",
-    label: "RA Bill No."
+    label: "Agency RA Bill No."
   },
   {
     key: "billDate",
@@ -231,7 +231,7 @@ export function DueBillsTable({
 <TableHead className="whitespace-nowrap">Scheme</TableHead>
 )}
                 {visibility.isVisible("raBillNo") && (
-<TableHead className="whitespace-nowrap">RA Bill No.</TableHead>
+<TableHead className="whitespace-nowrap">Agency RA Bill No.</TableHead>
 )}
                 {visibility.isVisible("billDate") && (
 <TableHead className="whitespace-nowrap">Bill Date</TableHead>

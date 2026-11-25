@@ -1107,12 +1107,12 @@ async function runDueBillsSummary(_params?: { dateFrom?: Date; dateTo?: Date }) 
     take: 500,
   });
   return {
-    columns: ["Project", "Region", "Scheme", "RA Bill Number", "Gross Amount", "Cheque Amount", "Status"],
+    columns: ["Project", "Region", "Scheme", "Agency RA Bill Number", "Gross Amount", "Cheque Amount", "Status"],
     rows: bills.map((b) => ({
       Project: b.project.name,
       Region: b.project.region.name,
       Scheme: b.scheme,
-      "RA Bill Number": b.raBillNumber ?? "—",
+      "Agency RA Bill Number": b.raBillNumber ?? "—",
       "Gross Amount": Number(b.grossAmount),
       "Cheque Amount": Number(b.chequeAmount),
       Status: b.status,
@@ -1634,13 +1634,13 @@ async function runDueBillsSubmission(_params?: { dateFrom?: Date; dateTo?: Date 
     take: 500,
   });
   return {
-    columns: ["Bill Date", "Client", "Project", "Scheme", "RA Bill Number", "Gross Amount", "Bill Amount", "Status"],
+    columns: ["Bill Date", "Client", "Project", "Scheme", "Agency RA Bill Number", "Gross Amount", "Bill Amount", "Status"],
     rows: bills.map((b) => ({
       "Bill Date": b.billDate ?? "—",
       Client: b.project.client.name,
       Project: b.project.name,
       Scheme: b.scheme,
-      "RA Bill Number": b.raBillNumber ?? "—",
+      "Agency RA Bill Number": b.raBillNumber ?? "—",
       "Gross Amount": Number(b.grossAmount),
       "Bill Amount": Number(b.billAmount),
       Status: b.status,
@@ -1659,12 +1659,12 @@ async function runDueBillsCollection(_params?: { dateFrom?: Date; dateTo?: Date 
     take: 500,
   });
   return {
-    columns: ["Receive Date", "Project", "Scheme", "RA Bill Number", "Received Amount", "Cheque Amount", "Pending"],
+    columns: ["Receive Date", "Project", "Scheme", "Agency RA Bill Number", "Received Amount", "Cheque Amount", "Pending"],
     rows: bills.map((b) => ({
       "Receive Date": b.receiveDate ?? "—",
       Project: b.project.name,
       Scheme: b.scheme,
-      "RA Bill Number": b.raBillNumber ?? "—",
+      "Agency RA Bill Number": b.raBillNumber ?? "—",
       "Received Amount": Number(b.receivedAmount),
       "Cheque Amount": Number(b.chequeAmount),
       Pending: Number(b.billAmount) - Number(b.receivedAmount),
@@ -1720,12 +1720,12 @@ async function runContractorBillsSummary(_params?: { dateFrom?: Date; dateTo?: D
     take: 500,
   });
   return {
-    columns: ["Project", "Region", "Scheme", "RA Bill Number", "Gross Amount", "Cheque Amount", "Status"],
+    columns: ["Project", "Region", "Scheme", "Consultancy Bill Number", "Gross Amount", "Cheque Amount", "Status"],
     rows: bills.map((b) => ({
       Project: b.project.name,
       Region: b.project.region.name,
       Scheme: b.scheme,
-      "RA Bill Number": b.raBillNumber ?? "—",
+      "Consultancy Bill Number": b.raBillNumber ?? "—",
       "Gross Amount": Number(b.grossAmount),
       "Cheque Amount": Number(b.chequeAmount),
       Status: b.status,
@@ -1784,13 +1784,13 @@ async function runContractorBillsSubmission(_params?: { dateFrom?: Date; dateTo?
     take: 500,
   });
   return {
-    columns: ["Bill Date", "Client", "Project", "Scheme", "RA Bill Number", "Gross Amount", "Bill Amount", "Status"],
+    columns: ["Bill Date", "Client", "Project", "Scheme", "Consultancy Bill Number", "Gross Amount", "Bill Amount", "Status"],
     rows: bills.map((b) => ({
       "Bill Date": b.billDate ?? "—",
       Client: b.project.client.name,
       Project: b.project.name,
       Scheme: b.scheme,
-      "RA Bill Number": b.raBillNumber ?? "—",
+      "Consultancy Bill Number": b.raBillNumber ?? "—",
       "Gross Amount": Number(b.grossAmount),
       "Bill Amount": Number(b.billAmount),
       Status: b.status,
@@ -1807,12 +1807,12 @@ async function runContractorBillsCollection(_params?: { dateFrom?: Date; dateTo?
     take: 500,
   });
   return {
-    columns: ["Receive Date", "Project", "Scheme", "RA Bill Number", "Received Amount", "Cheque Amount", "Pending"],
+    columns: ["Receive Date", "Project", "Scheme", "Consultancy Bill Number", "Received Amount", "Cheque Amount", "Pending"],
     rows: bills.map((b) => ({
       "Receive Date": b.receiveDate ?? "—",
       Project: b.project.name,
       Scheme: b.scheme,
-      "RA Bill Number": b.raBillNumber ?? "—",
+      "Consultancy Bill Number": b.raBillNumber ?? "—",
       "Received Amount": Number(b.receivedAmount),
       "Cheque Amount": Number(b.chequeAmount),
       Pending: Number(b.billAmount) - Number(b.receivedAmount),

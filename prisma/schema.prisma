@@ -948,11 +948,26 @@ model ContractorBill {
   updatedAt       DateTime      @updatedAt
 
   project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  attachments ContractorBillAttachment[]
 
   @@index([projectId])
   @@index([projectId, raBillNumber])
   @@index([status])
   @@index([billDate])
+}
+
+model ContractorBillAttachment {
+  id               String   @id @default(cuid())
+  contractorBillId String
+  path             String
+  fileName         String
+  fileSize         Int?
+  label            String?
+  createdAt        DateTime @default(now())
+
+  contractorBill   ContractorBill @relation(fields: [contractorBillId], references: [id], onDelete: Cascade)
+
+  @@index([contractorBillId])
 }
 
 // Work In Progress module

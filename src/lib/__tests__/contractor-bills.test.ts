@@ -87,12 +87,12 @@ describe("contractorBillCreateSchema validation", () => {
       ...base,
       grossAmount: 0,
     });
-    expect(zero.grossAmount.toString()).toBe("0");
+    expect(zero.grossAmount?.toString()).toBe("0");
     const pos = contractorBillCreateSchema.parse({
       ...base,
       grossAmount: 1234.5,
     });
-    expect(Number(pos.grossAmount)).toBeCloseTo(1234.5);
+    expect(Number(pos.grossAmount ?? 0)).toBeCloseTo(1234.5);
   });
 });
 
@@ -186,7 +186,7 @@ describe("contractor bills report", () => {
     vi.resetAllMocks();
   });
 
-  it("contractorbills-submission report includes RA Bill Number", async () => {
+  it("contractorbills-submission report includes Consultancy Bill Number", async () => {
     prismaMock.contractorBill.findMany.mockResolvedValue([
       {
         billDate: new Date("2026-01-15"),
@@ -200,7 +200,7 @@ describe("contractor bills report", () => {
     ]);
 
     const res = await runReport("contractorbills-submission", {} as any);
-    expect(res.columns).toContain("RA Bill Number");
-    expect(res.rows[0]["RA Bill Number"]).toBe("RA-07");
+    expect(res.columns).toContain("Consultancy Bill Number");
+    expect(res.rows[0]["Consultancy Bill Number"]).toBe("RA-07");
   });
 });
