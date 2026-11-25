@@ -71,9 +71,9 @@ export async function createDueBill(
     await checkRateLimit(user.id);
 
     const { billAmount, receivedAmount } = computeBillAmounts(
-      parsed.grossAmount,
-      parsed.sgst,
-      parsed.cgst,
+      parsed.grossAmount ?? new Decimal(0),
+      parsed.sgst ?? new Decimal(0),
+      parsed.cgst ?? new Decimal(0),
       parsed.chequeAmount,
       parsed.sd,
       parsed.itTds
@@ -85,9 +85,9 @@ export async function createDueBill(
         projectId: parsed.projectId,
         scheme: parsed.scheme,
         raBillNumber: parsed.raBillNumber,
-        grossAmount: parsed.grossAmount,
-        sgst: parsed.sgst,
-        cgst: parsed.cgst,
+        grossAmount: parsed.grossAmount ?? new Decimal(0),
+        sgst: parsed.sgst ?? new Decimal(0),
+        cgst: parsed.cgst ?? new Decimal(0),
         billAmount,
         chequeAmount: parsed.chequeAmount,
         sd: parsed.sd,
@@ -115,7 +115,21 @@ export async function updateDueBill(
 ): Promise<ActionResult<{ id: string }>> {
   return withPermission("dueBills", "update", async (user) => {
     const parsed = dueBillUpdateSchema.parse(input);
-    const { id, ...data } = parsed;
+    const { id } = parsed;
+    // dueBillUpdateSchema derives via .partial(), but Zod keeps .default()
+    // values (money fields → 0.00) — absent keys would be spread into the
+    // update and clobber stored values. Keep only keys the caller sent.
+    const data: Partial<Omit<typeof parsed, "id">> = {};
+    for (const k of Object.keys(input as Record<string, unknown>)) {
+      const key = k as keyof typeof data;
+      if (
+        (key as string) !== "id" &&
+        parsed[key as keyof typeof parsed] !== undefined
+      ) {
+        (data as Record<string, unknown>)[key] =
+          parsed[key as keyof typeof parsed];
+      }
+    }
     await checkRateLimit(user.id);
 
     const existing = await prisma.dueBill.findUnique({ where: { id } });
@@ -138,7 +152,7 @@ export async function updateDueBill(
       sd,
       itTds
     );
-    const status = computeStatus(billAmount, receivedAmount, data.status);
+    const status = computeStatus(billAmount, receivedAmount, data.status ?? existing.status);
 
     const dueBill = await prisma.dueBill.update({
       where: { id },

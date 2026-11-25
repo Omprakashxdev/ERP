@@ -1,12 +1,11 @@
 "use client";
 
-import { calcNinePercentGst } from "@/lib/due-bill-calc";
 import { formatMoney } from "@/lib/format-money";
 import { resolveClientAfterProjectPick } from "@/lib/project-picker";
 
 import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import { DueBillStatus, DueBillWithComputed } from "@/types/due-bills";
+import { DueBillWithComputed } from "@/types/due-bills";
 import {
   Dialog,
   DialogContent,
@@ -71,15 +70,11 @@ function getInitialForm(bill?: DueBillWithComputed, projectId?: string) {
       projectId: projectId ?? "",
       scheme: "",
       raBillNumber: "",
-      grossAmount: "",
-      sgst: "",
-      cgst: "",
       chequeAmount: "",
       sd: "",
       itTds: "",
       billDate: "",
       receiveDate: "",
-      status: DueBillStatus.PENDING,
       remarks: "",
       billCopyPath: "",
     };
@@ -88,15 +83,11 @@ function getInitialForm(bill?: DueBillWithComputed, projectId?: string) {
     projectId: bill.projectId,
     scheme: bill.scheme,
     raBillNumber: bill.raBillNumber ?? "",
-    grossAmount: toMoneyString(bill.grossAmount),
-    sgst: toMoneyString(bill.sgst),
-    cgst: toMoneyString(bill.cgst),
     chequeAmount: toMoneyString(bill.chequeAmount),
     sd: toMoneyString(bill.sd),
     itTds: toMoneyString(bill.itTds),
     billDate: toInputDate(bill.billDate),
     receiveDate: toInputDate(bill.receiveDate),
-    status: bill.status,
     remarks: bill.remarks ?? "",
     billCopyPath: bill.billCopyPath ?? "",
   };
@@ -118,23 +109,12 @@ export function DueBillForm({ bill, mode, projects, clients = [], onClose }: Due
   const [submitting, setSubmitting] = useState(false);
   const { error, setError, askAi, askingAi, aiResponse } = useErrorHandler();
 
-  const billAmount = useMemo(() => {
-    const gross = Number(form.grossAmount) || 0;
-    const sgst = Number(form.sgst) || 0;
-    const cgst = Number(form.cgst) || 0;
-    return gross + sgst + cgst;
-  }, [form.grossAmount, form.sgst, form.cgst]);
-
   const receivedAmount = useMemo(() => {
     const cheque = Number(form.chequeAmount) || 0;
     const sd = Number(form.sd) || 0;
     const itTds = Number(form.itTds) || 0;
     return cheque + sd + itTds;
   }, [form.chequeAmount, form.sd, form.itTds]);
-
-  const pendingAmount = useMemo(() => {
-    return Math.max(0, billAmount - receivedAmount);
-  }, [billAmount, receivedAmount]);
 
   function updateField<K extends keyof typeof form>(
     key: K,
@@ -147,15 +127,11 @@ export function DueBillForm({ bill, mode, projects, clients = [], onClose }: Due
     const base = {
       scheme: form.scheme.trim(),
       raBillNumber: emptyToNull(form.raBillNumber),
-      grossAmount: form.grossAmount || undefined,
-      sgst: form.sgst || undefined,
-      cgst: form.cgst || undefined,
       chequeAmount: form.chequeAmount || undefined,
       sd: form.sd || undefined,
       itTds: form.itTds || undefined,
       billDate: form.billDate || null,
       receiveDate: form.receiveDate || null,
-      status: form.status,
       remarks: emptyToNull(form.remarks),
       billCopyPath: emptyToNull(form.billCopyPath),
     };
@@ -315,25 +291,6 @@ export function DueBillForm({ bill, mode, projects, clients = [], onClose }: Due
             </div>
 
             <div className="space-y-1.5">
-              <Label htmlFor="status">Status</Label>
-              <Select
-                value={form.status}
-                onValueChange={(v) => updateField("status", v as DueBillStatus)}
-              >
-                <SelectTrigger id="status">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {Object.values(DueBillStatus).map((s) => (
-                    <SelectItem key={s} value={s}>
-                      {s.toLowerCase().replace(/_/g, " ")}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-
-            <div className="space-y-1.5">
               <Label htmlFor="billDate">Bill date</Label>
               <Input
                 id="billDate"
@@ -350,63 +307,6 @@ export function DueBillForm({ bill, mode, projects, clients = [], onClose }: Due
                 type="date"
                 value={form.receiveDate}
                 onChange={(e) => updateField("receiveDate", e.target.value)}
-              />
-            </div>
-          </div>
-
-          <div className="grid grid-cols-4 gap-4">
-            <div className="space-y-1.5">
-              <Label htmlFor="grossAmount">Gross (₹)</Label>
-              <Input
-                id="grossAmount"
-                type="number"
-                    onKeyDown={blockNegativeKeys}
-                    min="0"
-                step="0.01"
-                value={form.grossAmount}
-                onChange={(e) => updateField("grossAmount", sanitizeNonNegativeValue(e.target.value))}
-              />
-            </div>
-
-            <div className="flex items-end">
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                className="h-9 w-full text-xs"
-                title="Fill SGST and CGST at 9% of Gross each, as per the Excel format"
-                onClick={() => {
-                  const gst = calcNinePercentGst(Number(form.grossAmount) || 0);
-                  setForm((prev) => ({ ...prev, sgst: gst, cgst: gst }));
-                }}
-              >
-                Fill 9% GST
-              </Button>
-            </div>
-
-            <div className="space-y-1.5">
-              <Label htmlFor="sgst">SGST (₹)</Label>
-              <Input
-                id="sgst"
-                type="number"
-                    onKeyDown={blockNegativeKeys}
-                    min="0"
-                step="0.01"
-                value={form.sgst}
-                onChange={(e) => updateField("sgst", sanitizeNonNegativeValue(e.target.value))}
-              />
-            </div>
-
-            <div className="space-y-1.5">
-              <Label htmlFor="cgst">CGST (₹)</Label>
-              <Input
-                id="cgst"
-                type="number"
-                    onKeyDown={blockNegativeKeys}
-                    min="0"
-                step="0.01"
-                value={form.cgst}
-                onChange={(e) => updateField("cgst", sanitizeNonNegativeValue(e.target.value))}
               />
             </div>
           </div>
@@ -473,29 +373,11 @@ export function DueBillForm({ bill, mode, projects, clients = [], onClose }: Due
 
           <Separator />
 
-          <div className="grid grid-cols-3 gap-4 text-sm">
+          <div className="text-sm">
             <div className="rounded-md bg-zinc-50 p-3">
-              <p className="text-xs text-zinc-500">Bill amount</p>
-              <p className="font-mono font-medium">
-                ₹{billAmount.toLocaleString("en-IN", {
-                  minimumFractionDigits: 2,
-                  maximumFractionDigits: 2,
-                })}
-              </p>
-            </div>
-            <div className="rounded-md bg-zinc-50 p-3">
-              <p className="text-xs text-zinc-500">Received</p>
+              <p className="text-xs text-zinc-500">Received (Cheque + SD + IT/TDS)</p>
               <p className="font-mono font-medium">
                 ₹{receivedAmount.toLocaleString("en-IN", {
-                  minimumFractionDigits: 2,
-                  maximumFractionDigits: 2,
-                })}
-              </p>
-            </div>
-            <div className="rounded-md bg-zinc-50 p-3">
-              <p className="text-xs text-zinc-500">Pending</p>
-              <p className="font-mono font-medium">
-                ₹{pendingAmount.toLocaleString("en-IN", {
                   minimumFractionDigits: 2,
                   maximumFractionDigits: 2,
                 })}

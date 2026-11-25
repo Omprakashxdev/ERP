@@ -12,11 +12,10 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { DueBillFilterInput } from "@/lib/schemas/due-bill";
-import { DueBillWithComputed, DueBillStatus } from "@/types/due-bills";
+import { DueBillWithComputed } from "@/types/due-bills";
 import { DueBillForm } from "./due-bill-form";
 import { InvoiceDialog } from "./invoice-dialog";
 import { ReminderLetterDialog } from "./reminder-letter-dialog";
@@ -49,14 +48,6 @@ interface DueBillsTableProps {
   clients?: { id: string; name: string }[];
   staff?: { id: string; name: string }[];
 }
-
-const statusVariantMap: Record<DueBillStatus, string> = {
-  [DueBillStatus.PENDING]: "bg-amber-50 text-amber-700 border-amber-200",
-  [DueBillStatus.PARTIAL]: "bg-blue-50 text-blue-700 border-blue-200",
-  [DueBillStatus.PAID]: "bg-emerald-50 text-emerald-700 border-emerald-200",
-  [DueBillStatus.ON_HOLD]: "bg-zinc-100 text-zinc-700 border-zinc-200",
-  [DueBillStatus.CANCELLED]: "bg-red-50 text-red-700 border-red-200",
-};
 
 function formatDate(value: Date | string | null | undefined): string {
   if (!value) return "—";
@@ -108,22 +99,6 @@ const DUE_BILL_COLUMNS: GridColumnDef[] = [
     label: "Bill Date"
   },
   {
-    key: "gross",
-    label: "Gross"
-  },
-  {
-    key: "sgst",
-    label: "SGST"
-  },
-  {
-    key: "cgst",
-    label: "CGST"
-  },
-  {
-    key: "billAmt",
-    label: "Bill Amt"
-  },
-  {
     key: "received",
     label: "Received"
   },
@@ -146,10 +121,6 @@ const DUE_BILL_COLUMNS: GridColumnDef[] = [
   {
     key: "rcvDate",
     label: "Rcv Date"
-  },
-  {
-    key: "status",
-    label: "Status"
   },
   {
     key: "remarks",
@@ -194,7 +165,6 @@ export function DueBillsTable({
     if (filter.regionId) params.set("regionId", filter.regionId);
     if (filter.clientId) params.set("clientId", filter.clientId);
     if (filter.projectId) params.set("projectId", filter.projectId);
-    if (filter.status) params.set("status", filter.status);
     if (filter.scheme) params.set("scheme", filter.scheme);
     if (newPage > 1) params.set("page", String(newPage));
     return params.toString() ? `?${params.toString()}` : "";
@@ -252,18 +222,6 @@ export function DueBillsTable({
                 {visibility.isVisible("billDate") && (
 <TableHead className="whitespace-nowrap">Bill Date</TableHead>
 )}
-                {visibility.isVisible("gross") && (
-<TableHead className="whitespace-nowrap text-right">Gross</TableHead>
-)}
-                {visibility.isVisible("sgst") && (
-<TableHead className="whitespace-nowrap text-right">SGST</TableHead>
-)}
-                {visibility.isVisible("cgst") && (
-<TableHead className="whitespace-nowrap text-right">CGST</TableHead>
-)}
-                {visibility.isVisible("billAmt") && (
-<TableHead className="whitespace-nowrap text-right">Bill Amt</TableHead>
-)}
                 {visibility.isVisible("received") && (
 <TableHead className="whitespace-nowrap text-right">Received</TableHead>
 )}
@@ -281,9 +239,6 @@ export function DueBillsTable({
 )}
                 {visibility.isVisible("rcvDate") && (
 <TableHead className="whitespace-nowrap">Rcv Date</TableHead>
-)}
-                {visibility.isVisible("status") && (
-<TableHead className="whitespace-nowrap">Status</TableHead>
 )}
                 {visibility.isVisible("remarks") && (
 <TableHead className="whitespace-nowrap">Remarks</TableHead>
@@ -331,26 +286,6 @@ export function DueBillsTable({
                     {formatDate(row.billDate)}
                   </TableCell>
 )}
-                  {visibility.isVisible("gross") && (
-<TableCell className="whitespace-nowrap text-right font-mono">
-                    {formatMoney(row.grossAmount)}
-                  </TableCell>
-)}
-                  {visibility.isVisible("sgst") && (
-<TableCell className="whitespace-nowrap text-right font-mono">
-                    {formatMoney(row.sgst)}
-                  </TableCell>
-)}
-                  {visibility.isVisible("cgst") && (
-<TableCell className="whitespace-nowrap text-right font-mono">
-                    {formatMoney(row.cgst)}
-                  </TableCell>
-)}
-                  {visibility.isVisible("billAmt") && (
-<TableCell className="whitespace-nowrap text-right font-mono">
-                    {formatMoney(row.billAmount)}
-                  </TableCell>
-)}
                   {visibility.isVisible("received") && (
 <TableCell className="whitespace-nowrap text-right font-mono">
                     {formatMoney(row.receivedAmount)}
@@ -379,16 +314,6 @@ export function DueBillsTable({
                   {visibility.isVisible("rcvDate") && (
 <TableCell className="whitespace-nowrap">
                     {formatDate(row.receiveDate)}
-                  </TableCell>
-)}
-                  {visibility.isVisible("status") && (
-<TableCell className="whitespace-nowrap">
-                    <Badge
-                      variant="outline"
-                      className={statusVariantMap[row.computedStatus]}
-                    >
-                      {row.computedStatus.toLowerCase().replace(/_/g, " ")}
-                    </Badge>
                   </TableCell>
 )}
                   {visibility.isVisible("remarks") && (
