@@ -74,6 +74,11 @@ export async function updateClient(
       if (contacts) {
         const toCreate = contacts.filter((c) => !c.id);
         const toUpdate = contacts.filter((c) => c.id);
+        const keepIds = toUpdate.map((c) => c.id as string);
+
+        await tx.clientContact.deleteMany({
+          where: { clientId: id, id: { notIn: keepIds } },
+        });
 
         if (toCreate.length > 0) {
           await tx.clientContact.createMany({

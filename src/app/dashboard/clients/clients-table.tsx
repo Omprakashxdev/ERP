@@ -418,7 +418,6 @@ function ClientFormDialog({
                     variant="ghost"
                     size="icon-sm"
                     onClick={() => removeContact(index)}
-                    disabled={form.contacts.length <= 1}
                   >
                     <Trash2 className="h-3.5 w-3.5 text-red-500" />
                   </Button>
