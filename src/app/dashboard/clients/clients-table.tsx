@@ -17,11 +17,12 @@ import {
   Dialog,
   DialogContent,
   DialogDescription,
+  DialogFooter,
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Card, CardContent } from "@/components/ui/card";
-import { createClient, updateClient } from "@/lib/actions/client";
+import { createClient, updateClient, deleteClient } from "@/lib/actions/client";
 import { Plus, Pencil, Loader2, X, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { ErrorBanner, useErrorHandler } from "@/components/error-handling";
@@ -90,6 +91,24 @@ export function ClientsTable({ clients, canManage }: ClientsTableProps) {
   const [search, setSearch] = useState("");
   const [selectedClient, setSelectedClient] = useState<ClientRow | null>(null);
   const [createOpen, setCreateOpen] = useState(false);
+  const [deleteTarget, setDeleteTarget] = useState<ClientRow | null>(null);
+  const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
+
+  async function handleDelete() {
+    if (!deleteTarget) return;
+    setDeleting(true);
+    setDeleteError(null);
+    const res = await deleteClient({ id: deleteTarget.id });
+    setDeleting(false);
+    if (res.success) {
+      setDeleteTarget(null);
+      toast.success("Client deleted");
+      router.refresh();
+    } else {
+      setDeleteError(res.error ?? "Could not delete this client.");
+    }
+  }
 
   const filtered = clients.filter((c) =>
     c.name.toLowerCase().includes(search.toLowerCase()) ||
@@ -176,18 +195,33 @@ export function ClientsTable({ clients, canManage }: ClientsTableProps) {
                       onClick={(e) => e.stopPropagation()}
                     >
                       {canManage && (
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          className="h-7 w-7 p-0"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            setSelectedClient(client);
-                          }}
-                          title="Edit client"
-                        >
-                          <Pencil className="h-3.5 w-3.5" />
-                        </Button>
+                        <div className="flex items-center justify-end gap-1">
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            className="h-7 w-7 p-0"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setSelectedClient(client);
+                            }}
+                            title="Edit client"
+                          >
+                            <Pencil className="h-3.5 w-3.5" />
+                          </Button>
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            className="h-7 w-7 p-0 text-red-600 hover:text-red-700 hover:bg-red-50"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setDeleteError(null);
+                              setDeleteTarget(client);
+                            }}
+                            title="Delete client"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </Button>
+                        </div>
                       )}
                     </TableCell>
 )}
@@ -204,6 +238,51 @@ export function ClientsTable({ clients, canManage }: ClientsTableProps) {
           mode="create"
           onClose={() => setCreateOpen(false)}
         />
+      )}
+
+      {deleteTarget && (
+        <Dialog
+          open
+          onOpenChange={(open) => {
+            if (!open) {
+              setDeleteTarget(null);
+              setDeleteError(null);
+            }
+          }}
+        >
+          <DialogContent className="sm:max-w-[420px]">
+            <DialogHeader>
+              <DialogTitle>Delete client</DialogTitle>
+              <DialogDescription>
+                Permanently delete &quot;{deleteTarget.name}&quot; and its saved
+                contacts? Clients linked to projects or in/out register entries
+                cannot be deleted.
+              </DialogDescription>
+            </DialogHeader>
+            {deleteError && (
+              <p className="text-sm text-red-600">{deleteError}</p>
+            )}
+            <DialogFooter className="gap-2 sm:gap-0">
+              <Button
+                variant="outline"
+                onClick={() => {
+                  setDeleteTarget(null);
+                  setDeleteError(null);
+                }}
+                disabled={deleting}
+              >
+                Cancel
+              </Button>
+              <Button
+                variant="destructive"
+                onClick={handleDelete}
+                disabled={deleting}
+              >
+                {deleting ? "Deleting…" : "Delete Client"}
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
       )}
 
       {selectedClient && (

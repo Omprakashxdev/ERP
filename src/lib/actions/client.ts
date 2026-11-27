@@ -118,6 +118,50 @@ export async function updateClient(
   }, mutationRoles);
 }
 
+export async function deleteClient(
+  input: { id: string }
+): Promise<ActionResult<{ id: string }>> {
+  return withAuth(async (user) => {
+    const { id } = clientUpdateSchema.pick({ id: true }).parse(input);
+    await checkRateLimit(user.id);
+
+    const client = await prisma.client.findUnique({
+      where: { id },
+      select: {
+        _count: { select: { projects: true, inOutRegisters: true } },
+      },
+    });
+    if (!client) {
+      throw new Error("Client not found");
+    }
+
+    const blockers: string[] = [];
+    if (client._count.projects > 0) {
+      blockers.push(client._count.projects + " project(s)");
+    }
+    if (client._count.inOutRegisters > 0) {
+      blockers.push(client._count.inOutRegisters + " in/out register entr(ies)");
+    }
+    if (blockers.length > 0) {
+      throw new Error(
+        "Cannot delete this client — it is linked to " + blockers.join(" and ") + "."
+      );
+    }
+
+    const deleted = await prisma.$transaction(async (tx) => {
+      await tx.clientContact.deleteMany({ where: { clientId: id } });
+      return tx.client.delete({ where: { id } });
+    });
+
+    await audit(user.id, "delete", "Client", deleted.id, {});
+
+    revalidatePath("/dashboard/fund-flow");
+    revalidatePath("/dashboard/clients");
+    revalidatePath("/dashboard/masters");
+    return { id: deleted.id };
+  }, mutationRoles);
+}
+
 export async function getClients(
   filter?: ClientFilterInput
 ): Promise<ActionResult<unknown[]>> {

@@ -1,17 +1,21 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { updateClient } from "../actions/client";
+import { updateClient, deleteClient } from "../actions/client";
 import { withAuth } from "../actions/wrapper";
 
 const fns = vi.hoisted(() => {
   const tx = {
-    client: { update: vi.fn() },
+    client: { update: vi.fn(), delete: vi.fn() },
     clientContact: {
       createMany: vi.fn(),
       update: vi.fn(),
       deleteMany: vi.fn(),
     },
   };
-  return { tx, transaction: vi.fn(async (cb: (t: unknown) => unknown) => cb(tx)) };
+  return {
+    tx,
+    transaction: vi.fn(async (cb: (t: unknown) => unknown) => cb(tx)),
+    clientFindUnique: vi.fn(),
+  };
 });
 
 vi.mock("../actions/wrapper", () => ({
@@ -22,7 +26,12 @@ vi.mock("../actions/wrapper", () => ({
 }));
 
 vi.mock("@/lib/prisma", () => ({
-  prisma: { $transaction: fns.transaction },
+  prisma: {
+    $transaction: fns.transaction,
+    client: {
+      findUnique: fns.clientFindUnique,
+    },
+  },
 }));
 
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
@@ -99,5 +108,53 @@ describe("updateClient contact deletion", () => {
     expect(fns.tx.clientContact.createMany).toHaveBeenCalledWith({
       data: [{ clientId: CLIENT_ID, name: NEW_NAME, email: "a@b.com", phone: null }],
     });
+  });
+});
+
+describe("deleteClient", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockWithAuth();
+  });
+
+  it("refuses to delete a client linked to projects", async () => {
+    fns.clientFindUnique.mockResolvedValue({
+      _count: { projects: 3, inOutRegisters: 0 },
+    });
+    const res = await deleteClient({ id: CLIENT_ID });
+    expect(res.success).toBe(false);
+    expect(res.error).toContain("3 project(s)");
+    expect(fns.tx.client.delete).not.toHaveBeenCalled();
+    expect(fns.tx.clientContact.deleteMany).not.toHaveBeenCalled();
+  });
+
+  it("refuses to delete a client linked to in/out register entries", async () => {
+    fns.clientFindUnique.mockResolvedValue({
+      _count: { projects: 0, inOutRegisters: 2 },
+    });
+    const res = await deleteClient({ id: CLIENT_ID });
+    expect(res.success).toBe(false);
+    expect(res.error).toContain("in/out register");
+    expect(fns.tx.client.delete).not.toHaveBeenCalled();
+  });
+
+  it("deletes contacts then the client when nothing blocks", async () => {
+    fns.clientFindUnique.mockResolvedValue({
+      _count: { projects: 0, inOutRegisters: 0 },
+    });
+    fns.tx.client.delete.mockResolvedValue({ id: CLIENT_ID });
+    const res = await deleteClient({ id: CLIENT_ID });
+    expect(res.success).toBe(true);
+    expect(fns.tx.clientContact.deleteMany).toHaveBeenCalledWith({
+      where: { clientId: CLIENT_ID },
+    });
+    expect(fns.tx.client.delete).toHaveBeenCalledWith({ where: { id: CLIENT_ID } });
+  });
+
+  it("errors when the client does not exist", async () => {
+    fns.clientFindUnique.mockResolvedValue(null);
+    const res = await deleteClient({ id: CLIENT_ID });
+    expect(res.success).toBe(false);
+    expect(res.error).toContain("not found");
   });
 });
