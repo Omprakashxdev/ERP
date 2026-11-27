@@ -290,6 +290,11 @@ export function ClientsTable({ clients, canManage }: ClientsTableProps) {
           mode="edit"
           client={selectedClient}
           onClose={() => setSelectedClient(null)}
+          onDelete={() => {
+            setDeleteError(null);
+            setDeleteTarget(selectedClient);
+            setSelectedClient(null);
+          }}
         />
       )}
     </div>
@@ -300,10 +305,12 @@ function ClientFormDialog({
   mode,
   client,
   onClose,
+  onDelete,
 }: {
   mode: "create" | "edit";
   client?: ClientRow;
   onClose: () => void;
+  onDelete?: () => void;
 }) {
   const router = useRouter();
   const isEdit = mode === "edit";
@@ -507,14 +514,30 @@ function ClientFormDialog({
 
           <ErrorBanner error={error} onAskAi={(e) => askAi(e, mode === "create" ? "Creating client" : "Editing client")} askingAi={askingAi} aiResponse={aiResponse} />
 
-          <div className="flex justify-end gap-2 pt-3">
-            <Button type="button" variant="outline" size="sm" onClick={onClose} disabled={submitting}>
-              Cancel
-            </Button>
-            <Button type="submit" size="sm" disabled={submitting}>
-              {submitting && <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />}
-              {isEdit ? "Save Changes" : "Create Client"}
-            </Button>
+          <div className="flex items-center justify-between gap-2 pt-3">
+            {isEdit && onDelete ? (
+              <Button
+                type="button"
+                variant="destructive"
+                size="sm"
+                onClick={onDelete}
+                disabled={submitting}
+              >
+                <Trash2 className="mr-1.5 h-3.5 w-3.5" />
+                Delete Client
+              </Button>
+            ) : (
+              <span />
+            )}
+            <div className="flex gap-2">
+              <Button type="button" variant="outline" size="sm" onClick={onClose} disabled={submitting}>
+                Cancel
+              </Button>
+              <Button type="submit" size="sm" disabled={submitting}>
+                {submitting && <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />}
+                {isEdit ? "Save Changes" : "Create Client"}
+              </Button>
+            </div>
           </div>
         </form>
       </DialogContent>
