@@ -1993,7 +1993,12 @@ export async function previewBulkImport(
 
         const dupDesc = dedupIndex?.match(data);
         if (dupDesc) {
-          warnings.push(`Skipped — already exists in database (${dupDesc})`);
+          // dupDesc is an internal natural-key string like "<id>||<name>" —
+          // show only the human-readable tail to the user.
+          const dupLabel = dupDesc.includes("||")
+            ? dupDesc.split("||").pop()
+            : dupDesc;
+          warnings.push(`Skipped — already exists in database (${dupLabel})`);
         }
         validRows++;
       } catch (e) {
