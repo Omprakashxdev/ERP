@@ -736,3 +736,26 @@ export function getExportFilename(moduleKey: string, format: ExportFormat): stri
   const ext = format === "csv" ? "csv" : format === "json" ? "json" : "xlsx";
   return `${config.label.toLowerCase().replace(/\s+/g, "-")}-${date}.${ext}`;
 }
+
+// ---------- Bulk import safety: Unassigned sentinel + dry-run preview ----------
+
+// Blank relation cells in bulk imports resolve to these dedicated sentinel
+// master records — never to the first real record in the table.
+export const UNASSIGNED_REGION_NAME = "Unassigned";
+export const UNASSIGNED_CLIENT_NAME = "Unassigned";
+
+export interface BulkImportPreviewRow {
+  rowNumber: number;
+  data: Record<string, string>;
+  warnings: string[];
+  error?: string;
+}
+
+export interface BulkImportPreviewResult {
+  totalRows: number;
+  validRows: number;
+  errorRows: number;
+  unrecognizedColumns: string[];
+  defaultFillWarnings: string[];
+  previewRows: BulkImportPreviewRow[];
+}

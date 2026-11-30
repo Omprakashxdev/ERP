@@ -30,6 +30,10 @@ import {
   getExportFilename,
   MODULE_EXPORT_CONFIGS,
   CSV_BOM,
+  UNASSIGNED_REGION_NAME,
+  UNASSIGNED_CLIENT_NAME,
+  type ModuleExportConfig,
+  type BulkImportPreviewResult,
 } from "@/lib/export-import";
 import { buildInOutVisibilityWhere } from "@/lib/in-out-visibility";
 
@@ -354,26 +358,11 @@ export async function importModule(
     // Columns outside the module's template/relation field set are ignored by
     // the row loop — name them once so a mistyped or shifted header doesn't
     // drop user data silently.
-    {
-      const known = new Set<string>([
-        ...getTemplateFields(parsed.module),
-        ...config.relationFields,
-        "id",
-        "createdAt",
-        "updatedAt",
-        // Extra DB columns some modules accept beyond the template header set
-        "billWarrantyPath",
-        "currentHolderId",
-        "responsiblePersonId",
-      ]);
-      const unknownHeaders = Object.keys(rawRows[0] ?? {}).filter(
-        (h) => h.trim() !== "" && !known.has(h)
+    const unrecognizedColumns = findUnrecognizedColumns(parsed.module, rawRows);
+    if (unrecognizedColumns.length > 0) {
+      corrections.push(
+        `Ignored unrecognized column(s): ${unrecognizedColumns.join(", ")}`
       );
-      if (unknownHeaders.length > 0) {
-        corrections.push(
-          `Ignored unrecognized column(s): ${unknownHeaders.join(", ")}`
-        );
-      }
     }
     if (!config) {
       throw new Error(`Unknown module: ${parsed.module}`);
@@ -394,87 +383,7 @@ export async function importModule(
       const rowNum = rowNumbers[i];
       try {
         const row = rows[i];
-        const data: Record<string, unknown> = {};
-
-        for (const [key, value] of Object.entries(row)) {
-          if (key === "id" || key === "createdAt" || key === "updatedAt") continue;
-          if (config.relationFields.includes(key)) continue;
-          if (value === "" || value === null || value === undefined) continue;
-
-          const rawValue = String(value).trim();
-          if (rawValue === "") continue;
-
-          if (config.dateFields.includes(key)) {
-            // Smart auto-healing: if an inOutRegister row has an inward reference number in replyDueDate (e.g. INW/2026-27/001)
-            if (
-              parsed.module === "inOutRegister" &&
-              key === "replyDueDate" &&
-              (String(row.direction).toUpperCase() === "OUTWARD" ||
-                rawValue.startsWith("INW/") ||
-                rawValue.startsWith("OUT/"))
-            ) {
-              data.parentInwardRefNo = rawValue;
-              corrections.push(
-                `Row ${rowNum}: Auto-detected reference number "${rawValue}" in replyDueDate column and mapped it to parentInwardRefNo`
-              );
-              continue;
-            }
-
-            const parsedDate = parseImportDate(rawValue);
-            if (parsedDate === null) {
-              throw new Error(
-                `Invalid date "${rawValue}" for ${key}. Use DD/MM/YYYY or YYYY-MM-DD format.`
-              );
-            }
-            data[key] = parsedDate;
-          } else if (config.decimalFields.includes(key)) {
-            const corrected = autoCorrectNumber(rawValue);
-            const parsedDecimal = parseFloat(corrected);
-            if (isNaN(parsedDecimal)) {
-              throw new Error(`Invalid number "${rawValue}" for ${key}`);
-            }
-            if (corrected !== rawValue) {
-              corrections.push(`Row ${rowNum}: Auto-corrected ${key} "${rawValue}" → "${parsedDecimal}"`);
-            }
-            data[key] = parsedDecimal;
-          } else if (config.intFields.includes(key)) {
-            const corrected = autoCorrectNumber(rawValue);
-            const parsedInt = parseInt(corrected, 10);
-            if (isNaN(parsedInt)) {
-              throw new Error(`Invalid whole number "${rawValue}" for ${key}`);
-            }
-            if (corrected !== rawValue) {
-              corrections.push(`Row ${rowNum}: Auto-corrected ${key} "${rawValue}" → "${parsedInt}"`);
-            }
-            data[key] = parsedInt;
-          } else if (config.enumFields[key]) {
-            const allowed = config.enumFields[key];
-            let corrected = autoCorrectEnum(rawValue, allowed);
-            if (!corrected && config.enumAliases?.[key]) {
-              corrected = config.enumAliases[key][rawValue.toLowerCase().trim()];
-            }
-            if (!corrected) {
-              throw new Error(
-                `Invalid value "${rawValue}" for ${key}. Allowed: ${allowed.join(", ")}`
-              );
-            }
-            if (corrected !== rawValue) {
-              corrections.push(`Row ${rowNum}: Auto-corrected ${key} "${rawValue}" → "${corrected}"`);
-            }
-            data[key] = corrected;
-          } else if (config.booleanFields?.includes(key)) {
-            const lower = rawValue.toLowerCase();
-            if (lower === "true" || lower === "1" || lower === "yes" || lower === "active") {
-              data[key] = true;
-            } else if (lower === "false" || lower === "0" || lower === "no" || lower === "inactive") {
-              data[key] = false;
-            } else {
-              throw new Error(`Invalid boolean value "${rawValue}" for ${key}. Use true/false, yes/no, or 1/0.`);
-            }
-          } else {
-            data[key] = rawValue;
-          }
-        }
+        const data = parseImportRow(parsed.module, row, config, corrections, rowNum);
 
         // Resolve relation fields by name lookup
         await resolveRelations(parsed.module, data, row as Record<string, string>, corrections, rowNum - 1);
@@ -675,21 +584,17 @@ export async function importModule(
             // Defaults mirror autoCreateProjectFromImport — legacy sheets often
             // omit these columns entirely.
             if (!cleanData.regionId) {
-              const fallback =
-                (await prisma.region.findFirst()) ??
-                (await prisma.region.create({ data: { name: "Default Region" } }));
+              const fallback = await getOrCreateUnassignedRegion();
               cleanData.regionId = fallback.id;
               corrections.push(
-                `Row ${rowNum}: No region specified — assigned to "${fallback.name}"`
+                `Row ${rowNum}: No region specified — assigned to "${UNASSIGNED_REGION_NAME}"`
               );
             }
             if (!cleanData.clientId) {
-              const fallback =
-                (await prisma.client.findFirst()) ??
-                (await prisma.client.create({ data: { name: "Default Client" } }));
+              const fallback = await getOrCreateUnassignedClient();
               cleanData.clientId = fallback.id;
               corrections.push(
-                `Row ${rowNum}: No client specified — assigned to "${fallback.name}"`
+                `Row ${rowNum}: No client specified — assigned to "${UNASSIGNED_CLIENT_NAME}"`
               );
             }
             if (cleanData.workOrderDate === undefined || cleanData.workOrderDate === "") {
@@ -1125,13 +1030,37 @@ interface RelationResolver {
   autoCreate?: (value: string, row: Record<string, string>) => Promise<string | null>;
 }
 
+async function getOrCreateUnassignedRegion(): Promise<{ id: string; name: string }> {
+  const existing = await prisma.region.findFirst({
+    where: { name: { equals: UNASSIGNED_REGION_NAME, mode: "insensitive" } },
+    select: { id: true, name: true },
+  });
+  if (existing) return existing;
+  return prisma.region.create({
+    data: { name: UNASSIGNED_REGION_NAME },
+    select: { id: true, name: true },
+  });
+}
+
+async function getOrCreateUnassignedClient(): Promise<{ id: string; name: string }> {
+  const existing = await prisma.client.findFirst({
+    where: { name: { equals: UNASSIGNED_CLIENT_NAME, mode: "insensitive" } },
+    select: { id: true, name: true },
+  });
+  if (existing) return existing;
+  return prisma.client.create({
+    data: { name: UNASSIGNED_CLIENT_NAME },
+    select: { id: true, name: true },
+  });
+}
+
 async function autoCreateProjectFromImport(name: string, row: Record<string, string>): Promise<string> {
   const regionName = row["project_region"];
   const clientName = row["project_client"];
-  let region = regionName ? await prisma.region.findFirst({ where: { name: { equals: regionName, mode: "insensitive" } } }) : await prisma.region.findFirst();
-  if (!region) region = await prisma.region.create({ data: { name: regionName || "Default Region" } });
-  let client = clientName ? await prisma.client.findFirst({ where: { name: { equals: clientName, mode: "insensitive" } } }) : await prisma.client.findFirst();
-  if (!client) client = await prisma.client.create({ data: { name: clientName || "Default Client" } });
+  let region = regionName ? await prisma.region.findFirst({ where: { name: { equals: regionName, mode: "insensitive" } } }) : await getOrCreateUnassignedRegion();
+  if (!region) region = await prisma.region.create({ data: { name: regionName || UNASSIGNED_REGION_NAME } });
+  let client = clientName ? await prisma.client.findFirst({ where: { name: { equals: clientName, mode: "insensitive" } } }) : await getOrCreateUnassignedClient();
+  if (!client) client = await prisma.client.create({ data: { name: clientName || UNASSIGNED_CLIENT_NAME } });
 
   const workOrderDate = row["project_workOrderDate"] ? new Date(row["project_workOrderDate"]) : new Date();
   const timeLimitNum = row["project_timeLimitMonths"] ? parseFloat(row["project_timeLimitMonths"]) : 12;
@@ -1179,6 +1108,588 @@ async function autoCreateProjectFromImport(name: string, row: Record<string, str
   return p.id;
 }
 
+const RELATION_RESOLVERS: Record<string, Record<string, RelationResolver>> = {
+  fundFlow: {
+    project: {
+      masterLabel: "Project master",
+      lookup: async (name: string) => {
+        const p = await prisma.project.findFirst({ where: { name } });
+        return p?.id ?? null;
+      },
+      fuzzyLookup: async (name: string) => {
+        const p = await prisma.project.findFirst({
+          where: { name: { equals: name, mode: "insensitive" } },
+        });
+        return p?.id ?? null;
+      },
+      autoCreate: async (name: string, row: Record<string, string>) => {
+        return await autoCreateProjectFromImport(name, row);
+      },
+    },
+  },
+  dueBills: {
+    project: {
+      masterLabel: "Project master",
+      lookup: async (name: string) => {
+        const p = await prisma.project.findFirst({ where: { name } });
+        return p?.id ?? null;
+      },
+      fuzzyLookup: async (name: string) => {
+        const p = await prisma.project.findFirst({
+          where: { name: { equals: name, mode: "insensitive" } },
+        });
+        return p?.id ?? null;
+      },
+      autoCreate: async (name: string, row: Record<string, string>) => {
+        return await autoCreateProjectFromImport(name, row);
+      },
+    },
+  },
+  contractorBills: {
+    project: {
+      masterLabel: "Project master",
+      lookup: async (name: string) => {
+        const p = await prisma.project.findFirst({ where: { name } });
+        return p?.id ?? null;
+      },
+      fuzzyLookup: async (name: string) => {
+        const p = await prisma.project.findFirst({
+          where: { name: { equals: name, mode: "insensitive" } },
+        });
+        return p?.id ?? null;
+      },
+      autoCreate: async (name: string, row: Record<string, string>) => {
+        return await autoCreateProjectFromImport(name, row);
+      },
+    },
+  },
+  wip: {
+    project: {
+      masterLabel: "Project master",
+      lookup: async (name: string) => {
+        const p = await prisma.project.findFirst({ where: { name } });
+        return p?.id ?? null;
+      },
+      fuzzyLookup: async (name: string) => {
+        const p = await prisma.project.findFirst({
+          where: { name: { equals: name, mode: "insensitive" } },
+        });
+        return p?.id ?? null;
+      },
+      autoCreate: async (name: string, row: Record<string, string>) => {
+        return await autoCreateProjectFromImport(name, row);
+      },
+    },
+    hoCoordinator: {
+      masterLabel: "Staff master",
+      lookup: async (name: string) => {
+        const s = await prisma.staff.findFirst({ where: { name, isActive: true } });
+        return s?.id ?? null;
+      },
+      fuzzyLookup: async (name: string) => {
+        const s = await prisma.staff.findFirst({
+          where: { name: { equals: name, mode: "insensitive" }, isActive: true },
+        });
+        return s?.id ?? null;
+      },
+    },
+    roCoordinator: {
+      masterLabel: "Staff master",
+      lookup: async (name: string) => {
+        const s = await prisma.staff.findFirst({ where: { name, isActive: true } });
+        return s?.id ?? null;
+      },
+      fuzzyLookup: async (name: string) => {
+        const s = await prisma.staff.findFirst({
+          where: { name: { equals: name, mode: "insensitive" }, isActive: true },
+        });
+        return s?.id ?? null;
+      },
+    },
+  },
+  projects: {
+    region: {
+      masterLabel: "Region master",
+      lookup: async (name: string) => {
+        const clean = name.trim();
+        const r = await prisma.region.findFirst({
+          where: {
+            OR: [
+              { name: { equals: clean, mode: "insensitive" } },
+              { abbreviation: { equals: clean, mode: "insensitive" } },
+            ],
+          },
+        });
+        return r?.id ?? null;
+      },
+      fuzzyLookup: async (name: string) => {
+        const clean = name.trim();
+        const r = await prisma.region.findFirst({
+          where: { name: { contains: clean, mode: "insensitive" } },
+        });
+        return r?.id ?? null;
+      },
+      autoCreate: async (name: string) => {
+        try {
+          const r = await prisma.region.create({
+            data: { name: name.trim() },
+            select: { id: true },
+          });
+          return r.id;
+        } catch {
+          const existing = await prisma.region.findFirst({
+            where: { name: { equals: name.trim(), mode: "insensitive" } },
+            select: { id: true },
+          });
+          return existing?.id ?? null;
+        }
+      },
+    },
+    client: {
+      masterLabel: "Client master",
+      lookup: async (name: string) => {
+        const clean = name.trim();
+        const c = await prisma.client.findFirst({
+          where: {
+            OR: [
+              { name: { equals: clean, mode: "insensitive" } },
+              { abbreviation: { equals: clean, mode: "insensitive" } },
+            ],
+          },
+        });
+        return c?.id ?? null;
+      },
+      fuzzyLookup: async (name: string) => {
+        const clean = name.trim();
+        const c = await prisma.client.findFirst({
+          where: {
+            OR: [
+              { name: { contains: clean, mode: "insensitive" } },
+              { abbreviation: { contains: clean, mode: "insensitive" } },
+            ],
+          },
+        });
+        return c?.id ?? null;
+      },
+      autoCreate: async (name: string) => {
+        try {
+          const clean = name.trim();
+          const created = await prisma.client.create({
+            data: {
+              name: clean,
+              abbreviation: clean.length <= 8 ? clean.toUpperCase() : clean.slice(0, 8).toUpperCase(),
+            },
+            select: { id: true },
+          });
+          return created.id;
+        } catch {
+          const existing = await prisma.client.findFirst({
+            where: { name: { equals: name.trim(), mode: "insensitive" } },
+            select: { id: true },
+          });
+          return existing?.id ?? null;
+        }
+      },
+    },
+    contractor: {
+      masterLabel: "Contractor master",
+      lookup: async (name: string) => {
+        const clean = name.trim();
+        const c = await prisma.contractor.findFirst({
+          where: { name: { equals: clean, mode: "insensitive" } },
+        });
+        return c?.id ?? null;
+      },
+      fuzzyLookup: async (name: string) => {
+        const clean = name.trim();
+        const c = await prisma.contractor.findFirst({
+          where: { name: { contains: clean, mode: "insensitive" } },
+        });
+        return c?.id ?? null;
+      },
+    },
+  },
+  tenders: {
+    concernAuthority: {
+      masterLabel: "Staff master",
+      lookup: async (name: string) => {
+        const s = await prisma.staff.findFirst({ where: { name, isActive: true } });
+        return s?.id ?? null;
+      },
+      fuzzyLookup: async (name: string) => {
+        const s = await prisma.staff.findFirst({
+          where: { name: { equals: name, mode: "insensitive" }, isActive: true },
+        });
+        return s?.id ?? null;
+      },
+    },
+  },
+
+  assets: {
+    currentHolder: {
+      masterLabel: "Staff master",
+      lookup: async (name: string) => {
+        const s = await prisma.staff.findFirst({ where: { name, isActive: true } });
+        return s?.id ?? null;
+      },
+      fuzzyLookup: async (name: string) => {
+        const s = await prisma.staff.findFirst({
+          where: { name: { contains: name, mode: "insensitive" }, isActive: true },
+        });
+        return s?.id ?? null;
+      },
+    },
+  },
+  inOutRegister: {
+    client: {
+      masterLabel: "Client master",
+      lookup: async (name: string) => {
+        const clean = name.trim();
+        const c = await prisma.client.findFirst({
+          where: {
+            OR: [
+              { name: { equals: clean, mode: "insensitive" } },
+              { abbreviation: { equals: clean, mode: "insensitive" } },
+            ],
+          },
+        });
+        return c?.id ?? null;
+      },
+      fuzzyLookup: async (name: string) => {
+        const clean = name.trim();
+        const c = await prisma.client.findFirst({
+          where: {
+            OR: [
+              { name: { contains: clean, mode: "insensitive" } },
+              { abbreviation: { contains: clean, mode: "insensitive" } },
+            ],
+          },
+        });
+        return c?.id ?? null;
+      },
+      autoCreate: async (name: string) => {
+        try {
+          const clean = name.trim();
+          const created = await prisma.client.create({
+            data: {
+              name: clean,
+              abbreviation: clean.length <= 8 ? clean.toUpperCase() : clean.slice(0, 8).toUpperCase(),
+            },
+            select: { id: true },
+          });
+          return created.id;
+        } catch {
+          const existing = await prisma.client.findFirst({
+            where: { name: { equals: name.trim(), mode: "insensitive" } },
+            select: { id: true },
+          });
+          return existing?.id ?? null;
+        }
+      },
+    },
+    actionSuggestedStaff: {
+      masterLabel: "Staff master",
+      lookup: async (name: string) => {
+        const clean = name.trim();
+        const s = await prisma.staff.findFirst({
+          where: {
+            OR: [
+              { name: { equals: clean, mode: "insensitive" } },
+              { employeeCode: { equals: clean, mode: "insensitive" } },
+              { previousEmployeeCode: { equals: clean, mode: "insensitive" } },
+            ],
+            isActive: true,
+          },
+        });
+        return s?.id ?? null;
+      },
+      fuzzyLookup: async (name: string) => {
+        const clean = name.trim();
+        const s = await prisma.staff.findFirst({
+          where: {
+            name: { contains: clean, mode: "insensitive" },
+            isActive: true,
+          },
+        });
+        return s?.id ?? null;
+      },
+    },
+    receivedByStaff: {
+      masterLabel: "Staff master",
+      lookup: async (name: string) => {
+        const clean = name.trim();
+        // An exact employee-code hit is unambiguous — resolve it before
+        // name matching so duplicate names can't hide a coded pick.
+        const byCode = await prisma.staff.findFirst({
+          where: {
+            OR: [
+              { employeeCode: { equals: clean, mode: "insensitive" } },
+              { previousEmployeeCode: { equals: clean, mode: "insensitive" } },
+            ],
+            isActive: true,
+          },
+          select: { id: true },
+        });
+        if (byCode) return byCode.id;
+        const matches = await prisma.staff.findMany({
+          where: {
+            name: { equals: clean, mode: "insensitive" },
+            isActive: true,
+          },
+          select: { id: true },
+        });
+        if (matches.length > 1) {
+          throw new Error(
+            `receivedByStaff "${clean}" matches ${matches.length} active employees — provide the employee code instead`
+          );
+        }
+        return matches[0]?.id ?? null;
+      },
+      fuzzyLookup: async (name: string) => {
+        const clean = name.trim();
+        const matches = await prisma.staff.findMany({
+          where: {
+            name: { contains: clean, mode: "insensitive" },
+            isActive: true,
+          },
+          select: { id: true },
+          take: 2,
+        });
+        if (matches.length > 1) {
+          throw new Error(
+            `receivedByStaff "${clean}" matches multiple employees — provide the exact name or employee code`
+          );
+        }
+        return matches[0]?.id ?? null;
+      },
+    },
+    mode: {
+      masterLabel: "Mode Master",
+      lookup: async (name: string) => {
+        const clean = name.trim();
+        const m = await prisma.modeMaster.findFirst({
+          where: { name: { equals: clean, mode: "insensitive" } },
+          select: { id: true, isActive: true },
+        });
+        if (m && !m.isActive) {
+          throw new Error(
+            `Mode "${clean}" exists but is inactive — activate it in Mode Master or choose a different mode`
+          );
+        }
+        return m?.id ?? null;
+      },
+      // No fuzzy matching for modes — a near-miss name must not silently
+      // map to a different mode; unknown names fail with a row error.
+      fuzzyLookup: async () => null,
+    },
+    project: {
+      masterLabel: "Project master",
+      // No autoCreate — projects are only ever created through
+      // Masters → Projects. An unmatched or cross-client name fails the row.
+      lookup: async (name: string) => {
+        const clean = name.trim();
+        const matches = await prisma.project.findMany({
+          where: {
+            OR: [
+              { name: { equals: clean, mode: "insensitive" } },
+              { abbreviation: { equals: clean, mode: "insensitive" } },
+            ],
+          },
+          select: { id: true },
+          take: 2,
+        });
+        if (matches.length > 1) {
+          throw new Error(
+            `Project "${clean}" matches multiple projects — provide the project abbreviation`
+          );
+        }
+        return matches[0]?.id ?? null;
+      },
+      fuzzyLookup: async (name: string) => {
+        const clean = name.trim();
+        const matches = await prisma.project.findMany({
+          where: { name: { contains: clean, mode: "insensitive" } },
+          select: { id: true },
+          take: 2,
+        });
+        if (matches.length > 1) {
+          throw new Error(
+            `Project "${clean}" is ambiguous — provide the exact project name or abbreviation`
+          );
+        }
+        return matches[0]?.id ?? null;
+      },
+    },
+  },
+  tadaBills: {
+    staff: {
+      masterLabel: "Staff master",
+      lookup: async (name: string) => {
+        const s = await prisma.staff.findFirst({ where: { name, isActive: true } });
+        return s?.id ?? null;
+      },
+      fuzzyLookup: async (name: string) => {
+        const s = await prisma.staff.findFirst({
+          where: { name: { equals: name, mode: "insensitive" }, isActive: true },
+        });
+        return s?.id ?? null;
+      },
+    },
+  },
+  tasks: {
+    assignedTo: {
+      masterLabel: "Staff master",
+      lookup: async (name: string) => {
+        const s = await prisma.staff.findFirst({ where: { name } });
+        return s?.id ?? null;
+      },
+      fuzzyLookup: async (name: string) => {
+        const s = await prisma.staff.findFirst({
+          where: { name: { equals: name, mode: "insensitive" } },
+        });
+        return s?.id ?? null;
+      },
+    },
+    assignedBy: {
+      masterLabel: "User master",
+      lookup: async (name: string) => {
+        const u = await prisma.user.findFirst({
+          where: {
+            OR: [
+              { name: { equals: name, mode: "insensitive" } },
+              { email: { equals: name, mode: "insensitive" } },
+            ],
+          },
+        });
+        return u?.id ?? null;
+      },
+      fuzzyLookup: async (name: string) => {
+        const u = await prisma.user.findFirst({
+          where: {
+            OR: [
+              { name: { contains: name, mode: "insensitive" } },
+              { email: { contains: name, mode: "insensitive" } },
+            ],
+          },
+        });
+        return u?.id ?? null;
+      },
+      autoCreate: async () => {
+        // If assignedBy is not found in User master (since staff are in Staff master, not User master),
+        // fallback to the default system admin user so task import never fails.
+        const defaultUser = await prisma.user.findFirst();
+        return defaultUser?.id ?? null;
+      },
+    },
+    project: {
+      masterLabel: "Project master",
+      lookup: async (name: string) => {
+        const clean = name.trim().replace(/\.+$/, "");
+        const p = await prisma.project.findFirst({
+          where: {
+            OR: [
+              { name: { equals: name, mode: "insensitive" } },
+              { name: { equals: clean, mode: "insensitive" } },
+            ],
+          },
+        });
+        return p?.id ?? null;
+      },
+      fuzzyLookup: async (name: string) => {
+        const clean = name.trim().replace(/\.+$/, "");
+        const p = await prisma.project.findFirst({
+          where: {
+            OR: [
+              { name: { equals: name, mode: "insensitive" } },
+              { name: { equals: clean, mode: "insensitive" } },
+              { name: { contains: clean, mode: "insensitive" } },
+              { name: { contains: name, mode: "insensitive" } },
+            ],
+          },
+        });
+        return p?.id ?? null;
+      },
+    },
+  },
+  staff: {
+    region: {
+      masterLabel: "Region master",
+      lookup: async (name: string) => {
+        const r = await prisma.region.findFirst({
+          where: { name: { equals: name, mode: "insensitive" } },
+        });
+        return r?.id ?? null;
+      },
+      fuzzyLookup: async (name: string) => {
+        const r = await prisma.region.findFirst({
+          where: { name: { contains: name, mode: "insensitive" } },
+        });
+        return r?.id ?? null;
+      },
+      autoCreate: async (name: string) => {
+        try {
+          const r = await prisma.region.create({
+            data: { name },
+            select: { id: true },
+          });
+          return r.id;
+        } catch {
+          // Unique constraint — another row may have already created it
+          const existing = await prisma.region.findFirst({
+            where: { name: { equals: name, mode: "insensitive" } },
+            select: { id: true },
+          });
+          return existing?.id ?? null;
+        }
+      },
+    },
+    reportingManager: {
+      masterLabel: "Staff master",
+      lookup: async (name: string) => {
+        const s = await prisma.staff.findFirst({
+          where: { name: { equals: name, mode: "insensitive" }, isActive: true },
+        });
+        return s?.id ?? null;
+      },
+      fuzzyLookup: async (name: string) => {
+        const s = await prisma.staff.findFirst({
+          where: { name: { contains: name, mode: "insensitive" }, isActive: true },
+        });
+        return s?.id ?? null;
+      },
+    },
+  },
+  masters_city: {
+    state: {
+      masterLabel: "State master",
+      // Whitespace-tolerant match: the State master is tiny, so compare
+      // normalised names in memory ("Gujarat " must match "Gujarat").
+      lookup: async (name: string) => {
+        const key = normalizeLocationName(name);
+        const states = await prisma.state.findMany({ select: { id: true, name: true } });
+        return states.find((s) => normalizeLocationName(s.name) === key)?.id ?? null;
+      },
+      fuzzyLookup: async (name: string) => {
+        const s = await prisma.state.findFirst({ where: { name: { contains: name, mode: "insensitive" } } });
+        return s?.id ?? null;
+      },
+    },
+  },
+  masters_assetModel: {
+    make: {
+      masterLabel: "Asset Make master",
+      lookup: async (name: string) => {
+        const m = await prisma.assetMake.findFirst({ where: { name: { equals: name, mode: "insensitive" } } });
+        return m?.id ?? null;
+      },
+      fuzzyLookup: async (name: string) => {
+        const m = await prisma.assetMake.findFirst({ where: { name: { contains: name, mode: "insensitive" } } });
+        return m?.id ?? null;
+      },
+    },
+  },
+};
+
 async function resolveRelations(
   module: string,
   data: Record<string, unknown>,
@@ -1186,589 +1697,7 @@ async function resolveRelations(
   corrections: string[],
   rowIndex: number
 ): Promise<void> {
-  const relationResolvers: Record<string, Record<string, RelationResolver>> = {
-    fundFlow: {
-      project: {
-        masterLabel: "Project master",
-        lookup: async (name: string) => {
-          const p = await prisma.project.findFirst({ where: { name } });
-          return p?.id ?? null;
-        },
-        fuzzyLookup: async (name: string) => {
-          const p = await prisma.project.findFirst({
-            where: { name: { equals: name, mode: "insensitive" } },
-          });
-          return p?.id ?? null;
-        },
-        autoCreate: async (name: string, row: Record<string, string>) => {
-          return await autoCreateProjectFromImport(name, row);
-        },
-      },
-    },
-    dueBills: {
-      project: {
-        masterLabel: "Project master",
-        lookup: async (name: string) => {
-          const p = await prisma.project.findFirst({ where: { name } });
-          return p?.id ?? null;
-        },
-        fuzzyLookup: async (name: string) => {
-          const p = await prisma.project.findFirst({
-            where: { name: { equals: name, mode: "insensitive" } },
-          });
-          return p?.id ?? null;
-        },
-        autoCreate: async (name: string, row: Record<string, string>) => {
-          return await autoCreateProjectFromImport(name, row);
-        },
-      },
-    },
-    contractorBills: {
-      project: {
-        masterLabel: "Project master",
-        lookup: async (name: string) => {
-          const p = await prisma.project.findFirst({ where: { name } });
-          return p?.id ?? null;
-        },
-        fuzzyLookup: async (name: string) => {
-          const p = await prisma.project.findFirst({
-            where: { name: { equals: name, mode: "insensitive" } },
-          });
-          return p?.id ?? null;
-        },
-        autoCreate: async (name: string, row: Record<string, string>) => {
-          return await autoCreateProjectFromImport(name, row);
-        },
-      },
-    },
-    wip: {
-      project: {
-        masterLabel: "Project master",
-        lookup: async (name: string) => {
-          const p = await prisma.project.findFirst({ where: { name } });
-          return p?.id ?? null;
-        },
-        fuzzyLookup: async (name: string) => {
-          const p = await prisma.project.findFirst({
-            where: { name: { equals: name, mode: "insensitive" } },
-          });
-          return p?.id ?? null;
-        },
-        autoCreate: async (name: string, row: Record<string, string>) => {
-          return await autoCreateProjectFromImport(name, row);
-        },
-      },
-      hoCoordinator: {
-        masterLabel: "Staff master",
-        lookup: async (name: string) => {
-          const s = await prisma.staff.findFirst({ where: { name, isActive: true } });
-          return s?.id ?? null;
-        },
-        fuzzyLookup: async (name: string) => {
-          const s = await prisma.staff.findFirst({
-            where: { name: { equals: name, mode: "insensitive" }, isActive: true },
-          });
-          return s?.id ?? null;
-        },
-      },
-      roCoordinator: {
-        masterLabel: "Staff master",
-        lookup: async (name: string) => {
-          const s = await prisma.staff.findFirst({ where: { name, isActive: true } });
-          return s?.id ?? null;
-        },
-        fuzzyLookup: async (name: string) => {
-          const s = await prisma.staff.findFirst({
-            where: { name: { equals: name, mode: "insensitive" }, isActive: true },
-          });
-          return s?.id ?? null;
-        },
-      },
-    },
-    projects: {
-      region: {
-        masterLabel: "Region master",
-        lookup: async (name: string) => {
-          const clean = name.trim();
-          const r = await prisma.region.findFirst({
-            where: {
-              OR: [
-                { name: { equals: clean, mode: "insensitive" } },
-                { abbreviation: { equals: clean, mode: "insensitive" } },
-              ],
-            },
-          });
-          return r?.id ?? null;
-        },
-        fuzzyLookup: async (name: string) => {
-          const clean = name.trim();
-          const r = await prisma.region.findFirst({
-            where: { name: { contains: clean, mode: "insensitive" } },
-          });
-          return r?.id ?? null;
-        },
-        autoCreate: async (name: string) => {
-          try {
-            const r = await prisma.region.create({
-              data: { name: name.trim() },
-              select: { id: true },
-            });
-            return r.id;
-          } catch {
-            const existing = await prisma.region.findFirst({
-              where: { name: { equals: name.trim(), mode: "insensitive" } },
-              select: { id: true },
-            });
-            return existing?.id ?? null;
-          }
-        },
-      },
-      client: {
-        masterLabel: "Client master",
-        lookup: async (name: string) => {
-          const clean = name.trim();
-          const c = await prisma.client.findFirst({
-            where: {
-              OR: [
-                { name: { equals: clean, mode: "insensitive" } },
-                { abbreviation: { equals: clean, mode: "insensitive" } },
-              ],
-            },
-          });
-          return c?.id ?? null;
-        },
-        fuzzyLookup: async (name: string) => {
-          const clean = name.trim();
-          const c = await prisma.client.findFirst({
-            where: {
-              OR: [
-                { name: { contains: clean, mode: "insensitive" } },
-                { abbreviation: { contains: clean, mode: "insensitive" } },
-              ],
-            },
-          });
-          return c?.id ?? null;
-        },
-        autoCreate: async (name: string) => {
-          try {
-            const clean = name.trim();
-            const created = await prisma.client.create({
-              data: {
-                name: clean,
-                abbreviation: clean.length <= 8 ? clean.toUpperCase() : clean.slice(0, 8).toUpperCase(),
-              },
-              select: { id: true },
-            });
-            return created.id;
-          } catch {
-            const existing = await prisma.client.findFirst({
-              where: { name: { equals: name.trim(), mode: "insensitive" } },
-              select: { id: true },
-            });
-            return existing?.id ?? null;
-          }
-        },
-      },
-      contractor: {
-        masterLabel: "Contractor master",
-        lookup: async (name: string) => {
-          const clean = name.trim();
-          const c = await prisma.contractor.findFirst({
-            where: { name: { equals: clean, mode: "insensitive" } },
-          });
-          return c?.id ?? null;
-        },
-        fuzzyLookup: async (name: string) => {
-          const clean = name.trim();
-          const c = await prisma.contractor.findFirst({
-            where: { name: { contains: clean, mode: "insensitive" } },
-          });
-          return c?.id ?? null;
-        },
-      },
-    },
-    tenders: {
-      concernAuthority: {
-        masterLabel: "Staff master",
-        lookup: async (name: string) => {
-          const s = await prisma.staff.findFirst({ where: { name, isActive: true } });
-          return s?.id ?? null;
-        },
-        fuzzyLookup: async (name: string) => {
-          const s = await prisma.staff.findFirst({
-            where: { name: { equals: name, mode: "insensitive" }, isActive: true },
-          });
-          return s?.id ?? null;
-        },
-      },
-    },
-
-    assets: {
-      currentHolder: {
-        masterLabel: "Staff master",
-        lookup: async (name: string) => {
-          const s = await prisma.staff.findFirst({ where: { name, isActive: true } });
-          return s?.id ?? null;
-        },
-        fuzzyLookup: async (name: string) => {
-          const s = await prisma.staff.findFirst({
-            where: { name: { contains: name, mode: "insensitive" }, isActive: true },
-          });
-          return s?.id ?? null;
-        },
-      },
-    },
-    inOutRegister: {
-      client: {
-        masterLabel: "Client master",
-        lookup: async (name: string) => {
-          const clean = name.trim();
-          const c = await prisma.client.findFirst({
-            where: {
-              OR: [
-                { name: { equals: clean, mode: "insensitive" } },
-                { abbreviation: { equals: clean, mode: "insensitive" } },
-              ],
-            },
-          });
-          return c?.id ?? null;
-        },
-        fuzzyLookup: async (name: string) => {
-          const clean = name.trim();
-          const c = await prisma.client.findFirst({
-            where: {
-              OR: [
-                { name: { contains: clean, mode: "insensitive" } },
-                { abbreviation: { contains: clean, mode: "insensitive" } },
-              ],
-            },
-          });
-          return c?.id ?? null;
-        },
-        autoCreate: async (name: string) => {
-          try {
-            const clean = name.trim();
-            const created = await prisma.client.create({
-              data: {
-                name: clean,
-                abbreviation: clean.length <= 8 ? clean.toUpperCase() : clean.slice(0, 8).toUpperCase(),
-              },
-              select: { id: true },
-            });
-            return created.id;
-          } catch {
-            const existing = await prisma.client.findFirst({
-              where: { name: { equals: name.trim(), mode: "insensitive" } },
-              select: { id: true },
-            });
-            return existing?.id ?? null;
-          }
-        },
-      },
-      actionSuggestedStaff: {
-        masterLabel: "Staff master",
-        lookup: async (name: string) => {
-          const clean = name.trim();
-          const s = await prisma.staff.findFirst({
-            where: {
-              OR: [
-                { name: { equals: clean, mode: "insensitive" } },
-                { employeeCode: { equals: clean, mode: "insensitive" } },
-                { previousEmployeeCode: { equals: clean, mode: "insensitive" } },
-              ],
-              isActive: true,
-            },
-          });
-          return s?.id ?? null;
-        },
-        fuzzyLookup: async (name: string) => {
-          const clean = name.trim();
-          const s = await prisma.staff.findFirst({
-            where: {
-              name: { contains: clean, mode: "insensitive" },
-              isActive: true,
-            },
-          });
-          return s?.id ?? null;
-        },
-      },
-      receivedByStaff: {
-        masterLabel: "Staff master",
-        lookup: async (name: string) => {
-          const clean = name.trim();
-          // An exact employee-code hit is unambiguous — resolve it before
-          // name matching so duplicate names can't hide a coded pick.
-          const byCode = await prisma.staff.findFirst({
-            where: {
-              OR: [
-                { employeeCode: { equals: clean, mode: "insensitive" } },
-                { previousEmployeeCode: { equals: clean, mode: "insensitive" } },
-              ],
-              isActive: true,
-            },
-            select: { id: true },
-          });
-          if (byCode) return byCode.id;
-          const matches = await prisma.staff.findMany({
-            where: {
-              name: { equals: clean, mode: "insensitive" },
-              isActive: true,
-            },
-            select: { id: true },
-          });
-          if (matches.length > 1) {
-            throw new Error(
-              `receivedByStaff "${clean}" matches ${matches.length} active employees — provide the employee code instead`
-            );
-          }
-          return matches[0]?.id ?? null;
-        },
-        fuzzyLookup: async (name: string) => {
-          const clean = name.trim();
-          const matches = await prisma.staff.findMany({
-            where: {
-              name: { contains: clean, mode: "insensitive" },
-              isActive: true,
-            },
-            select: { id: true },
-            take: 2,
-          });
-          if (matches.length > 1) {
-            throw new Error(
-              `receivedByStaff "${clean}" matches multiple employees — provide the exact name or employee code`
-            );
-          }
-          return matches[0]?.id ?? null;
-        },
-      },
-      mode: {
-        masterLabel: "Mode Master",
-        lookup: async (name: string) => {
-          const clean = name.trim();
-          const m = await prisma.modeMaster.findFirst({
-            where: { name: { equals: clean, mode: "insensitive" } },
-            select: { id: true, isActive: true },
-          });
-          if (m && !m.isActive) {
-            throw new Error(
-              `Mode "${clean}" exists but is inactive — activate it in Mode Master or choose a different mode`
-            );
-          }
-          return m?.id ?? null;
-        },
-        // No fuzzy matching for modes — a near-miss name must not silently
-        // map to a different mode; unknown names fail with a row error.
-        fuzzyLookup: async () => null,
-      },
-      project: {
-        masterLabel: "Project master",
-        // No autoCreate — projects are only ever created through
-        // Masters → Projects. An unmatched or cross-client name fails the row.
-        lookup: async (name: string) => {
-          const clean = name.trim();
-          const matches = await prisma.project.findMany({
-            where: {
-              OR: [
-                { name: { equals: clean, mode: "insensitive" } },
-                { abbreviation: { equals: clean, mode: "insensitive" } },
-              ],
-            },
-            select: { id: true },
-            take: 2,
-          });
-          if (matches.length > 1) {
-            throw new Error(
-              `Project "${clean}" matches multiple projects — provide the project abbreviation`
-            );
-          }
-          return matches[0]?.id ?? null;
-        },
-        fuzzyLookup: async (name: string) => {
-          const clean = name.trim();
-          const matches = await prisma.project.findMany({
-            where: { name: { contains: clean, mode: "insensitive" } },
-            select: { id: true },
-            take: 2,
-          });
-          if (matches.length > 1) {
-            throw new Error(
-              `Project "${clean}" is ambiguous — provide the exact project name or abbreviation`
-            );
-          }
-          return matches[0]?.id ?? null;
-        },
-      },
-    },
-    tadaBills: {
-      staff: {
-        masterLabel: "Staff master",
-        lookup: async (name: string) => {
-          const s = await prisma.staff.findFirst({ where: { name, isActive: true } });
-          return s?.id ?? null;
-        },
-        fuzzyLookup: async (name: string) => {
-          const s = await prisma.staff.findFirst({
-            where: { name: { equals: name, mode: "insensitive" }, isActive: true },
-          });
-          return s?.id ?? null;
-        },
-      },
-    },
-    tasks: {
-      assignedTo: {
-        masterLabel: "Staff master",
-        lookup: async (name: string) => {
-          const s = await prisma.staff.findFirst({ where: { name } });
-          return s?.id ?? null;
-        },
-        fuzzyLookup: async (name: string) => {
-          const s = await prisma.staff.findFirst({
-            where: { name: { equals: name, mode: "insensitive" } },
-          });
-          return s?.id ?? null;
-        },
-      },
-      assignedBy: {
-        masterLabel: "User master",
-        lookup: async (name: string) => {
-          const u = await prisma.user.findFirst({
-            where: {
-              OR: [
-                { name: { equals: name, mode: "insensitive" } },
-                { email: { equals: name, mode: "insensitive" } },
-              ],
-            },
-          });
-          return u?.id ?? null;
-        },
-        fuzzyLookup: async (name: string) => {
-          const u = await prisma.user.findFirst({
-            where: {
-              OR: [
-                { name: { contains: name, mode: "insensitive" } },
-                { email: { contains: name, mode: "insensitive" } },
-              ],
-            },
-          });
-          return u?.id ?? null;
-        },
-        autoCreate: async () => {
-          // If assignedBy is not found in User master (since staff are in Staff master, not User master),
-          // fallback to the default system admin user so task import never fails.
-          const defaultUser = await prisma.user.findFirst();
-          return defaultUser?.id ?? null;
-        },
-      },
-      project: {
-        masterLabel: "Project master",
-        lookup: async (name: string) => {
-          const clean = name.trim().replace(/\.+$/, "");
-          const p = await prisma.project.findFirst({
-            where: {
-              OR: [
-                { name: { equals: name, mode: "insensitive" } },
-                { name: { equals: clean, mode: "insensitive" } },
-              ],
-            },
-          });
-          return p?.id ?? null;
-        },
-        fuzzyLookup: async (name: string) => {
-          const clean = name.trim().replace(/\.+$/, "");
-          const p = await prisma.project.findFirst({
-            where: {
-              OR: [
-                { name: { equals: name, mode: "insensitive" } },
-                { name: { equals: clean, mode: "insensitive" } },
-                { name: { contains: clean, mode: "insensitive" } },
-                { name: { contains: name, mode: "insensitive" } },
-              ],
-            },
-          });
-          return p?.id ?? null;
-        },
-      },
-    },
-    staff: {
-      region: {
-        masterLabel: "Region master",
-        lookup: async (name: string) => {
-          const r = await prisma.region.findFirst({
-            where: { name: { equals: name, mode: "insensitive" } },
-          });
-          return r?.id ?? null;
-        },
-        fuzzyLookup: async (name: string) => {
-          const r = await prisma.region.findFirst({
-            where: { name: { contains: name, mode: "insensitive" } },
-          });
-          return r?.id ?? null;
-        },
-        autoCreate: async (name: string) => {
-          try {
-            const r = await prisma.region.create({
-              data: { name },
-              select: { id: true },
-            });
-            return r.id;
-          } catch {
-            // Unique constraint — another row may have already created it
-            const existing = await prisma.region.findFirst({
-              where: { name: { equals: name, mode: "insensitive" } },
-              select: { id: true },
-            });
-            return existing?.id ?? null;
-          }
-        },
-      },
-      reportingManager: {
-        masterLabel: "Staff master",
-        lookup: async (name: string) => {
-          const s = await prisma.staff.findFirst({
-            where: { name: { equals: name, mode: "insensitive" }, isActive: true },
-          });
-          return s?.id ?? null;
-        },
-        fuzzyLookup: async (name: string) => {
-          const s = await prisma.staff.findFirst({
-            where: { name: { contains: name, mode: "insensitive" }, isActive: true },
-          });
-          return s?.id ?? null;
-        },
-      },
-    },
-    masters_city: {
-      state: {
-        masterLabel: "State master",
-        // Whitespace-tolerant match: the State master is tiny, so compare
-        // normalised names in memory ("Gujarat " must match "Gujarat").
-        lookup: async (name: string) => {
-          const key = normalizeLocationName(name);
-          const states = await prisma.state.findMany({ select: { id: true, name: true } });
-          return states.find((s) => normalizeLocationName(s.name) === key)?.id ?? null;
-        },
-        fuzzyLookup: async (name: string) => {
-          const s = await prisma.state.findFirst({ where: { name: { contains: name, mode: "insensitive" } } });
-          return s?.id ?? null;
-        },
-      },
-    },
-    masters_assetModel: {
-      make: {
-        masterLabel: "Asset Make master",
-        lookup: async (name: string) => {
-          const m = await prisma.assetMake.findFirst({ where: { name: { equals: name, mode: "insensitive" } } });
-          return m?.id ?? null;
-        },
-        fuzzyLookup: async (name: string) => {
-          const m = await prisma.assetMake.findFirst({ where: { name: { contains: name, mode: "insensitive" } } });
-          return m?.id ?? null;
-        },
-      },
-    },
-  };
-
-  const resolvers = relationResolvers[module];
+  const resolvers = RELATION_RESOLVERS[module];
   if (!resolvers) return;
 
   const config = MODULE_EXPORT_CONFIGS[module];
@@ -1808,6 +1737,296 @@ async function resolveRelations(
     data[idField] = resolvedId;
     delete data[relField];
   }
+}
+
+function parseImportRow(
+  module: string,
+  row: Record<string, unknown>,
+  config: ModuleExportConfig,
+  corrections: string[],
+  rowNum: number
+): Record<string, unknown> {
+  const data: Record<string, unknown> = {};
+
+  for (const [key, value] of Object.entries(row)) {
+    if (key === "id" || key === "createdAt" || key === "updatedAt") continue;
+    if (config.relationFields.includes(key)) continue;
+    if (value === "" || value === null || value === undefined) continue;
+
+    const rawValue = String(value).trim();
+    if (rawValue === "") continue;
+
+    if (config.dateFields.includes(key)) {
+      // Smart auto-healing: if an inOutRegister row has an inward reference number in replyDueDate (e.g. INW/2026-27/001)
+      if (
+        module === "inOutRegister" &&
+        key === "replyDueDate" &&
+        (String(row.direction).toUpperCase() === "OUTWARD" ||
+          rawValue.startsWith("INW/") ||
+          rawValue.startsWith("OUT/"))
+      ) {
+        data.parentInwardRefNo = rawValue;
+        corrections.push(
+          `Row ${rowNum}: Auto-detected reference number "${rawValue}" in replyDueDate column and mapped it to parentInwardRefNo`
+        );
+        continue;
+      }
+
+      const parsedDate = parseImportDate(rawValue);
+      if (parsedDate === null) {
+        throw new Error(
+          `Invalid date "${rawValue}" for ${key}. Use DD/MM/YYYY or YYYY-MM-DD format.`
+        );
+      }
+      data[key] = parsedDate;
+    } else if (config.decimalFields.includes(key)) {
+      const corrected = autoCorrectNumber(rawValue);
+      const parsedDecimal = parseFloat(corrected);
+      if (isNaN(parsedDecimal)) {
+        throw new Error(`Invalid number "${rawValue}" for ${key}`);
+      }
+      if (corrected !== rawValue) {
+        corrections.push(`Row ${rowNum}: Auto-corrected ${key} "${rawValue}" → "${parsedDecimal}"`);
+      }
+      data[key] = parsedDecimal;
+    } else if (config.intFields.includes(key)) {
+      const corrected = autoCorrectNumber(rawValue);
+      const parsedInt = parseInt(corrected, 10);
+      if (isNaN(parsedInt)) {
+        throw new Error(`Invalid whole number "${rawValue}" for ${key}`);
+      }
+      if (corrected !== rawValue) {
+        corrections.push(`Row ${rowNum}: Auto-corrected ${key} "${rawValue}" → "${parsedInt}"`);
+      }
+      data[key] = parsedInt;
+    } else if (config.enumFields[key]) {
+      const allowed = config.enumFields[key];
+      let corrected = autoCorrectEnum(rawValue, allowed);
+      if (!corrected && config.enumAliases?.[key]) {
+        corrected = config.enumAliases[key][rawValue.toLowerCase().trim()];
+      }
+      if (!corrected) {
+        throw new Error(
+          `Invalid value "${rawValue}" for ${key}. Allowed: ${allowed.join(", ")}`
+        );
+      }
+      if (corrected !== rawValue) {
+        corrections.push(`Row ${rowNum}: Auto-corrected ${key} "${rawValue}" → "${corrected}"`);
+      }
+      data[key] = corrected;
+    } else if (config.booleanFields?.includes(key)) {
+      const lower = rawValue.toLowerCase();
+      if (lower === "true" || lower === "1" || lower === "yes" || lower === "active") {
+        data[key] = true;
+      } else if (lower === "false" || lower === "0" || lower === "no" || lower === "inactive") {
+        data[key] = false;
+      } else {
+        throw new Error(`Invalid boolean value "${rawValue}" for ${key}. Use true/false, yes/no, or 1/0.`);
+      }
+    } else {
+      data[key] = rawValue;
+    }
+  }
+  return data;
+}
+
+function findUnrecognizedColumns(
+  module: string,
+  rawRows: Record<string, unknown>[]
+): string[] {
+  const config = MODULE_EXPORT_CONFIGS[module];
+  const known = new Set<string>([
+    ...getTemplateFields(module),
+    ...(config?.relationFields ?? []),
+    "id",
+    "createdAt",
+    "updatedAt",
+    // Extra DB columns some modules accept beyond the template header set
+    "billWarrantyPath",
+    "currentHolderId",
+    "responsiblePersonId",
+  ]);
+  return Object.keys(rawRows[0] ?? {}).filter(
+    (h) => h.trim() !== "" && !known.has(h)
+  );
+}
+
+// Read-only twin of resolveRelations: looks up master names but never creates
+// rows — unresolved auto-create fields become warnings instead of writes.
+async function previewResolveRelations(
+  module: string,
+  data: Record<string, unknown>,
+  row: Record<string, string>,
+  warnings: string[]
+): Promise<void> {
+  const resolvers = RELATION_RESOLVERS[module];
+  if (!resolvers) return;
+
+  const config = MODULE_EXPORT_CONFIGS[module];
+  for (const relField of config.relationFields) {
+    const resolver = resolvers[relField];
+    if (!resolver) continue;
+
+    const relName = row[relField];
+    if (!relName || relName.trim() === "") continue;
+
+    const trimmedName = relName.trim();
+    let resolvedId = await resolver.lookup(trimmedName, row);
+
+    if (!resolvedId) {
+      resolvedId = await resolver.fuzzyLookup(trimmedName, row);
+      if (resolvedId) {
+        warnings.push(`Auto-matched ${relField} "${trimmedName}" (case-insensitive lookup)`);
+      }
+    }
+
+    if (!resolvedId) {
+      if (resolver.autoCreate) {
+        data[relField + "Id"] = "__auto_create__";
+        data[relField] = `${trimmedName} (auto-create)`;
+        warnings.push(`Will auto-create ${resolver.masterLabel} "${trimmedName}"`);
+      } else {
+        throw new Error(
+          `${resolver.masterLabel} record "${trimmedName}" not found for field "${relField}" — please create it in the ${resolver.masterLabel} first`
+        );
+      }
+    } else {
+      data[relField] = trimmedName;
+      data[relField + "Id"] = resolvedId;
+    }
+  }
+}
+
+export async function previewBulkImport(
+  input: ImportRequestInput
+): Promise<ActionResult<BulkImportPreviewResult>> {
+  return withPermission("exportImport", "read", async (user) => {
+    await checkRateLimit(user.id);
+    const parsed = importRequestSchema.parse(input);
+    const config = MODULE_EXPORT_CONFIGS[parsed.module];
+    if (!config) {
+      throw new Error(`Unknown module: ${parsed.module}`);
+    }
+
+    const rawRows =
+      parsed.format === "csv"
+        ? parseCsv(parsed.data)
+        : parseJson(parsed.data);
+
+    if (rawRows.length === 0) {
+      throw new Error("No data rows found in import file");
+    }
+
+    const unrecognizedColumns = findUnrecognizedColumns(parsed.module, rawRows);
+
+    // Same in-file collapse the real import applies.
+    const dedupNotes: string[] = [];
+    const { rows, rowNumbers } = dedupeImportRows(parsed.module, rawRows, dedupNotes);
+
+    // Read-only prefetch of existing natural keys — no writes.
+    let dedupIndex: ImportDedupIndex | null = null;
+    try {
+      dedupIndex = await buildImportDedupIndex(parsed.module);
+    } catch {
+      dedupIndex = null;
+    }
+
+    const fillCounts = new Map<string, number>();
+    const bump = (msg: string) => fillCounts.set(msg, (fillCounts.get(msg) ?? 0) + 1);
+    const previewRows: BulkImportPreviewResult["previewRows"] = [];
+    let validRows = 0;
+    let errorRows = 0;
+
+    for (let i = 0; i < rows.length; i++) {
+      const rowNum = rowNumbers[i];
+      const row = rows[i];
+      const warnings: string[] = [];
+      let error: string | undefined;
+      let data: Record<string, unknown> = {};
+
+      // Display map: raw cells overlaid with resolved/defaulted values.
+      const display: Record<string, string> = {};
+      for (const [k, v] of Object.entries(row)) display[k] = String(v ?? "");
+
+      try {
+        const rowCorrections: string[] = [];
+        data = parseImportRow(parsed.module, row, config, rowCorrections, rowNum);
+        for (const c of rowCorrections) warnings.push(c.replace(`Row ${rowNum}: `, ""));
+
+        await previewResolveRelations(parsed.module, data, row as Record<string, string>, warnings);
+
+        if (parsed.module === "projects") {
+          if (!data.name) {
+            throw new Error("Missing required project field: name");
+          }
+          if (!data.regionId) {
+            data.region = UNASSIGNED_REGION_NAME;
+            warnings.push(`blank Region → "${UNASSIGNED_REGION_NAME}"`);
+            bump(`blank Region → "${UNASSIGNED_REGION_NAME}"`);
+          }
+          if (!data.clientId) {
+            data.client = UNASSIGNED_CLIENT_NAME;
+            warnings.push(`blank Client → "${UNASSIGNED_CLIENT_NAME}"`);
+            bump(`blank Client → "${UNASSIGNED_CLIENT_NAME}"`);
+          }
+          if (data.workOrderDate === undefined || data.workOrderDate === "") {
+            data.workOrderDate = new Date();
+            warnings.push("blank workOrderDate → today's date");
+            bump("blank workOrderDate → today's date");
+          }
+          if (data.timeLimitMonths === undefined || data.timeLimitMonths === "") {
+            data.timeLimitMonths = 12;
+            warnings.push("blank timeLimitMonths → 12");
+            bump("blank timeLimitMonths → 12");
+          }
+          if (data.workType === undefined || data.workType === "") {
+            data.workType = "AUTO";
+            warnings.push('blank workType → "AUTO"');
+            bump('blank workType → "AUTO"');
+          }
+          if (data.serviceType === undefined || data.serviceType === "") {
+            data.serviceType = "AUTO";
+            warnings.push('blank serviceType → "AUTO"');
+            bump('blank serviceType → "AUTO"');
+          }
+        }
+
+        const dupDesc = dedupIndex?.match(data);
+        if (dupDesc) {
+          warnings.push(`Skipped — already exists in database (${dupDesc})`);
+        }
+        validRows++;
+      } catch (e) {
+        errorRows++;
+        error = e instanceof Error ? e.message : "Invalid row";
+      }
+
+      // Overlay resolved values onto the raw cells for display.
+      for (const [k, v] of Object.entries(data)) {
+        if (k.endsWith("Id")) continue;
+        if (v === undefined || v === null) continue;
+        display[k] = v instanceof Date ? v.toISOString().slice(0, 10) : String(v);
+      }
+
+      if (previewRows.length < 20) {
+        previewRows.push({ rowNumber: rowNum, data: display, warnings, error });
+      }
+    }
+
+    const defaultFillWarnings = [
+      ...dedupNotes,
+      ...[...fillCounts.entries()].map(([msg, n]) => `${n} row(s): ${msg}`),
+    ];
+
+    return {
+      totalRows: rows.length,
+      validRows,
+      errorRows,
+      unrecognizedColumns,
+      defaultFillWarnings,
+      previewRows,
+    };
+  });
 }
 
 // ---------- Import deduplication ----------
