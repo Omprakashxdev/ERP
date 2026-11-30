@@ -196,7 +196,7 @@ export function BulkImportDialog({ module, moduleLabel }: BulkImportDialogProps)
           </Button>
         }
       />
-      <DialogContent className={step === "preview" ? "max-w-6xl" : "max-w-3xl"}>
+      <DialogContent className={step === "preview" ? "sm:max-w-6xl text-base" : "sm:max-w-3xl text-base"}>
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2 text-xl">
             <FileSpreadsheet className="h-6 w-6 text-teal-600" />
