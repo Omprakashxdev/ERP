@@ -122,6 +122,31 @@ export const MODULE_EXPORT_CONFIGS: Record<string, ModuleExportConfig> = {
     },
     relationFields: ["project", "hoCoordinator", "roCoordinator"],
   },
+  projects: {
+    label: "Projects",
+    model: "project",
+    excludedFields: [],
+    dateFields: [
+      "agreementDate",
+      "workOrderDate",
+      "stipulatedCompletionDate",
+      "targetCompletionDate",
+    ],
+    decimalFields: [
+      "timeLimitMonths",
+      "additionalTimeMonths",
+      "targetTimeLimitMonths",
+      "estimatedCost",
+      "totalFee",
+      "totalConsultancyFeeApproved",
+      "consultancyFeePercentage",
+    ],
+    intFields: [],
+    enumFields: {
+      status: ["ACTIVE", "COMPLETED", "ON_HOLD", "CANCELLED"],
+    },
+    relationFields: ["region", "client", "contractor"],
+  },
   contractors: {
     label: "Contractors",
     model: "contractor",

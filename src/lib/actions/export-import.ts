@@ -205,8 +205,17 @@ async function fetchModuleData(
         },
       }) as Promise<Record<string, unknown>[]>;
 
+    case "projects":
+      return prisma.project.findMany({
+        include: {
+          region: { select: { name: true, id: true } },
+          client: { select: { name: true, id: true } },
+          contractor: { select: { name: true, id: true } },
+        },
+      }) as Promise<Record<string, unknown>[]>;
+
     case "contractors":
-      return prisma.contractor.findMany() as Promise<Record<string, unknown>[]>;
+      return prisma.contractor.findMany() as Promise<Record<string, unknown>[]>
 
     case "tenders":
       return prisma.tender.findMany({
@@ -641,6 +650,71 @@ export async function importModule(
               where: { projectId: cleanData.projectId as string },
               create: cleanData as any,
               update: cleanData as any,
+            });
+            break;
+          }
+          case "projects": {
+            const allowedFields = [
+              "regionId", "clientId", "contractorId", "name", "abbreviation",
+              "address", "status", "workType", "serviceType", "workOrderDate",
+              "agreementDate", "timeLimitMonths", "additionalTimeMonths",
+              "targetTimeLimitMonths", "stipulatedCompletionDate",
+              "targetCompletionDate", "estimatedCost", "totalFee",
+              "totalConsultancyFeeApproved", "consultancyFeePercentage"
+            ];
+            const cleanData: Record<string, unknown> = {};
+            for (const key of allowedFields) {
+              if (data[key] !== undefined && data[key] !== null) cleanData[key] = data[key];
+            }
+            const missing = [
+              ["regionId", "region"], ["clientId", "client"], ["name", "name"],
+              ["workOrderDate", "workOrderDate"], ["timeLimitMonths", "timeLimitMonths"],
+              ["workType", "workType"], ["serviceType", "serviceType"],
+            ]
+              .filter(([k]) => cleanData[k] === undefined || cleanData[k] === "")
+              .map(([, label]) => label);
+            if (missing.length > 0) {
+              throw new Error(
+                `Missing required project field(s): ${missing.join(", ")}`
+              );
+            }
+            // Same derivations the project form applies: additional = 50% of
+            // the time limit, target = base + additional, and both completion
+            // dates roll forward from the work order date.
+            const tlm = Number(cleanData.timeLimitMonths);
+            if (!isNaN(tlm) && tlm > 0) {
+              if (cleanData.additionalTimeMonths === undefined) {
+                cleanData.additionalTimeMonths = Number((tlm * 0.5).toFixed(4));
+              }
+              if (cleanData.targetTimeLimitMonths === undefined) {
+                cleanData.targetTimeLimitMonths = Number(
+                  (tlm + Number(cleanData.additionalTimeMonths)).toFixed(4)
+                );
+              }
+              if (cleanData.workOrderDate instanceof Date) {
+                if (!cleanData.stipulatedCompletionDate) {
+                  cleanData.stipulatedCompletionDate = addMonths(
+                    cleanData.workOrderDate as Date,
+                    new Decimal(tlm)
+                  );
+                }
+                if (!cleanData.targetCompletionDate) {
+                  cleanData.targetCompletionDate = addMonths(
+                    cleanData.workOrderDate as Date,
+                    new Decimal(Number(cleanData.targetTimeLimitMonths))
+                  );
+                }
+              }
+            }
+            await prisma.project.upsert({
+              where: {
+                clientId_name: {
+                  clientId: cleanData.clientId as string,
+                  name: cleanData.name as string,
+                },
+              },
+              create: cleanData as never,
+              update: cleanData as never,
             });
             break;
           }
@@ -1173,6 +1247,108 @@ async function resolveRelations(
         },
       },
     },
+    projects: {
+      region: {
+        masterLabel: "Region master",
+        lookup: async (name: string) => {
+          const clean = name.trim();
+          const r = await prisma.region.findFirst({
+            where: {
+              OR: [
+                { name: { equals: clean, mode: "insensitive" } },
+                { abbreviation: { equals: clean, mode: "insensitive" } },
+              ],
+            },
+          });
+          return r?.id ?? null;
+        },
+        fuzzyLookup: async (name: string) => {
+          const clean = name.trim();
+          const r = await prisma.region.findFirst({
+            where: { name: { contains: clean, mode: "insensitive" } },
+          });
+          return r?.id ?? null;
+        },
+        autoCreate: async (name: string) => {
+          try {
+            const r = await prisma.region.create({
+              data: { name: name.trim() },
+              select: { id: true },
+            });
+            return r.id;
+          } catch {
+            const existing = await prisma.region.findFirst({
+              where: { name: { equals: name.trim(), mode: "insensitive" } },
+              select: { id: true },
+            });
+            return existing?.id ?? null;
+          }
+        },
+      },
+      client: {
+        masterLabel: "Client master",
+        lookup: async (name: string) => {
+          const clean = name.trim();
+          const c = await prisma.client.findFirst({
+            where: {
+              OR: [
+                { name: { equals: clean, mode: "insensitive" } },
+                { abbreviation: { equals: clean, mode: "insensitive" } },
+              ],
+            },
+          });
+          return c?.id ?? null;
+        },
+        fuzzyLookup: async (name: string) => {
+          const clean = name.trim();
+          const c = await prisma.client.findFirst({
+            where: {
+              OR: [
+                { name: { contains: clean, mode: "insensitive" } },
+                { abbreviation: { contains: clean, mode: "insensitive" } },
+              ],
+            },
+          });
+          return c?.id ?? null;
+        },
+        autoCreate: async (name: string) => {
+          try {
+            const clean = name.trim();
+            const created = await prisma.client.create({
+              data: {
+                name: clean,
+                abbreviation: clean.length <= 8 ? clean.toUpperCase() : clean.slice(0, 8).toUpperCase(),
+              },
+              select: { id: true },
+            });
+            return created.id;
+          } catch {
+            const existing = await prisma.client.findFirst({
+              where: { name: { equals: name.trim(), mode: "insensitive" } },
+              select: { id: true },
+            });
+            return existing?.id ?? null;
+          }
+        },
+      },
+      contractor: {
+        masterLabel: "Contractor master",
+        lookup: async (name: string) => {
+          const clean = name.trim();
+          const c = await prisma.contractor.findFirst({
+            where: { name: { equals: clean, mode: "insensitive" } },
+          });
+          return c?.id ?? null;
+        },
+        fuzzyLookup: async (name: string) => {
+          const clean = name.trim();
+          const c = await prisma.contractor.findFirst({
+            where: { name: { contains: clean, mode: "insensitive" } },
+          });
+          return c?.id ?? null;
+        },
+      },
+    },
     tenders: {
       concernAuthority: {
         masterLabel: "Staff master",
@@ -1682,6 +1858,12 @@ const INTER_SYSTEM_DEDUP: Record<string, DedupSpec> = {
     dbKeysOf: (r) => [joinKey(r.projectId, r.scheme)],
     rowKeysOf: (d) => [joinKey(d.projectId, d.scheme)],
   },
+  projects: {
+    model: "project",
+    select: { clientId: true, name: true },
+    dbKeysOf: (r) => [joinKey(r.clientId, r.name)],
+    rowKeysOf: (d) => [joinKey(d.clientId, d.name)],
+  },
   contractors: {
     model: "contractor",
     select: { email: true, name: true },
@@ -1851,6 +2033,7 @@ const INTRA_FILE_KEY_FIELDS: Record<string, string[][]> = {
   dueBills: [["project", "scheme"], ["project"]],
   contractorBills: [["project", "scheme"], ["project"]],
   wip: [["project"]],
+  projects: [["client", "name"], ["name"]],
   contractors: [["email"], ["name"]],
   tenders: [["tenderId"], ["name"]],
   paymentSchedules: [["category", "paymentType", "amount", "dueDate"]],
@@ -1943,6 +2126,7 @@ export async function getModuleTemplate(
 
 function getTemplateFields(module: string): string[] {
   const fieldMap: Record<string, string[]> = {
+    projects: ["region", "client", "name", "abbreviation", "address", "status", "workType", "serviceType", "workOrderDate", "agreementDate", "timeLimitMonths", "additionalTimeMonths", "targetTimeLimitMonths", "stipulatedCompletionDate", "targetCompletionDate", "estimatedCost", "totalFee", "totalConsultancyFeeApproved", "consultancyFeePercentage", "contractor"],
     contractors: ["name", "contactPerson", "phone", "email", "address", "contractAmount", "agreementDate", "workOrderDate", "tenderId", "detailedOrder", "workName", "workType", "serviceType", "dprReference", "tsAaReference", "scheduleBAmount", "raBillDetails", "finalProgressAmount", "finalProgressProjectExpense"],
     tenders: ["name", "tenderId", "department", "state", "city", "platform", "concernAuthority", "workName", "workType", "serviceType", "tenderDate", "preBidMeetingDate", "preBidMeetingAttended", "preBidMeetingDetails", "biddingLastDate", "dateOfOpening", "tenderFeeAmount", "tenderFeeDate", "tenderFeeMode", "tenderFeeInstrumentNumber", "emdAmount", "emdDate", "emdMode", "emdInstrumentNumber", "emdReturnCollectionDate", "clientId", "securityDepositAmount", "securityDepositDate", "securityDepositMode", "securityDepositInstrumentNumber", "securityDepositAmountDate", "l1ContractorName", "l1City", "l1Amount", "l2ContractorName", "l2City", "l2Amount", "l3ContractorName", "l3City", "l3Amount", "priceComparison", "negotiationMeetingDate", "negotiationMeeting", "negotiationMeetingAttended", "status", "remarks"],
     paymentSchedules: ["date", "dueDate", "paymentType", "category", "detail", "amount", "status", "remarks"],
@@ -1978,6 +2162,7 @@ function getTemplateFields(module: string): string[] {
 
 function getTemplateSampleRow(module: string): string[] {
   const sampleMap: Record<string, string[]> = {
+    projects: ["Mumbai Region", "ABC Corp", "Project Alpha", "PA", "123 Site Road", "ACTIVE", "BUILDING", "PMC", "2025-02-01", "2025-01-15", "12", "6", "18", "2026-02-01", "2026-08-01", "5000000", "500000", "500000", "10", "ABC Contractors"],
     contractors: ["ABC Contractors", "Jane Doe", "9876543210", "jane@abc.com", "123 Main St", "500000", "2025-01-15", "2025-02-01", "TND-123", "Order details", "Building Construction", "BUILDING", "CONSULTancy", "DPR-123", "TSAA-123", "0", "RA details", "0", "0"],
     tenders: ["Tender Name", "TND-2025-001", "PWD", "Maharashtra", "Mumbai", "e-Tender", "John Doe", "Road Work", "BUILDING", "CONSULTANCY", "2025-01-10", "2025-01-15", "yes", "Meeting details", "2025-01-25", "2025-01-30", "5000", "2025-01-09", "DD", "DD-458721", "25000", "2025-01-09", "DD", "BG-102938", "2025-02-15", "", "50000", "2025-03-01", "FDR", "FDR-776655", "2025-03-05", "XYZ Corp", "Mumbai", "450000", "ABC Corp", "Pune", "460000", "DEF Corp", "Nashik", "470000", "L1 is lowest", "2025-02-05", "Negotiation done", "yes", "SUBMITTED", "Looks good"],
     paymentSchedules: ["2025-01-15", "2025-02-15", "GST Payment", "GST", "Monthly GST", "50000", "PENDING", ""],

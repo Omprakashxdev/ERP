@@ -35,6 +35,7 @@ import { ProjectSummaryView } from "./project-summary-view";
 import { Plus, Pencil, Eye } from "lucide-react";
 import { useColumnVisibility } from "@/hooks/use-column-visibility";
 import { ColumnVisibilityMenu } from "@/components/ui/column-visibility-menu";
+import { BulkImportDialog } from "@/components/bulk-import-dialog";
 import type { GridColumnDef } from "@/lib/column-visibility";
 
 const statusVariantMap: Record<ProjectStatus, string> = {
@@ -186,6 +187,7 @@ export function ProjectsTable({
         </div>
 
         <ColumnVisibilityMenu columns={PROJECT_COLUMNS} visibility={visibility} />
+          {canManage && <BulkImportDialog module="projects" moduleLabel="Projects" />}
           {canManage && (
         <Button size="sm" onClick={() => setCreateOpen(true)}>
             <Plus className="mr-1.5 h-3.5 w-3.5" />
