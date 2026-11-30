@@ -196,13 +196,13 @@ export function BulkImportDialog({ module, moduleLabel }: BulkImportDialogProps)
           </Button>
         }
       />
-      <DialogContent className={step === "preview" ? "max-w-5xl" : "max-w-2xl"}>
+      <DialogContent className={step === "preview" ? "max-w-6xl" : "max-w-3xl"}>
         <DialogHeader>
-          <DialogTitle className="flex items-center gap-2">
-            <FileSpreadsheet className="h-4 w-4 text-teal-600" />
+          <DialogTitle className="flex items-center gap-2 text-xl">
+            <FileSpreadsheet className="h-6 w-6 text-teal-600" />
             Bulk Import — {moduleLabel}
           </DialogTitle>
-          <DialogDescription>
+          <DialogDescription className="text-base">
 Upload a CSV or Excel file to bulk import {moduleLabel.toLowerCase()} records. Download the template first to see required columns.
           </DialogDescription>
         </DialogHeader>
@@ -210,39 +210,37 @@ Upload a CSV or Excel file to bulk import {moduleLabel.toLowerCase()} records. D
         {step === "input" && (
         <div className="space-y-4">
           {/* Template download */}
-          <div className="flex items-center justify-between rounded-lg border border-border bg-muted/30 p-3">
+          <div className="flex items-center justify-between rounded-lg border border-border bg-muted/30 p-4">
             <div>
-              <p className="text-sm font-medium">Download Template</p>
-              <p className="text-xs text-muted-foreground">
+              <p className="text-base font-medium">Download Template</p>
+              <p className="text-sm text-muted-foreground">
                 Get the correct column headers for this module
               </p>
             </div>
             <div className="flex gap-2">
               <Button
                 variant="outline"
-                size="sm"
                 onClick={() => handleDownloadTemplate("csv")}
                 disabled={templateLoading}
-                className="gap-2"
+                className="h-11 gap-2 px-5 text-base"
               >
                 {templateLoading ? (
-                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  <Loader2 className="h-5 w-5 animate-spin" />
                 ) : (
-                  <Download className="h-3.5 w-3.5" />
+                  <Download className="h-5 w-5" />
                 )}
                 CSV
               </Button>
               <Button
                 variant="outline"
-                size="sm"
                 onClick={() => handleDownloadTemplate("xlsx")}
                 disabled={templateLoading}
-                className="gap-2"
+                className="h-11 gap-2 px-5 text-base"
               >
                 {templateLoading ? (
-                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  <Loader2 className="h-5 w-5 animate-spin" />
                 ) : (
-                  <Download className="h-3.5 w-3.5" />
+                  <Download className="h-5 w-5" />
                 )}
                 Excel
               </Button>
@@ -251,42 +249,45 @@ Upload a CSV or Excel file to bulk import {moduleLabel.toLowerCase()} records. D
 
           {/* File upload */}
           <div className="space-y-2">
-            <label className="text-sm font-medium">Upload File (CSV or Excel)</label>
+            <label className="text-base font-medium">Upload File (CSV or Excel)</label>
             <input
               ref={fileInputRef}
               type="file"
               accept=".csv,.xlsx,.xls"
               onChange={handleFileUpload}
-              className="w-full text-sm text-muted-foreground file:mr-3 file:rounded-md file:border-0 file:bg-teal-50 file:px-3 file:py-1.5 file:text-xs file:font-medium file:text-teal-700 hover:file:bg-teal-100"
+              className="w-full text-base text-muted-foreground file:mr-3 file:rounded-md file:border-0 file:bg-teal-50 file:px-4 file:py-2.5 file:text-sm file:font-medium file:text-teal-700 hover:file:bg-teal-100"
             />
           </div>
 
           {/* Paste area */}
           <div className="space-y-2">
-            <label className="text-sm font-medium">Or Paste CSV Data</label>
+            <label className="text-base font-medium">Or Paste CSV Data</label>
             <textarea
               value={importData}
               onChange={(e) => setImportData(e.target.value)}
               placeholder="Paste CSV data here…"
-              className="min-h-32 w-full rounded-md border border-border bg-background p-3 font-mono text-xs"
+              className="min-h-40 w-full rounded-md border border-border bg-background p-4 font-mono text-sm"
             />
           </div>
 
           {/* Preview button — nothing writes until Confirm & Import */}
-          <div className="flex justify-end gap-2">
-            <Button variant="outline" size="sm" onClick={() => setOpen(false)}>
+          <div className="flex justify-end gap-3">
+            <Button
+              variant="outline"
+              onClick={() => setOpen(false)}
+              className="h-11 px-6 text-base"
+            >
               Cancel
             </Button>
             <Button
-              size="sm"
               onClick={handlePreview}
               disabled={!importData.trim() || loading}
-              className="gap-2"
+              className="h-11 gap-2 px-6 text-base"
             >
               {loading ? (
-                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                <Loader2 className="h-5 w-5 animate-spin" />
               ) : (
-                <FileSpreadsheet className="h-3.5 w-3.5" />
+                <FileSpreadsheet className="h-5 w-5" />
               )}
               Preview &amp; Verify
             </Button>
@@ -295,7 +296,7 @@ Upload a CSV or Excel file to bulk import {moduleLabel.toLowerCase()} records. D
           {/* Result */}
           {result && (
             <div
-              className={`rounded-md p-3 text-sm ${
+              className={`rounded-md p-4 text-base ${
                 result.type === "success"
                   ? "bg-teal-50 text-teal-700"
                   : "bg-red-50 text-red-700"
@@ -341,36 +342,36 @@ Upload a CSV or Excel file to bulk import {moduleLabel.toLowerCase()} records. D
         {step === "preview" && preview && (
           <div className="space-y-4">
             {/* Summary counts */}
-            <div className="grid grid-cols-4 gap-2">
-              <div className="rounded-lg border border-border bg-muted/30 p-3 text-center">
-                <div className="text-lg font-semibold">{preview.totalRows}</div>
-                <div className="text-xs text-muted-foreground">Rows parsed</div>
+            <div className="grid grid-cols-4 gap-3">
+              <div className="rounded-lg border border-border bg-muted/30 p-4 text-center">
+                <div className="text-3xl font-bold">{preview.totalRows}</div>
+                <div className="mt-1 text-sm text-muted-foreground">Rows parsed</div>
               </div>
-              <div className="rounded-lg border border-border bg-teal-50 p-3 text-center">
-                <div className="text-lg font-semibold text-teal-700">{preview.validRows}</div>
-                <div className="text-xs text-teal-700">Valid rows</div>
+              <div className="rounded-lg border border-border bg-teal-50 p-4 text-center">
+                <div className="text-3xl font-bold text-teal-700">{preview.validRows}</div>
+                <div className="mt-1 text-sm text-teal-700">Valid rows</div>
               </div>
-              <div className="rounded-lg border border-border bg-red-50 p-3 text-center">
-                <div className="text-lg font-semibold text-red-700">{preview.errorRows}</div>
-                <div className="text-xs text-red-700">Rows with errors</div>
+              <div className="rounded-lg border border-border bg-red-50 p-4 text-center">
+                <div className="text-3xl font-bold text-red-700">{preview.errorRows}</div>
+                <div className="mt-1 text-sm text-red-700">Rows with errors</div>
               </div>
-              <div className="rounded-lg border border-border bg-amber-50 p-3 text-center">
-                <div className="text-lg font-semibold text-amber-700">{preview.defaultFillWarnings.length}</div>
-                <div className="text-xs text-amber-700">Default-fill warnings</div>
+              <div className="rounded-lg border border-border bg-amber-50 p-4 text-center">
+                <div className="text-3xl font-bold text-amber-700">{preview.defaultFillWarnings.length}</div>
+                <div className="mt-1 text-sm text-amber-700">Default-fill warnings</div>
               </div>
             </div>
 
             {/* Unrecognized columns */}
             {preview.unrecognizedColumns.length > 0 && (
-              <div className="rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-800">
-                <div className="flex items-center gap-2 font-medium">
-                  <AlertTriangle className="h-4 w-4 shrink-0" />
+              <div className="rounded-md border-2 border-amber-400 bg-amber-50 p-4 text-base text-amber-900">
+                <div className="flex items-center gap-2 text-lg font-semibold">
+                  <AlertTriangle className="h-5 w-5 shrink-0" />
                   Unrecognized columns — these will be IGNORED
                 </div>
-                <div className="mt-1 font-mono text-xs">
+                <div className="mt-2 font-mono text-base font-medium">
                   {preview.unrecognizedColumns.join(", ")}
                 </div>
-                <p className="mt-1 text-xs">
+                <p className="mt-2 text-sm">
                   Data in these columns will not be imported. Check the template headers if this is unexpected.
                 </p>
               </div>
@@ -378,12 +379,12 @@ Upload a CSV or Excel file to bulk import {moduleLabel.toLowerCase()} records. D
 
             {/* Default fills */}
             {preview.defaultFillWarnings.length > 0 && (
-              <div className="rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-800">
-                <div className="flex items-center gap-2 font-medium">
-                  <AlertTriangle className="h-4 w-4 shrink-0" />
+              <div className="rounded-md border-2 border-amber-400 bg-amber-50 p-4 text-base text-amber-900">
+                <div className="flex items-center gap-2 text-lg font-semibold">
+                  <AlertTriangle className="h-5 w-5 shrink-0" />
                   Fallback / default values will be applied
                 </div>
-                <div className="mt-1 max-h-32 overflow-y-auto text-xs">
+                <div className="mt-2 max-h-40 overflow-y-auto text-sm">
                   {preview.defaultFillWarnings.map((w, i) => (
                     <div key={i} className="py-0.5">{w}</div>
                   ))}
@@ -393,18 +394,18 @@ Upload a CSV or Excel file to bulk import {moduleLabel.toLowerCase()} records. D
 
             {/* Row-by-row preview table */}
             <div className="rounded-lg border border-border">
-              <div className="border-b border-border bg-muted/30 px-3 py-2 text-xs font-medium">
+              <div className="border-b border-border bg-muted/30 px-4 py-2.5 text-base font-semibold">
                 Preview — first {preview.previewRows.length} row(s)
               </div>
-              <div className="max-h-64 overflow-auto">
-                <table className="w-full text-xs">
+              <div className="max-h-96 overflow-auto">
+                <table className="w-full text-sm">
                   <thead className="sticky top-0 bg-muted">
                     <tr>
-                      <th className="px-2 py-1.5 text-left font-medium">#</th>
+                      <th className="px-3 py-2.5 text-left font-semibold">#</th>
                       {(preview.previewRows[0] ? Object.keys(preview.previewRows[0].data) : []).map((col) => (
-                        <th key={col} className="whitespace-nowrap px-2 py-1.5 text-left font-medium">{col}</th>
+                        <th key={col} className="whitespace-nowrap px-3 py-2.5 text-left font-semibold">{col}</th>
                       ))}
-                      <th className="px-2 py-1.5 text-left font-medium">Notes</th>
+                      <th className="px-3 py-2.5 text-left font-semibold">Notes</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -417,12 +418,12 @@ Upload a CSV or Excel file to bulk import {moduleLabel.toLowerCase()} records. D
                       );
                       return (
                         <tr key={row.rowNumber} className={row.error ? "bg-red-50" : "border-t border-border"}>
-                          <td className="px-2 py-1.5 text-muted-foreground">{row.rowNumber}</td>
+                          <td className="px-3 py-2.5 text-muted-foreground">{row.rowNumber}</td>
                           {Object.entries(row.data).map(([col, val]) => (
                             <td
                               key={col}
                               className={
-                                "whitespace-nowrap px-2 py-1.5" +
+                                "whitespace-nowrap px-3 py-2.5" +
                                 (defaulted.has(col) || val === "Unassigned" || val === "AUTO"
                                   ? " bg-amber-100 text-amber-800"
                                   : "")
@@ -431,7 +432,7 @@ Upload a CSV or Excel file to bulk import {moduleLabel.toLowerCase()} records. D
                               {val || <span className="text-muted-foreground">—</span>}
                             </td>
                           ))}
-                          <td className="max-w-64 px-2 py-1.5">
+                          <td className="max-w-80 px-3 py-2.5">
                             {row.error ? (
                               <span className="text-red-700">{row.error}</span>
                             ) : (
@@ -447,30 +448,32 @@ Upload a CSV or Excel file to bulk import {moduleLabel.toLowerCase()} records. D
             </div>
 
             {/* Actions */}
-            <div className="flex justify-between">
+            <div className="flex justify-between pt-2">
               <Button
                 variant="outline"
-                size="sm"
                 onClick={() => { setStep("input"); setPreview(null); }}
-                className="gap-2"
+                className="h-11 gap-2 px-6 text-base"
               >
-                <ArrowLeft className="h-3.5 w-3.5" />
+                <ArrowLeft className="h-5 w-5" />
                 Back
               </Button>
-              <div className="flex gap-2">
-                <Button variant="outline" size="sm" onClick={() => setOpen(false)}>
+              <div className="flex gap-3">
+                <Button
+                  variant="outline"
+                  onClick={() => setOpen(false)}
+                  className="h-11 px-6 text-base"
+                >
                   Cancel
                 </Button>
                 <Button
-                  size="sm"
                   onClick={handleImport}
                   disabled={preview.validRows === 0 || loading}
-                  className="gap-2"
+                  className="h-11 gap-2 px-6 text-base"
                 >
                   {loading ? (
-                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    <Loader2 className="h-5 w-5 animate-spin" />
                   ) : (
-                    <Upload className="h-3.5 w-3.5" />
+                    <Upload className="h-5 w-5" />
                   )}
                   Confirm &amp; Import {preview.validRows > 0 ? "(" + preview.validRows + ")" : ""}
                 </Button>
@@ -480,7 +483,7 @@ Upload a CSV or Excel file to bulk import {moduleLabel.toLowerCase()} records. D
             {/* Result (post-import errors etc.) */}
             {result && (
               <div
-                className={"rounded-md p-3 text-sm " + (result.type === "success" ? "bg-teal-50 text-teal-700" : "bg-red-50 text-red-700")}
+                className={"rounded-md p-4 text-base " + (result.type === "success" ? "bg-teal-50 text-teal-700" : "bg-red-50 text-red-700")}
               >
                 <div className="flex items-center gap-2">
                   {result.type === "success" ? (
@@ -491,7 +494,7 @@ Upload a CSV or Excel file to bulk import {moduleLabel.toLowerCase()} records. D
                   <span>{result.message}</span>
                 </div>
                 {result.errors && result.errors.length > 0 && (
-                  <div className="mt-2 max-h-32 overflow-y-auto rounded bg-red-100/50 p-2 text-xs">
+                  <div className="mt-2 max-h-40 overflow-y-auto rounded bg-red-100/50 p-3 text-sm">
                     {result.errors.slice(0, 10).map((err, i) => (
                       <div key={i} className="py-0.5">{err}</div>
                     ))}
@@ -501,9 +504,9 @@ Upload a CSV or Excel file to bulk import {moduleLabel.toLowerCase()} records. D
                   </div>
                 )}
                 {result.corrections && result.corrections.length > 0 && (
-                  <div className="mt-2 max-h-32 overflow-y-auto rounded bg-amber-100/50 p-2 text-xs text-amber-800">
+                  <div className="mt-2 max-h-40 overflow-y-auto rounded bg-amber-100/50 p-3 text-sm text-amber-800">
                     <div className="flex items-center gap-1 py-0.5 font-medium">
-                      <Wand2 className="h-3 w-3" />
+                      <Wand2 className="h-4 w-4" />
                       Auto-corrections applied:
                     </div>
                     {result.corrections.slice(0, 10).map((cor, i) => (
