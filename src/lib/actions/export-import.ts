@@ -449,7 +449,10 @@ export async function importModule(
             data[key] = parsedInt;
           } else if (config.enumFields[key]) {
             const allowed = config.enumFields[key];
-            const corrected = autoCorrectEnum(rawValue, allowed);
+            let corrected = autoCorrectEnum(rawValue, allowed);
+            if (!corrected && config.enumAliases?.[key]) {
+              corrected = config.enumAliases[key][rawValue.toLowerCase().trim()];
+            }
             if (!corrected) {
               throw new Error(
                 `Invalid value "${rawValue}" for ${key}. Allowed: ${allowed.join(", ")}`
@@ -666,17 +669,40 @@ export async function importModule(
             for (const key of allowedFields) {
               if (data[key] !== undefined && data[key] !== null) cleanData[key] = data[key];
             }
-            const missing = [
-              ["regionId", "region"], ["clientId", "client"], ["name", "name"],
-              ["workOrderDate", "workOrderDate"], ["timeLimitMonths", "timeLimitMonths"],
-              ["workType", "workType"], ["serviceType", "serviceType"],
-            ]
-              .filter(([k]) => cleanData[k] === undefined || cleanData[k] === "")
-              .map(([, label]) => label);
-            if (missing.length > 0) {
-              throw new Error(
-                `Missing required project field(s): ${missing.join(", ")}`
+            if (!cleanData.name) {
+              throw new Error("Missing required project field: name");
+            }
+            // Defaults mirror autoCreateProjectFromImport — legacy sheets often
+            // omit these columns entirely.
+            if (!cleanData.regionId) {
+              const fallback =
+                (await prisma.region.findFirst()) ??
+                (await prisma.region.create({ data: { name: "Default Region" } }));
+              cleanData.regionId = fallback.id;
+              corrections.push(
+                `Row ${rowNum}: No region specified — assigned to "${fallback.name}"`
               );
+            }
+            if (!cleanData.clientId) {
+              const fallback =
+                (await prisma.client.findFirst()) ??
+                (await prisma.client.create({ data: { name: "Default Client" } }));
+              cleanData.clientId = fallback.id;
+              corrections.push(
+                `Row ${rowNum}: No client specified — assigned to "${fallback.name}"`
+              );
+            }
+            if (cleanData.workOrderDate === undefined || cleanData.workOrderDate === "") {
+              cleanData.workOrderDate = new Date();
+            }
+            if (cleanData.timeLimitMonths === undefined || cleanData.timeLimitMonths === "") {
+              cleanData.timeLimitMonths = 12;
+            }
+            if (cleanData.workType === undefined || cleanData.workType === "") {
+              cleanData.workType = "AUTO";
+            }
+            if (cleanData.serviceType === undefined || cleanData.serviceType === "") {
+              cleanData.serviceType = "AUTO";
             }
             // Same derivations the project form applies: additional = 50% of
             // the time limit, target = base + additional, and both completion

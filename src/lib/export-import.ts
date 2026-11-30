@@ -17,6 +17,8 @@ export interface ModuleExportConfig {
   enumFields: Record<string, string[]>;
   relationFields: string[];
   booleanFields?: string[];
+  /** Legacy/alias values that map onto enum entries (normalized lowercase) */
+  enumAliases?: Record<string, Record<string, string>>;
 }
 
 export const MODULE_EXPORT_CONFIGS: Record<string, ModuleExportConfig> = {
@@ -144,6 +146,19 @@ export const MODULE_EXPORT_CONFIGS: Record<string, ModuleExportConfig> = {
     intFields: [],
     enumFields: {
       status: ["ACTIVE", "COMPLETED", "ON_HOLD", "CANCELLED"],
+    },
+    enumAliases: {
+      status: {
+        open: "ACTIVE",
+        closed: "COMPLETED",
+        close: "COMPLETED",
+        complete: "COMPLETED",
+        done: "COMPLETED",
+        hold: "ON_HOLD",
+        "on hold": "ON_HOLD",
+        on_hold: "ON_HOLD",
+        cancel: "CANCELLED",
+      },
     },
     relationFields: ["region", "client", "contractor"],
   },

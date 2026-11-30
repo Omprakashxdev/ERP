@@ -130,14 +130,51 @@ describe("Projects bulk import — importModule", () => {
     expect(res.data!.corrections.some((c: string) => c.includes("Auto-created Client master"))).toBe(true);
   });
 
-  it("errors when a required field is missing", async () => {
+  it("errors only when the project name is missing", async () => {
     mockLookups();
-    const noWo = "Mumbai Region,ABC Corp,Project Alpha,PA,123 Site Road,ACTIVE,BUILDING,PMC,,2025-01-15,12,5000000,500000,";
-    const res = await importModule({ module: "projects", format: "csv", data: `${HEADER}\n${noWo}` });
+    const res = await importModule({
+      module: "projects",
+      format: "csv",
+      data: "region,client,name\nMumbai Region,ABC Corp,",
+    });
     expect(res.success).toBe(true);
     expect(res.data!.imported).toBe(0);
-    expect(res.data!.errors.some((e: string) => e.includes("workOrderDate"))).toBe(true);
+    expect(res.data!.errors.some((e: string) => e.includes("name"))).toBe(true);
     expect(vi.spyOn(prisma.project, "upsert")).not.toHaveBeenCalled();
+  });
+
+  it("maps legacy status names onto the ProjectStatus enum", async () => {
+    mockLookups();
+    const legacy = ROW.replace(",ACTIVE,", ",Open,");
+    const res = await importModule({ module: "projects", format: "csv", data: `${HEADER}\n${legacy}` });
+    expect(res.success).toBe(true);
+    expect(res.data!.imported).toBe(1);
+    const create = (vi.spyOn(prisma.project, "upsert").mock.calls[0][0] as any).create;
+    expect(create.status).toBe("ACTIVE");
+    expect(
+      res.data!.corrections.some((c: string) => c.includes('Auto-corrected status "Open" → "ACTIVE"'))
+    ).toBe(true);
+  });
+
+  it("falls back to default region, client, and schedule fields for sparse legacy rows", async () => {
+    mockLookups();
+    const res = await importModule({
+      module: "projects",
+      format: "csv",
+      data: "region,client,name,status,workType\n,,Design & PMC - Surendranagar BLC,Open,design & pmc",
+    });
+    expect(res.success).toBe(true);
+    expect(res.data!.imported).toBe(1);
+    const create = (vi.spyOn(prisma.project, "upsert").mock.calls[0][0] as any).create;
+    expect(create.regionId).toBe("region-1");
+    expect(create.clientId).toBe("client-1");
+    expect(create.status).toBe("ACTIVE");
+    expect(create.workOrderDate).toBeInstanceOf(Date);
+    expect(Number(create.timeLimitMonths)).toBe(12);
+    expect(create.serviceType).toBe("AUTO");
+    expect(create.stipulatedCompletionDate).toBeInstanceOf(Date);
+    expect(res.data!.corrections.some((c: string) => c.includes("No region specified"))).toBe(true);
+    expect(res.data!.corrections.some((c: string) => c.includes("No client specified"))).toBe(true);
   });
 
   it("skips a project that already exists for the same client + name", async () => {
