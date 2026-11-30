@@ -732,7 +732,7 @@ export async function importModule(
                 }
               }
             }
-            await prisma.project.upsert({
+            const importedProject = await prisma.project.upsert({
               where: {
                 clientId_name: {
                   clientId: cleanData.clientId as string,
@@ -741,6 +741,18 @@ export async function importModule(
               },
               create: cleanData as never,
               update: cleanData as never,
+            });
+            // Seed Fund Flow the same way autoCreateProjectFromImport does so
+            // imported projects appear in the Fund Flow module immediately.
+            await prisma.fundFlow.upsert({
+              where: { projectId: importedProject.id },
+              create: {
+                projectId: importedProject.id,
+                totalProjectCost: cleanData.estimatedCost
+                  ? new Decimal(String(cleanData.estimatedCost))
+                  : new Decimal("0"),
+              },
+              update: {},
             });
             break;
           }

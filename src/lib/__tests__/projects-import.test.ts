@@ -51,6 +51,7 @@ function mockLookups(existingProjects: any[] = []) {
   vi.spyOn(prisma.contractor, "findFirst").mockResolvedValue({ id: "contractor-1", name: "ABC Contractors" } as any);
   vi.spyOn(prisma.project, "findMany").mockResolvedValue(existingProjects as any);
   vi.spyOn(prisma.project, "upsert").mockResolvedValue({ id: "proj-new" } as any);
+  vi.spyOn(prisma.fundFlow, "upsert").mockResolvedValue({ id: "ff-new" } as any);
 }
 
 describe("Projects bulk import — MODULE_EXPORT_CONFIGS", () => {
@@ -115,6 +116,12 @@ describe("Projects bulk import — importModule", () => {
     expect(Number(create.targetTimeLimitMonths)).toBeCloseTo(18);
     expect(create.stipulatedCompletionDate).toBeInstanceOf(Date);
     expect(create.targetCompletionDate).toBeInstanceOf(Date);
+
+    // Fund Flow is seeded so the imported project shows up in that module
+    const ff = vi.spyOn(prisma.fundFlow, "upsert");
+    expect(ff).toHaveBeenCalledTimes(1);
+    expect((ff.mock.calls[0][0] as any).where.projectId).toBe("proj-new");
+    expect((ff.mock.calls[0][0] as any).update).toEqual({});
   });
 
   it("auto-creates a missing client and links it", async () => {
