@@ -160,6 +160,9 @@ const permissionMatrix: Record<
   masters: {
     [Role.ADMIN]: ["create", "read", "update", "delete", "admin"],
   },
+  settings: {
+    [Role.ADMIN]: ["create", "read", "update", "delete", "admin"],
+  },
 };
 
 export function hasPermission(

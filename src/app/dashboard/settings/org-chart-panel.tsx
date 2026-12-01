@@ -34,7 +34,7 @@ interface StaffOption {
   designation: string | null;
 }
 
-export function OrgChartPanel() {
+export function OrgChartPanel({ canEdit = false }: { canEdit?: boolean }) {
   const router = useRouter();
   const [loading, setLoading] = useState(true);
   const [tree, setTree] = useState<HierarchyNode[]>([]);
@@ -178,7 +178,8 @@ export function OrgChartPanel() {
           </div>
 
           {/* Edit button */}
-          {!isEditing ? (
+          {canEdit &&
+            (!isEditing ? (
             <Button
               type="button"
               variant="ghost"
@@ -238,7 +239,7 @@ export function OrgChartPanel() {
                 <X className="h-3 w-3" />
               </Button>
             </div>
-          )}
+            ))}
         </div>
 
         {/* Children */}

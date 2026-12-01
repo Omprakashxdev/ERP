@@ -227,7 +227,7 @@ export async function getStaffById(
 }
 
 export async function getReportingHierarchy(): Promise<ActionResult<unknown>> {
-  return withAuth(async () => {
+  return withPermission("settings", "read", async () => {
     const allStaff = await prisma.staff.findMany({
       where: { isActive: true },
       select: {
@@ -287,7 +287,7 @@ export async function updateReportingManager(
   staffId: string,
   reportingManagerId: string | null
 ): Promise<ActionResult<{ id: string }>> {
-  return withAuth(async (user) => {
+  return withPermission("settings", "update", async (user) => {
     await checkRateLimit(user.id);
 
     if (reportingManagerId === staffId) {
@@ -327,5 +327,5 @@ export async function updateReportingManager(
     revalidatePath("/dashboard/employee");
     revalidatePath("/dashboard/settings");
     return updated;
-  }, mutationRoles);
+  });
 }

@@ -193,6 +193,7 @@ export const navGroups: NavGroup[] = [
       {
         label: "Settings",
         href: "/dashboard/settings",
+        resource: "settings",
         icon: Settings,
         description: "Configuration",
       },

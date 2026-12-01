@@ -1,6 +1,6 @@
 import { redirect } from "next/navigation";
 import { auth } from "@/lib/auth";
-import { hasPermission } from "@/lib/authz";
+import { hasPermissionWithOverrides } from "@/lib/authz";
 import { Card, CardContent } from "@/components/ui/card";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { ExportImportPanel } from "./export-import-panel";
@@ -16,19 +16,45 @@ export default async function SettingsPage() {
     redirect("/login");
   }
 
-  const canExportImport = hasPermission(session.user.role, "exportImport", "read");
-  const canManageNotifications = hasPermission(session.user.role, "notifications", "read");
-  const canViewAuditLog = hasPermission(session.user.role, "auditLog", "read");
-  const canManageUsers = hasPermission(session.user.role, "userManagement", "read");
+  const userId = session.user.id;
+  const userRole = session.user.role;
+
+  const canViewSettings = await hasPermissionWithOverrides(
+    userRole,
+    "settings",
+    "read",
+    userId
+  );
+
+  if (!canViewSettings) {
+    redirect("/dashboard");
+  }
+
+  const [
+    canExportImport,
+    canManageNotifications,
+    canViewAuditLog,
+    canManageUsers,
+    canEditOrgChart,
+  ] = await Promise.all([
+    hasPermissionWithOverrides(userRole, "exportImport", "read", userId),
+    hasPermissionWithOverrides(userRole, "notifications", "read", userId),
+    hasPermissionWithOverrides(userRole, "auditLog", "read", userId),
+    hasPermissionWithOverrides(userRole, "userManagement", "read", userId),
+    hasPermissionWithOverrides(userRole, "settings", "update", userId),
+  ]);
 
   const canViewOrgChart = true;
 
-  const hasAnyAccess =
-    canExportImport || canManageNotifications || canViewAuditLog || canManageUsers || canViewOrgChart;
-
-  if (!hasAnyAccess) {
-    redirect("/unauthorized");
-  }
+  const defaultTab = canExportImport
+    ? "export"
+    : canManageNotifications
+      ? "notifications"
+      : canViewAuditLog
+        ? "audit"
+        : canManageUsers
+          ? "users"
+          : "orgchart";
 
   return (
     <div className="mx-auto max-w-5xl space-y-6">
@@ -44,7 +70,7 @@ export default async function SettingsPage() {
         </div>
       </div>
 
-      <Tabs defaultValue="export">
+      <Tabs defaultValue={defaultTab}>
         <TabsList className="flex-wrap h-auto">
           {canExportImport && (
             <TabsTrigger value="export">
@@ -122,7 +148,7 @@ export default async function SettingsPage() {
           <TabsContent value="orgchart">
             <Card className="shadow-sm">
               <CardContent className="p-4">
-                <OrgChartPanel />
+                <OrgChartPanel canEdit={canEditOrgChart} />
               </CardContent>
             </Card>
           </TabsContent>

@@ -51,10 +51,23 @@ const navigationItems = [
   { label: "TADA Bills", href: "/dashboard/tada-bills", icon: ReceiptText },
   { label: "Tasks", href: "/dashboard/tasks", icon: CheckSquare },
   { label: "Reports", href: "/dashboard/reports", icon: BarChart3 },
-  { label: "Settings", href: "/dashboard/settings", icon: Settings },
+  { label: "Settings", href: "/dashboard/settings", icon: Settings, resource: "settings" },
 ];
 
-export function CommandPalette() {
+const settingsToolItems = [
+  { label: "Open Settings", icon: Settings, resource: "settings" },
+  { label: "Export / Import data", icon: Download, resource: "exportImport" },
+  { label: "Notification rules", icon: Bell, resource: "notifications" },
+  { label: "View audit log", icon: Shield, resource: "auditLog" },
+];
+
+export function CommandPalette({
+  access,
+}: {
+  access?: Record<string, string[]>;
+}) {
+  const canSee = (resource?: string) =>
+    !resource || !access || (access[resource] ?? []).includes("read");
   const router = useRouter();
   const [open, setOpen] = useState(false);
 
@@ -75,7 +88,7 @@ export function CommandPalette() {
       <CommandList>
         <CommandEmpty>No results found.</CommandEmpty>
         <CommandGroup heading="Navigation">
-          {navigationItems.map((item) => {
+          {navigationItems.filter((item) => canSee(item.resource)).map((item) => {
             const Icon = item.icon;
             return (
               <CommandItem
@@ -176,44 +189,27 @@ export function CommandPalette() {
           </CommandItem>
         </CommandGroup>
         <CommandSeparator />
+        {settingsToolItems.filter((item) => canSee(item.resource)).length > 0 && (
         <CommandGroup heading="Settings & Tools">
-          <CommandItem
-            onSelect={() => {
-              router.push("/dashboard/settings");
-              setOpen(false);
-            }}
-          >
-            <Settings className="mr-2 h-4 w-4" />
-            Open Settings
-          </CommandItem>
-          <CommandItem
-            onSelect={() => {
-              router.push("/dashboard/settings");
-              setOpen(false);
-            }}
-          >
-            <Download className="mr-2 h-4 w-4" />
-            Export / Import data
-          </CommandItem>
-          <CommandItem
-            onSelect={() => {
-              router.push("/dashboard/settings");
-              setOpen(false);
-            }}
-          >
-            <Bell className="mr-2 h-4 w-4" />
-            Notification rules
-          </CommandItem>
-          <CommandItem
-            onSelect={() => {
-              router.push("/dashboard/settings");
-              setOpen(false);
-            }}
-          >
-            <Shield className="mr-2 h-4 w-4" />
-            View audit log
-          </CommandItem>
+          {settingsToolItems
+            .filter((item) => canSee(item.resource))
+            .map((item) => {
+              const Icon = item.icon;
+              return (
+                <CommandItem
+                  key={item.label}
+                  onSelect={() => {
+                    router.push("/dashboard/settings");
+                    setOpen(false);
+                  }}
+                >
+                  <Icon className="mr-2 h-4 w-4" />
+                  {item.label}
+                </CommandItem>
+              );
+            })}
         </CommandGroup>
+      )}
       </CommandList>
     </CommandDialog>
   );

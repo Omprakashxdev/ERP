@@ -86,7 +86,7 @@ export default async function DashboardLayout({
         </div>
       </aside>
 
-      <CommandPalette />
+      <CommandPalette access={moduleAccess} />
 
       {/* Main content area — scrolls independently */}
       <div className="flex flex-1 flex-col h-full min-w-0 overflow-hidden">
