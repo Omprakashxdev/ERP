@@ -1,5 +1,5 @@
 import { auth } from "@/lib/auth";
-import { hasPermission, hasPermissionWithOverrides } from "@/lib/authz";
+import { hasPermissionWithOverrides } from "@/lib/authz";
 import { getStaff } from "@/lib/actions/staff";
 import { prisma } from "@/lib/prisma";
 import { serialize } from "@/lib/utils";
@@ -40,14 +40,14 @@ export default async function MastersPage({
     );
   }
   const canManageStaff = session?.user
-    ? hasPermission(session.user.role, "staffManagement", "create")
+    ? await hasPermissionWithOverrides(session.user.role, "staffManagement", "create", session.user.id)
     : false;
   const canManageClients = session?.user
-    ? hasPermission(session.user.role, "clientManagement", "create")
+    ? await hasPermissionWithOverrides(session.user.role, "clientManagement", "create", session.user.id)
     : false;
   const canManageProjects = session?.user
-    ? hasPermission(session.user.role, "projectManagement", "create") ||
-      hasPermission(session.user.role, "projectManagement", "update")
+    ? (await hasPermissionWithOverrides(session.user.role, "projectManagement", "create", session.user.id)) ||
+      (await hasPermissionWithOverrides(session.user.role, "projectManagement", "update", session.user.id))
     : false;
 
   const [

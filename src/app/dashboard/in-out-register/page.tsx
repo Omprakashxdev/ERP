@@ -1,6 +1,7 @@
 import { Suspense } from "react";
 import { redirect } from "next/navigation";
 import { auth } from "@/lib/auth";
+import { hasPermissionWithOverrides } from "@/lib/authz";
 import { prisma } from "@/lib/prisma";
 import { getInOutRegisters } from "@/lib/actions/in-out-register";
 import { serialize } from "@/lib/utils";
@@ -43,6 +44,17 @@ export default async function InOutRegisterPage({
   const session = await auth();
   if (!session?.user) {
     redirect("/login");
+  }
+
+  if (
+    !(await hasPermissionWithOverrides(
+      session.user.role,
+      "inOutRegister",
+      "read",
+      session.user.id
+    ))
+  ) {
+    redirect("/dashboard");
   }
 
   const params = await searchParams;

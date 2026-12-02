@@ -2,7 +2,7 @@ import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { ProgressSiteStatus } from "@prisma/client";
 import { auth } from "@/lib/auth";
-import { hasPermission } from "@/lib/authz";
+import { hasPermissionWithOverrides } from "@/lib/authz";
 import {
   getProgressSiteById,
   getProgressAppProjects,
@@ -89,8 +89,19 @@ export default async function SiteDetailPage({ params }: SiteDetailPageProps) {
     redirect("/login");
   }
 
+  if (
+    !(await hasPermissionWithOverrides(
+      session.user.role,
+      "progressApp",
+      "read",
+      session.user.id
+    ))
+  ) {
+    redirect("/dashboard");
+  }
+
   const { id } = await params;
-  const canManage = hasPermission(session.user.role, "progressApp", "create");
+  const canManage = await hasPermissionWithOverrides(session.user.role, "progressApp", "create", session.user.id);
 
   const [
     siteResult,

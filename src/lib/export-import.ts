@@ -759,3 +759,30 @@ export interface BulkImportPreviewResult {
   defaultFillWarnings: string[];
   previewRows: BulkImportPreviewRow[];
 }
+
+// Maps every exportable/importable module key to its RBAC resource so the
+// export/import server actions can enforce per-module access. masters_* keys
+// resolve to "masters" via resourceForExportImportModule.
+export const IMPORT_EXPORT_MODULE_RESOURCES: Record<string, string> = {
+  fundFlow: "fundFlow",
+  dueBills: "dueBills",
+  contractorBills: "contractorBills",
+  wip: "wip",
+  projects: "projectManagement",
+  contractors: "contractors",
+  tenders: "tenders",
+  paymentSchedules: "paymentSchedules",
+  vehicleLogBook: "vehicleLogBook",
+  assets: "assets",
+  inOutRegister: "inOutRegister",
+  auditLogs: "auditLog",
+  tadaBills: "tadaBills",
+  tasks: "taskManagement",
+  clients: "clientManagement",
+  staff: "staffManagement",
+};
+
+export function resourceForExportImportModule(module: string): string | null {
+  if (module.startsWith("masters_")) return "masters";
+  return IMPORT_EXPORT_MODULE_RESOURCES[module] ?? null;
+}

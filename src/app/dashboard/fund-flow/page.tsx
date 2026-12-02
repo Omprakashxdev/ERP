@@ -1,7 +1,7 @@
 import { Suspense } from "react";
 import { redirect } from "next/navigation";
 import { auth } from "@/lib/auth";
-import { hasPermission } from "@/lib/authz";
+import { hasPermissionWithOverrides } from "@/lib/authz";
 import { getFundFlows } from "@/lib/actions/fund-flow";
 import { getRegions } from "@/lib/actions/region";
 import { getClients } from "@/lib/actions/client";
@@ -34,9 +34,20 @@ export default async function FundFlowPage({ searchParams }: FundFlowPageProps) 
   if (!session?.user) {
     redirect("/login");
   }
+
+  if (
+    !(await hasPermissionWithOverrides(
+      session.user.role,
+      "fundFlow",
+      "read",
+      session.user.id
+    ))
+  ) {
+    redirect("/dashboard");
+  }
   const canManageProjects =
-    hasPermission(session.user.role, "projectManagement", "create") ||
-    hasPermission(session.user.role, "projectManagement", "update");
+    (await hasPermissionWithOverrides(session.user.role, "projectManagement", "create", session.user.id)) ||
+    (await hasPermissionWithOverrides(session.user.role, "projectManagement", "update", session.user.id));
 
   const params = await searchParams;
   const page = Math.max(1, Number(params.page ?? "1"));

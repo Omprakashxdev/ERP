@@ -17,6 +17,7 @@ import {
   audit,
   ActionResult,
 } from "./wrapper";
+import { hasPermissionWithOverrides, getUserModuleAccess } from "@/lib/authz";
 import {
   exportRequestSchema,
   importRequestSchema,
@@ -34,6 +35,7 @@ import {
   UNASSIGNED_CLIENT_NAME,
   type ModuleExportConfig,
   type BulkImportPreviewResult,
+  resourceForExportImportModule,
 } from "@/lib/export-import";
 import { buildInOutVisibilityWhere } from "@/lib/in-out-visibility";
 
@@ -310,6 +312,14 @@ export async function exportModule(
     const parsed = exportRequestSchema.parse(input);
     await checkRateLimit(user.id);
 
+    const targetResource = resourceForExportImportModule(parsed.module);
+    if (
+      !targetResource ||
+      !(await hasPermissionWithOverrides(user.role, targetResource, "read", user.id))
+    ) {
+      throw new Error("Forbidden");
+    }
+
     const rows = await fetchModuleData(parsed.module, user);
     const raw = exportData(rows, parsed.module, parsed.format);
     const filename = getExportFilename(parsed.module, parsed.format);
@@ -337,6 +347,15 @@ export async function importModule(
   return withPermission("exportImport", "create", async (user) => {
     const parsed = importRequestSchema.parse(input);
     await checkRateLimit(user.id);
+
+    const targetResource = resourceForExportImportModule(parsed.module);
+    if (
+      !targetResource ||
+      !(await hasPermissionWithOverrides(user.role, targetResource, "create", user.id))
+    ) {
+      throw new Error("Forbidden");
+    }
+
     const tadaScope =
       parsed.module === "tadaBills" ? await resolveTadaScope(user) : null;
 
@@ -1015,11 +1034,14 @@ export async function importModule(
 export async function getModuleList(): Promise<
   ActionResult<{ key: string; label: string }[]>
 > {
-  return withPermission("exportImport", "read", async () => {
-    return Object.entries(MODULE_EXPORT_CONFIGS).map(([key, config]) => ({
-      key,
-      label: config.label,
-    }));
+  return withPermission("exportImport", "read", async (user) => {
+    const access = await getUserModuleAccess(user.id, user.role);
+    return Object.entries(MODULE_EXPORT_CONFIGS)
+      .filter(([key]) => {
+        const res = resourceForExportImportModule(key);
+        return res !== null && (access[res] ?? []).includes("read");
+      })
+      .map(([key, config]) => ({ key, label: config.label }));
   });
 }
 
@@ -1907,6 +1929,13 @@ export async function previewBulkImport(
     if (!config) {
       throw new Error(`Unknown module: ${parsed.module}`);
     }
+    const targetResource = resourceForExportImportModule(parsed.module);
+    if (
+      !targetResource ||
+      !(await hasPermissionWithOverrides(user.role, targetResource, "read", user.id))
+    ) {
+      throw new Error("Forbidden");
+    }
 
     const rawRows =
       parsed.format === "csv"
@@ -2359,6 +2388,13 @@ export async function getModuleTemplate(
     const config = MODULE_EXPORT_CONFIGS[module];
     if (!config) {
       throw new Error(`Unknown module: ${module}`);
+    }
+    const targetResource = resourceForExportImportModule(module);
+    if (
+      !targetResource ||
+      !(await hasPermissionWithOverrides(user.role, targetResource, "read", user.id))
+    ) {
+      throw new Error("Forbidden");
     }
 
     // Build template with headers + sample row

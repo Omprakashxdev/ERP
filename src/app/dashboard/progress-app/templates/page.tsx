@@ -1,6 +1,6 @@
 import { redirect } from "next/navigation";
 import { auth } from "@/lib/auth";
-import { hasPermission } from "@/lib/authz";
+import { hasPermissionWithOverrides } from "@/lib/authz";
 import { getProgressTemplates } from "@/lib/actions/progress-activity";
 import { serialize } from "@/lib/utils";
 import { TemplatesTable } from "./templates-table";
@@ -16,7 +16,18 @@ export default async function ProgressTemplatesPage() {
   if (!session?.user) {
     redirect("/login");
   }
-  const canManage = hasPermission(session.user.role, "progressApp", "create");
+
+  if (
+    !(await hasPermissionWithOverrides(
+      session.user.role,
+      "progressApp",
+      "read",
+      session.user.id
+    ))
+  ) {
+    redirect("/dashboard");
+  }
+  const canManage = await hasPermissionWithOverrides(session.user.role, "progressApp", "create", session.user.id);
 
   const result = await getProgressTemplates();
   const templates = result.success ? (result.data ?? []) : [];

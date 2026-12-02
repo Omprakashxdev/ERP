@@ -3,7 +3,7 @@
 import { generateText } from "ai";
 import { getGroqChatModel } from "@/lib/ai/groq";
 import { withPermission, checkRateLimit, ActionResult } from "./wrapper";
-import { requireAuth, hasPermissionWithOverrides } from "@/lib/authz";
+import { getUserModuleAccess, hasPermissionWithOverrides, requireAuth } from "@/lib/authz";
 import { resolveTadaScope, withTadaScope } from "@/lib/tada-visibility";
 import { prisma } from "@/lib/prisma";
 
@@ -16,8 +16,8 @@ async function checkAiAccess(role: string): Promise<boolean> {
 }
 
 export interface DashboardMetrics {
-  projects: { total: number; active: number; byStatus: Record<string, number> };
-  dueBills: {
+  projects?: { total: number; active: number; byStatus: Record<string, number> };
+  dueBills?: {
     totalBilled: number;
     totalReceived: number;
     pendingCount: number;
@@ -25,18 +25,18 @@ export interface DashboardMetrics {
     overdueCount: number;
     largestPending: { projectName: string; amount: number; billDate: string }[];
   };
-  tasks: {
+  tasks?: {
     open: number;
     overdue: number;
     highPriority: number;
     byStatus: Record<string, number>;
   };
-  tadaClaims: { pending: number; totalAmount: number };
-  tenders: {
+  tadaClaims?: { pending: number; totalAmount: number };
+  tenders?: {
     active: number;
     upcomingDeadlines: { name: string; biddingLastDate: string | null }[];
   };
-  fundFlow: {
+  fundFlow?: {
     totalProjectCost: number;
     completedWorkAmt: number;
     feeReceived: number;
@@ -52,12 +52,12 @@ export interface DashboardMetrics {
       receivedLabel: string;
     }[];
   };
-  vehicles: { active: number; insuranceExpiring: number };
-  paymentSchedules: {
+  vehicles?: { active: number; insuranceExpiring: number };
+  paymentSchedules?: {
     upcoming: { paymentType: string; amount: number; dueDate: string | null }[];
     overdue: number;
   };
-  contractors: { total: number; missingDocs: number };
+  contractors?: { total: number; missingDocs: number };
 }
 
 export async function loadDashboardMetrics(): Promise<DashboardMetrics> {
@@ -68,6 +68,17 @@ export async function loadDashboardMetrics(): Promise<DashboardMetrics> {
   const tadaScope = sessionUser
     ? await resolveTadaScope(sessionUser)
     : { staffId: null, teamStaffIds: [] };
+
+  // Batch-1 hardening: only query/include metrics for modules the user can
+  // actually read (per-user overrides respected). Prisma promises are lazy —
+  // a gated query that is never awaited never reaches the database.
+  const moduleAccess = sessionUser
+    ? await getUserModuleAccess(sessionUser.id, sessionUser.role)
+    : {};
+  const canRead = (resource: string) =>
+    (moduleAccess[resource] ?? []).includes("read");
+  const gated = <T>(resource: string, query: Promise<T>, empty: T): Promise<T> =>
+    canRead(resource) ? query : Promise.resolve(empty);
   const now = new Date();
   const thirtyDaysFromNow = new Date(now.getTime() + 30 * 24 * 60 * 60 * 1000);
   const thirtyDaysAgo = new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000);
@@ -97,43 +108,43 @@ export async function loadDashboardMetrics(): Promise<DashboardMetrics> {
     contractorsCount,
     contractorsMissingDocs,
   ] = await Promise.all([
-    prisma.project.count(),
-    prisma.project.count({ where: { status: "ACTIVE" } }),
-    prisma.project.groupBy({ by: ["status"], _count: true }),
-    prisma.dueBill.aggregate({
+    gated("projectManagement", prisma.project.count(), 0),
+    gated("projectManagement", prisma.project.count({ where: { status: "ACTIVE" } }), 0),
+    gated("projectManagement", prisma.project.groupBy({ by: ["status"], _count: true }), []),
+    gated("dueBills", prisma.dueBill.aggregate({
       _sum: { billAmount: true, receivedAmount: true },
       where: { status: { in: ["PENDING", "PARTIAL"] } },
-    }),
-    prisma.dueBill.aggregate({ _sum: { billAmount: true } }),
-    prisma.dueBill.aggregate({ _sum: { receivedAmount: true } }),
-    prisma.dueBill.count({
+    }), { _sum: { billAmount: null, receivedAmount: null } }),
+    gated("dueBills", prisma.dueBill.aggregate({ _sum: { billAmount: true } }), { _sum: { billAmount: null } }),
+    gated("dueBills", prisma.dueBill.aggregate({ _sum: { receivedAmount: true } }), { _sum: { receivedAmount: null } }),
+    gated("dueBills", prisma.dueBill.count({
       where: {
         status: { in: ["PENDING", "PARTIAL"] },
         billDate: { lt: thirtyDaysAgo },
       },
-    }),
-    prisma.dueBill.findMany({
+    }), 0),
+    gated("dueBills", prisma.dueBill.findMany({
       where: { status: { in: ["PENDING", "PARTIAL"] } },
       include: { project: { select: { name: true } } },
       orderBy: { billAmount: "desc" },
       take: 5,
-    }),
-    prisma.task.count({ where: { status: { in: ["OPEN", "IN_PROGRESS", "PENDING_REVIEW", "ON_HOLD"] } } }),
-    prisma.task.count({
+    }), []),
+    gated("taskManagement", prisma.task.count({ where: { status: { in: ["OPEN", "IN_PROGRESS", "PENDING_REVIEW", "ON_HOLD"] } } }), 0),
+    gated("taskManagement", prisma.task.count({
       where: {
         status: { in: ["OPEN", "IN_PROGRESS", "PENDING_REVIEW", "ON_HOLD"] },
         dueDate: { lt: now },
       },
-    }),
-    prisma.task.groupBy({ by: ["status"], _count: true }),
-    prisma.task.count({ where: { priority: "HIGH", status: { in: ["OPEN", "IN_PROGRESS"] } } }),
-    prisma.tadaClaim.count({ where: withTadaScope({ status: { in: ["DRAFT", "SUBMITTED", "MANAGER_APPROVED", "ACCOUNTS_VERIFIED", "FINANCE_APPROVED"] } }, tadaScope) }),
-    prisma.tadaClaim.aggregate({
+    }), 0),
+    gated("taskManagement", prisma.task.groupBy({ by: ["status"], _count: true }), []),
+    gated("taskManagement", prisma.task.count({ where: { priority: "HIGH", status: { in: ["OPEN", "IN_PROGRESS"] } } }), 0),
+    gated("tadaBills", prisma.tadaClaim.count({ where: withTadaScope({ status: { in: ["DRAFT", "SUBMITTED", "MANAGER_APPROVED", "ACCOUNTS_VERIFIED", "FINANCE_APPROVED"] } }, tadaScope) }), 0),
+    gated("tadaBills", prisma.tadaClaim.aggregate({
       _sum: { totalClaimAmount: true },
       where: withTadaScope({ status: { in: ["DRAFT", "SUBMITTED", "MANAGER_APPROVED", "ACCOUNTS_VERIFIED", "FINANCE_APPROVED"] } }, tadaScope),
-    }),
-    prisma.tender.count({ where: { status: { in: ["UNDER_PREPARATION", "SUBMITTED", "UNDER_EVALUATION"] } } }),
-    prisma.tender.findMany({
+    }), { _sum: { totalClaimAmount: null } }),
+    gated("tenders", prisma.tender.count({ where: { status: { in: ["UNDER_PREPARATION", "SUBMITTED", "UNDER_EVALUATION"] } } }), 0),
+    gated("tenders", prisma.tender.findMany({
       where: {
         status: { in: ["UNDER_PREPARATION", "SUBMITTED", "UNDER_EVALUATION"] },
         biddingLastDate: { gte: now, lte: thirtyDaysFromNow },
@@ -141,41 +152,41 @@ export async function loadDashboardMetrics(): Promise<DashboardMetrics> {
       select: { name: true, biddingLastDate: true },
       take: 5,
       orderBy: { biddingLastDate: "asc" },
-    }),
-    prisma.fundFlow.findMany({
+    }), []),
+    gated("fundFlow", prisma.fundFlow.findMany({
       include: { project: { select: { name: true } } },
       take: 10,
-    }),
-    prisma.vehicle.count({ where: { status: "ACTIVE" } }),
-    prisma.vehicle.count({
+    }), []),
+    gated("vehicleLogBook", prisma.vehicle.count({ where: { status: "ACTIVE" } }), 0),
+    gated("vehicleLogBook", prisma.vehicle.count({
       where: {
         status: "ACTIVE",
         insuranceExpiryDate: { lte: thirtyDaysFromNow },
       },
-    }),
-    prisma.paymentSchedule.findMany({
+    }), 0),
+    gated("paymentSchedules", prisma.paymentSchedule.findMany({
       where: {
         status: { in: ["PENDING", "OVERDUE"] },
         dueDate: { gte: now, lte: thirtyDaysFromNow },
       },
       orderBy: { dueDate: "asc" },
       take: 5,
-    }),
-    prisma.paymentSchedule.count({
+    }), []),
+    gated("paymentSchedules", prisma.paymentSchedule.count({
       where: {
         status: { in: ["PENDING", "OVERDUE"] },
         dueDate: { lt: now },
       },
-    }),
-    prisma.contractor.count(),
-    prisma.contractor.count({
+    }), 0),
+    gated("contractors", prisma.contractor.count(), 0),
+    gated("contractors", prisma.contractor.count({
       where: {
         OR: [
           { workOrderCopyPath: null },
           { completionCertificatePath: null },
         ],
       },
-    }),
+    }), 0),
   ]);
 
   const projectStatusMap: Record<string, number> = {};
@@ -187,7 +198,7 @@ export async function loadDashboardMetrics(): Promise<DashboardMetrics> {
   const legacyFeeReceivedLabel =
     "LEGACY — FundFlow.feeReceived is a legacy unverified field. Auto-sync from DueBills was disabled in FF-01C. This does NOT represent verified bank receipts or confirmed client payments.";
 
-  return {
+  const metrics: DashboardMetrics = {
     projects: {
       total: projectCount,
       active: activeProjects,
@@ -196,7 +207,7 @@ export async function loadDashboardMetrics(): Promise<DashboardMetrics> {
     dueBills: {
       totalBilled: Number(dueBillsTotalAgg._sum.billAmount ?? 0),
       totalReceived: Number(dueBillsReceivedAgg._sum.receivedAmount ?? 0),
-      pendingCount: await prisma.dueBill.count({ where: { status: { in: ["PENDING", "PARTIAL"] } } }),
+      pendingCount: canRead("dueBills") ? await prisma.dueBill.count({ where: { status: { in: ["PENDING", "PARTIAL"] } } }) : 0,
       pendingAmount: Number(dueBillsPendingAgg._sum.billAmount ?? 0) - Number(dueBillsPendingAgg._sum.receivedAmount ?? 0),
       overdueCount: overdueBillsCount,
       largestPending: largestPendingBills.map((b) => ({
@@ -252,6 +263,17 @@ export async function loadDashboardMetrics(): Promise<DashboardMetrics> {
       missingDocs: contractorsMissingDocs,
     },
   };
+
+  if (!canRead("projectManagement")) delete metrics.projects;
+  if (!canRead("dueBills")) delete metrics.dueBills;
+  if (!canRead("taskManagement")) delete metrics.tasks;
+  if (!canRead("tadaBills")) delete metrics.tadaClaims;
+  if (!canRead("tenders")) delete metrics.tenders;
+  if (!canRead("fundFlow")) delete metrics.fundFlow;
+  if (!canRead("vehicleLogBook")) delete metrics.vehicles;
+  if (!canRead("paymentSchedules")) delete metrics.paymentSchedules;
+  if (!canRead("contractors")) delete metrics.contractors;
+  return metrics;
 }
 
 const dashboardSystemPrompt = `You are an AI executive assistant for an infrastructure consultancy ERP system.

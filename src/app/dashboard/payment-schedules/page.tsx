@@ -1,6 +1,7 @@
 import { Suspense } from "react";
 import { redirect } from "next/navigation";
 import { auth } from "@/lib/auth";
+import { hasPermissionWithOverrides } from "@/lib/authz";
 import { getPaymentSchedules } from "@/lib/actions/payment-schedule";
 import { getStaff } from "@/lib/actions/staff";
 import { serialize } from "@/lib/utils";
@@ -33,6 +34,17 @@ export default async function PaymentSchedulesPage({
   const session = await auth();
   if (!session?.user) {
     redirect("/login");
+  }
+
+  if (
+    !(await hasPermissionWithOverrides(
+      session.user.role,
+      "paymentSchedules",
+      "read",
+      session.user.id
+    ))
+  ) {
+    redirect("/dashboard");
   }
 
   const params = await searchParams;

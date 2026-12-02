@@ -1,6 +1,7 @@
 import { Suspense } from "react";
 import { redirect } from "next/navigation";
 import { auth } from "@/lib/auth";
+import { hasPermissionWithOverrides } from "@/lib/authz";
 import { getContractors } from "@/lib/actions/contractor";
 import { serialize } from "@/lib/utils";
 import { ContractorsTable } from "./contractors-table";
@@ -26,6 +27,17 @@ export default async function ContractorsPage({
   const session = await auth();
   if (!session?.user) {
     redirect("/login");
+  }
+
+  if (
+    !(await hasPermissionWithOverrides(
+      session.user.role,
+      "contractors",
+      "read",
+      session.user.id
+    ))
+  ) {
+    redirect("/dashboard");
   }
 
   const params = await searchParams;

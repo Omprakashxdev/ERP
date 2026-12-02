@@ -1,5 +1,7 @@
-"use server";
-
+// Internal helper — NOT a Server Action endpoint. It is only imported by
+// other server actions (tender, payment-schedule, in-out-register, wip), so
+// there is deliberately no "use server" directive here: its exports must not
+// be callable directly from client components.
 import { prisma } from "@/lib/prisma";
 
 interface CreateLinkedTaskInput {

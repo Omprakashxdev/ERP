@@ -1,6 +1,7 @@
 import { Suspense } from "react";
 import { redirect } from "next/navigation";
 import { auth } from "@/lib/auth";
+import { hasPermissionWithOverrides } from "@/lib/authz";
 import { getTenders } from "@/lib/actions/tender";
 import { serialize } from "@/lib/utils";
 import { TendersTable } from "./tenders-table";
@@ -35,6 +36,17 @@ export default async function TendersPage({
   const session = await auth();
   if (!session?.user) {
     redirect("/login");
+  }
+
+  if (
+    !(await hasPermissionWithOverrides(
+      session.user.role,
+      "tenders",
+      "read",
+      session.user.id
+    ))
+  ) {
+    redirect("/dashboard");
   }
 
   const params = await searchParams;

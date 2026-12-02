@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { auth } from "@/lib/auth";
-import { hasPermission } from "@/lib/authz";
+import { hasPermissionWithOverrides } from "@/lib/authz";
 import {
   getProgressRoomById,
   getScopeProgress,
@@ -75,8 +75,19 @@ export default async function RoomDetailPage({ params }: RoomDetailPageProps) {
     redirect("/login");
   }
 
+  if (
+    !(await hasPermissionWithOverrides(
+      session.user.role,
+      "progressApp",
+      "read",
+      session.user.id
+    ))
+  ) {
+    redirect("/dashboard");
+  }
+
   const { roomId } = await params;
-  const canManage = hasPermission(session.user.role, "progressApp", "create");
+  const canManage = await hasPermissionWithOverrides(session.user.role, "progressApp", "create", session.user.id);
 
   const [roomResult, progressResult, photosResult] = await Promise.all([
     getProgressRoomById(roomId),

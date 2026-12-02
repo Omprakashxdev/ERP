@@ -4,6 +4,7 @@ import path from "path";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { canAccessTask } from "@/lib/task-access";
+import { hasPermissionWithOverrides } from "@/lib/authz";
 import { PRIVATE_UPLOADS_DIR } from "@/lib/app-root";
 
 const UPLOAD_DIR = PRIVATE_UPLOADS_DIR;
@@ -15,6 +16,16 @@ export async function GET(
   const session = await auth();
   if (!session?.user) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
+  if (
+    !(await hasPermissionWithOverrides(
+      session.user.role,
+      "taskManagement",
+      "read",
+      session.user.id
+    ))
+  ) {
+    return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
 
   const { id } = await params;

@@ -1,6 +1,7 @@
 import { Suspense } from "react";
 import { redirect } from "next/navigation";
 import { auth } from "@/lib/auth";
+import { hasPermissionWithOverrides } from "@/lib/authz";
 import { getTadaClaims } from "@/lib/actions/tada-bills";
 import { getStaff } from "@/lib/actions/staff";
 import { serialize } from "@/lib/utils";
@@ -31,6 +32,17 @@ export default async function TadaBillsPage({ searchParams }: TadaBillsPageProps
   const session = await auth();
   if (!session?.user) {
     redirect("/login");
+  }
+
+  if (
+    !(await hasPermissionWithOverrides(
+      session.user.role,
+      "tadaBills",
+      "read",
+      session.user.id
+    ))
+  ) {
+    redirect("/dashboard");
   }
 
   const params = await searchParams;

@@ -1,7 +1,7 @@
 import { redirect } from "next/navigation";
 import { ProgressSiteStatus } from "@prisma/client";
 import { auth } from "@/lib/auth";
-import { hasPermission } from "@/lib/authz";
+import { hasPermissionWithOverrides } from "@/lib/authz";
 import {
   getProgressSites,
   getProgressAppProjects,
@@ -41,7 +41,18 @@ export default async function ProgressAppPage({
     redirect("/login");
   }
 
-  const canManage = hasPermission(session.user.role, "progressApp", "create");
+  if (
+    !(await hasPermissionWithOverrides(
+      session.user.role,
+      "progressApp",
+      "read",
+      session.user.id
+    ))
+  ) {
+    redirect("/dashboard");
+  }
+
+  const canManage = await hasPermissionWithOverrides(session.user.role, "progressApp", "create", session.user.id);
 
   const params = await searchParams;
   const page = Math.max(1, Number(params.page ?? "1"));

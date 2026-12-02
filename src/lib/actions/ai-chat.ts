@@ -2,10 +2,11 @@
 
 import { generateText } from "ai";
 import { getChatModel } from "@/lib/ai/openrouter";
-import { requireAuth } from "@/lib/authz";
+import { getUserModuleAccess, requireAuth } from "@/lib/authz";
 import { resolveTadaScope, withTadaScope, type TadaScope } from "@/lib/tada-visibility";
 import { prisma } from "@/lib/prisma";
 import { ActionResult } from "./wrapper";
+import { AI_DATA_MODULE_RESOURCES, filterModulesByAccess } from "@/lib/rbac-resource-maps";
 
 async function checkAiAccess(role: string): Promise<boolean> {
   const setting = await prisma.systemSetting.findUnique({
@@ -284,7 +285,11 @@ export async function sendAiChatMessage(
       return { success: false, error: "AI assistant access is restricted. Contact your administrator." };
     }
 
-    const allowedModules = await getAiDataAccess(user.role);
+    const allowedModules = filterModulesByAccess(
+      await getAiDataAccess(user.role),
+      AI_DATA_MODULE_RESOURCES,
+      await getUserModuleAccess(user.id, user.role)
+    );
     const context = await loadContextMetrics(allowedModules, await resolveTadaScope(user));
 
     const moduleList = Array.from(allowedModules).join(", ");

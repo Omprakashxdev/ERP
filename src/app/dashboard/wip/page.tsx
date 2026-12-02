@@ -1,6 +1,7 @@
 import { Suspense } from "react";
 import { redirect } from "next/navigation";
 import { auth } from "@/lib/auth";
+import { hasPermissionWithOverrides } from "@/lib/authz";
 import { getWips } from "@/lib/actions/wip";
 import { getRegions } from "@/lib/actions/region";
 import { getClients } from "@/lib/actions/client";
@@ -31,6 +32,17 @@ export default async function WipPage({ searchParams }: WipPageProps) {
   const session = await auth();
   if (!session?.user) {
     redirect("/login");
+  }
+
+  if (
+    !(await hasPermissionWithOverrides(
+      session.user.role,
+      "wip",
+      "read",
+      session.user.id
+    ))
+  ) {
+    redirect("/dashboard");
   }
 
   const params = await searchParams;

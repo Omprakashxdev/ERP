@@ -5,6 +5,7 @@ import path from "path";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { canAccessTask } from "@/lib/task-access";
+import { hasPermissionWithOverrides } from "@/lib/authz";
 import { PRIVATE_UPLOADS_DIR } from "@/lib/app-root";
 
 // Private storage — NOT under public/, so files are never served
@@ -17,6 +18,16 @@ export async function POST(req: NextRequest) {
   const session = await auth();
   if (!session?.user) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
+  if (
+    !(await hasPermissionWithOverrides(
+      session.user.role,
+      "taskManagement",
+      "update",
+      session.user.id
+    ))
+  ) {
+    return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
 
   try {

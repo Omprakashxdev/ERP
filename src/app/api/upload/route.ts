@@ -4,6 +4,8 @@ import { existsSync } from "fs";
 import path from "path";
 import { auth } from "@/lib/auth";
 import { PUBLIC_UPLOADS_DIR } from "@/lib/app-root";
+import { hasPermissionWithOverrides } from "@/lib/authz";
+import { resourceForUploadModule } from "@/lib/rbac-resource-maps";
 
 const UPLOAD_DIR = PUBLIC_UPLOADS_DIR;
 const MAX_FILE_SIZE = 10 * 1024 * 1024; // 10MB
@@ -16,7 +18,7 @@ const MODULE_NAME_RE = /^[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}$/;
 export async function POST(req: NextRequest) {
   try {
     const session = await auth();
-    if (!session) {
+    if (!session?.user) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
@@ -39,6 +41,15 @@ export async function POST(req: NextRequest) {
 
     if (!MODULE_NAME_RE.test(moduleName)) {
       return NextResponse.json({ error: "Invalid module name" }, { status: 400 });
+    }
+
+    const uploadResource = resourceForUploadModule(moduleName);
+    const canWriteModule =
+      uploadResource !== null &&
+      ((await hasPermissionWithOverrides(session.user.role, uploadResource, "create", session.user.id)) ||
+        (await hasPermissionWithOverrides(session.user.role, uploadResource, "update", session.user.id)));
+    if (!canWriteModule) {
+      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
 
     // Ensure upload directory exists, then verify the real (symlink-resolved)

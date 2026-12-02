@@ -20,10 +20,10 @@ const makeReq = (module: string | null) => {
 describe("POST /api/upload — path regression", () => {
   it("returns /uploads/<module>/<file> — never '[object Object]'", async () => {
     const { POST } = await import("@/app/api/upload/route");
-    const res = await POST(makeReq("tasks"));
+    const res = await POST(makeReq("in-out-register-doc"));
     const body = await res.json();
     expect(res.status).toBe(200);
-    expect(body.path).toMatch(/^\/uploads\/tasks\/\d+_note\.pdf$/);
+    expect(body.path).toMatch(/^\/uploads\/in-out-register-doc\/\d+_note\.pdf$/);
     expect(body.path).not.toContain("object Object");
   });
 });
@@ -32,19 +32,23 @@ describe("POST /api/upload — module name validation", () => {
   it.each([
     ["plain id", "raBill1Path"],
     ["hyphenated", "in-out-register-doc"],
-    ["underscored", "vehicle_log"],
+    ["vehicle field", "vehicle-insurance"],
   ])("accepts legitimate module names: %s", async (_label, module) => {
     const { POST } = await import("@/app/api/upload/route");
     const res = await POST(makeReq(module));
     expect(res.status).toBe(200);
   });
 
-  it("defaults to 'general' when module is absent", async () => {
+  it("rejects 'general' (unmapped) when module is absent", async () => {
     const { POST } = await import("@/app/api/upload/route");
     const res = await POST(makeReq(null));
-    const body = await res.json();
-    expect(res.status).toBe(200);
-    expect(body.path).toMatch(/^\/uploads\/general\//);
+    expect(res.status).toBe(403);
+  });
+
+  it("rejects a valid-regex but unmapped module slug", async () => {
+    const { POST } = await import("@/app/api/upload/route");
+    const res = await POST(makeReq("vehicle_log"));
+    expect(res.status).toBe(403);
   });
 
   it.each([
@@ -69,12 +73,12 @@ describe("POST /api/upload — module name validation", () => {
     const fsMock = await import("fs/promises");
     const resolve = (p: unknown) => require("path").resolve(String(p));
     vi.mocked(fsMock.realpath).mockImplementation(async (p) =>
-      String(p).endsWith("evilmod") ? "/etc/evilmod" : resolve(p)
+      String(p).endsWith("/assets") ? "/etc/evilmod" : resolve(p)
     );
     try {
       vi.mocked(fsMock.writeFile).mockClear();
       const { POST } = await import("@/app/api/upload/route");
-      const res = await POST(makeReq("evilmod"));
+      const res = await POST(makeReq("assets"));
       expect(res.status).toBe(400);
       expect(vi.mocked(fsMock.writeFile)).not.toHaveBeenCalled();
     } finally {

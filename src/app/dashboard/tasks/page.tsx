@@ -1,6 +1,7 @@
 import { Suspense } from "react";
 import { redirect } from "next/navigation";
 import { auth } from "@/lib/auth";
+import { hasPermissionWithOverrides } from "@/lib/authz";
 import { getTasks } from "@/lib/actions/task-management";
 import { getStaff } from "@/lib/actions/staff";
 import { getActiveProjectsForSelect } from "@/lib/actions/project";
@@ -29,6 +30,17 @@ export default async function TasksPage({ searchParams }: TasksPageProps) {
   const session = await auth();
   if (!session?.user) {
     redirect("/login");
+  }
+
+  if (
+    !(await hasPermissionWithOverrides(
+      session.user.role,
+      "taskManagement",
+      "read",
+      session.user.id
+    ))
+  ) {
+    redirect("/dashboard");
   }
 
   const params = await searchParams;

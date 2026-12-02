@@ -61,10 +61,16 @@ vi.mock("@/lib/prisma", () => ({
 vi.mock("@/lib/authz", () => ({
   requireAuth: vi.fn(),
   hasPermissionWithOverrides: vi.fn(),
+  getUserModuleAccess: vi.fn(async () => ({})),
+}));
+
+vi.mock("@/lib/tada-visibility", () => ({
+  resolveTadaScope: vi.fn(async () => null),
+  withTadaScope: vi.fn((w: unknown) => w),
 }));
 
 import { generateText } from "ai";
-import { requireAuth, hasPermissionWithOverrides } from "@/lib/authz";
+import { requireAuth, hasPermissionWithOverrides, getUserModuleAccess } from "@/lib/authz";
 
 function dec(value: string | number): Decimal {
   return new Decimal(String(value));
@@ -97,6 +103,12 @@ describe("loadDashboardMetrics", () => {
   beforeEach(() => {
     vi.resetAllMocks();
     mockPrismaForMinimalMetrics();
+    vi.mocked(requireAuth).mockResolvedValue({ id: "u1", role: "ADMIN", name: "A" } as any);
+    vi.mocked(getUserModuleAccess).mockResolvedValue({
+      projectManagement: ["read"], dueBills: ["read"], taskManagement: ["read"],
+      tadaBills: ["read"], tenders: ["read"], fundFlow: ["read"],
+      vehicleLogBook: ["read"], paymentSchedules: ["read"], contractors: ["read"],
+    });
   });
 
   it("includes legacy feeReceivedLabel and receivedLabel in fundFlow metrics (T45)", async () => {
@@ -113,10 +125,10 @@ describe("loadDashboardMetrics", () => {
 
     const metrics = await loadDashboardMetrics();
 
-    expect(metrics.fundFlow.feeReceivedLabel).toContain("LEGACY");
-    expect(metrics.fundFlow.feeReceivedLabel).toContain("unverified");
-    expect(metrics.fundFlow.topProjects.length).toBe(1);
-    expect(metrics.fundFlow.topProjects[0].receivedLabel).toContain("Legacy unverified");
+    expect(metrics.fundFlow!.feeReceivedLabel).toContain("LEGACY");
+    expect(metrics.fundFlow!.feeReceivedLabel).toContain("unverified");
+    expect(metrics.fundFlow!.topProjects.length).toBe(1);
+    expect(metrics.fundFlow!.topProjects[0].receivedLabel).toContain("Legacy unverified");
   });
 
   it("handles empty fundFlow data gracefully (T46)", async () => {
@@ -124,9 +136,9 @@ describe("loadDashboardMetrics", () => {
 
     const metrics = await loadDashboardMetrics();
 
-    expect(metrics.fundFlow.feeReceived).toBe(0);
-    expect(metrics.fundFlow.feeReceivedLabel).toContain("LEGACY");
-    expect(metrics.fundFlow.topProjects).toEqual([]);
+    expect(metrics.fundFlow!.feeReceived).toBe(0);
+    expect(metrics.fundFlow!.feeReceivedLabel).toContain("LEGACY");
+    expect(metrics.fundFlow!.topProjects).toEqual([]);
   });
 });
 
@@ -222,6 +234,11 @@ describe("generateDashboardSummary", () => {
     } as any);
     vi.mocked(hasPermissionWithOverrides).mockResolvedValue(true);
     vi.mocked(prisma.systemSetting.findUnique).mockResolvedValue(null);
+    vi.mocked(getUserModuleAccess).mockResolvedValue({
+      projectManagement: ["read"], dueBills: ["read"], taskManagement: ["read"],
+      tadaBills: ["read"], tenders: ["read"], fundFlow: ["read"],
+      vehicleLogBook: ["read"], paymentSchedules: ["read"], contractors: ["read"],
+    });
     vi.mocked(prisma.fundFlow.findMany).mockResolvedValue([]);
     vi.mocked(generateText).mockResolvedValue({
       text: "## Priority Actions\n- **[CRITICAL]**: Legacy unverified fee received of ₹0",

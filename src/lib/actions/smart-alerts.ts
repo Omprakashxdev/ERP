@@ -2,6 +2,8 @@
 
 import { withPermission, ActionResult } from "./wrapper";
 import { prisma } from "@/lib/prisma";
+import { getUserModuleAccess } from "@/lib/authz";
+import { filterAlertsByAccess } from "@/lib/rbac-resource-maps";
 import { resolveTadaScope, withTadaScope } from "@/lib/tada-visibility";
 
 export interface SmartAlert {
@@ -238,6 +240,7 @@ export async function getSmartAlerts(): Promise<ActionResult<SmartAlert[]>> {
     const severityOrder = { CRITICAL: 0, HIGH: 1, MEDIUM: 2, LOW: 3 };
     alerts.sort((a, b) => severityOrder[a.severity] - severityOrder[b.severity]);
 
-    return alerts;
+    const moduleAccess = await getUserModuleAccess(user.id, user.role);
+    return filterAlertsByAccess(alerts, moduleAccess);
   });
 }

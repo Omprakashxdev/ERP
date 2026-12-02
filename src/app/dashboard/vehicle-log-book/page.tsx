@@ -1,6 +1,7 @@
 import { Suspense } from "react";
 import { redirect } from "next/navigation";
 import { auth } from "@/lib/auth";
+import { hasPermissionWithOverrides } from "@/lib/authz";
 import { getVehicles, getJourneyLogs } from "@/lib/actions/vehicle-log-book";
 import { getStaff } from "@/lib/actions/staff";
 import { getMasterList } from "@/lib/actions/masters";
@@ -36,6 +37,17 @@ export default async function VehicleLogBookPage({
   const session = await auth();
   if (!session?.user) {
     redirect("/login");
+  }
+
+  if (
+    !(await hasPermissionWithOverrides(
+      session.user.role,
+      "vehicleLogBook",
+      "read",
+      session.user.id
+    ))
+  ) {
+    redirect("/dashboard");
   }
 
   const params = await searchParams;
