@@ -534,6 +534,36 @@ export const REPORT_CATEGORIES: { id: ReportCategory; label: string; icon: strin
   { id: "tasks", label: "Tasks", icon: "CheckSquare" },
 ];
 
+// Maps each report category to the RBAC resource that gates it.
+export const REPORT_CATEGORY_RESOURCES: Record<ReportCategory, string> = {
+  "in-out-register": "inOutRegister",
+  "vehicle-log-book": "vehicleLogBook",
+  assets: "assets",
+  "due-bills": "dueBills",
+  "contractor-bills": "contractorBills",
+  "fund-flow": "fundFlow",
+  tenders: "tenders",
+  "payment-schedules": "paymentSchedules",
+  wip: "wip",
+  "tada-bills": "tadaBills",
+  tasks: "taskManagement",
+};
+
+// Report categories the user may view, given their effective module access map.
+export function allowedReportCategories(
+  access: Record<string, string[]>
+): typeof REPORT_CATEGORIES {
+  return REPORT_CATEGORIES.filter((c) =>
+    (access[REPORT_CATEGORY_RESOURCES[c.id]] ?? []).includes("read")
+  );
+}
+
+// RBAC resource required to run a given report id, or null when unknown.
+export function resourceForReportId(reportId: string): string | null {
+  const def = REPORT_DEFINITIONS.find((r) => r.id === reportId);
+  return def ? REPORT_CATEGORY_RESOURCES[def.category] : null;
+}
+
 export interface ReportFilterParams {
   dateFrom?: Date;
   dateTo?: Date;
