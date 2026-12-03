@@ -53,7 +53,7 @@ export function AiDashboardSummary() {
         {!summary && !loading && !error && (
           <div className="space-y-3">
             <p className="text-sm text-muted-foreground">
-              Get an AI-powered executive summary analyzing all modules — financial health, priority actions, operational risks, and recommendations.
+              Get an AI-powered executive summary analyzing your assigned modules — financial health, priority actions, operational risks, and recommendations.
             </p>
             <Button onClick={handleGenerate} size="sm" className="gap-2">
               <Sparkles className="h-3.5 w-3.5" />

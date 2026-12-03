@@ -19,10 +19,12 @@ import {
   TrendingUp,
   Wallet,
   AlertCircle,
+  ArrowLeftRight,
 } from "lucide-react";
 import { allNavItems } from "@/lib/nav";
 import { getUserModuleAccess } from "@/lib/authz";
 import { resolveTadaScope, withTadaScope } from "@/lib/tada-visibility";
+import { buildInOutVisibilityWhere } from "@/lib/in-out-visibility";
 
 export default async function DashboardPage() {
   const session = await auth();
@@ -55,6 +57,7 @@ export default async function DashboardPage() {
     wipCount,
     dueBillsByProject,
     taskStatusCounts,
+    inOutCount,
   ] = await Promise.all([
     canRead("projectManagement") ? prisma.project.count() : Promise.resolve(0),
     canRead("projectManagement") ? prisma.project.count({ where: { status: "ACTIVE" } }) : Promise.resolve(0),
@@ -105,6 +108,13 @@ export default async function DashboardPage() {
           _count: true,
         })
       : Promise.resolve([]),
+    // Record-level scoped: non-privileged users only count rows they
+    // created or are named on — same rule as the In-Out Register list.
+    canRead("inOutRegister") && session?.user
+      ? buildInOutVisibilityWhere(session.user).then((where) =>
+          prisma.inOutRegister.count({ where })
+        )
+      : Promise.resolve(0),
   ]);
 
   const pendingAmount = Number(dueBillsPending._sum.billAmount ?? 0) - Number(dueBillsPending._sum.receivedAmount ?? 0);
@@ -172,6 +182,7 @@ export default async function DashboardPage() {
     { label: "Payment Schedules", value: "", sub: "View schedule", icon: Wallet, href: "/dashboard/payment-schedules", color: "text-teal-700 bg-teal-50" },
     { label: "Vehicle Log Book", value: `${activeVehicles}`, sub: "active", icon: Car, href: "/dashboard/vehicle-log-book", color: "text-teal-700 bg-teal-50" },
     { label: "Property", value: `${totalAssets}`, sub: "items", icon: Box, href: "/dashboard/property", color: "text-teal-700 bg-teal-50" },
+    { label: "In-Out Register", value: `${inOutCount}`, sub: "entries", icon: ArrowLeftRight, href: "/dashboard/in-out-register", color: "text-teal-700 bg-teal-50" },
     { label: "TADA Bills", value: `${pendingTadaClaims}`, sub: "pending", icon: ReceiptText, href: "/dashboard/tada-bills", color: "text-teal-700 bg-teal-50" },
     { label: "Tasks", value: `${openTasks}`, sub: "open", icon: CheckSquare, href: "/dashboard/tasks", color: "text-teal-700 bg-teal-50" },
   ];
@@ -281,7 +292,7 @@ export default async function DashboardPage() {
       )}
 
       {/* AI Executive Summary — full width */}
-      <AiDashboardSummary />
+      {canRead("reports") && <AiDashboardSummary />}
 
       {/* Charts — hidden entirely for denied modules */}
       {(showDueBillsChart || showTaskChart) && (
