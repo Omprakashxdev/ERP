@@ -324,6 +324,65 @@ export async function setUserModulePermission(
   }
 }
 
+
+// Bulk variant of setUserModulePermission for the Edit User modal's
+// "Turn Off All Modules" and "Reset to Role Defaults" buttons. Passing
+// null clears every per-user override; an array applies it to all modules.
+export async function setAllUserModulePermissions(
+  userId: string,
+  allowedActions: string[] | null
+): Promise<{ success: boolean; error?: string }> {
+  try {
+    const actor = await requireAuth();
+    if (actor.role !== Role.ADMIN) {
+      return { success: false, error: "Only admins can modify user module access." };
+    }
+    if (allowedActions !== null && allowedActions.some((a) => !validActions.has(a))) {
+      return { success: false, error: "Invalid action in override." };
+    }
+
+    const target = await prisma.user.findUnique({
+      where: { id: userId },
+      select: { id: true, role: true },
+    });
+    if (!target) {
+      return { success: false, error: "User not found." };
+    }
+    if (target.role === "ADMIN") {
+      return { success: false, error: "Admin module access cannot be restricted." };
+    }
+
+    if (allowedActions === null) {
+      await prisma.userModulePermission.deleteMany({ where: { userId } });
+    } else {
+      await prisma.$transaction(
+        Object.keys(defaultPermissions).map((resource) =>
+          prisma.userModulePermission.upsert({
+            where: { userId_resource: { userId, resource } },
+            create: { userId, resource, allowedActions },
+            update: { allowedActions },
+          })
+        )
+      );
+    }
+
+    await audit(
+      actor.id,
+      allowedActions === null ? "delete" : "update",
+      "UserModulePermission",
+      `${userId}:*`,
+      { userId, allowedActions }
+    );
+
+    invalidatePermissionCache();
+    revalidatePath("/dashboard");
+    return { success: true };
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "Unknown error";
+    return { success: false, error: message };
+  }
+}
+
 const allAiDataModules = [
   "projects",
   "dueBills",

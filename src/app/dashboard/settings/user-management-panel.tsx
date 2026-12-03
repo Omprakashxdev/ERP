@@ -45,8 +45,16 @@ import {
 import {
   getUserModulePermissions,
   setUserModulePermission,
+  setAllUserModulePermissions,
   type UserModulePermissionRow,
 } from "@/lib/actions/permissions";
+import {
+  MODULE_ACCESS_GROUPS,
+  REPORTS_RESOURCE,
+  detectAccessPreset,
+  presetToActions,
+  buildAccessSummary,
+} from "@/lib/module-access-ui";
 import {
   Users,
   Loader2,
@@ -119,11 +127,16 @@ export function UserManagementPanel() {
   const [moduleLoading, setModuleLoading] = useState(false);
   const [moduleSaving, setModuleSaving] = useState<string | null>(null);
   const [editRoleSaving, setEditRoleSaving] = useState(false);
+  const [showAdvanced, setShowAdvanced] = useState(false);
+  const [bulkConfirm, setBulkConfirm] = useState<null | "off" | "reset">(null);
+  const [bulkSaving, setBulkSaving] = useState(false);
 
   async function openEditUser(user: UserRow) {
     setEditTarget(user);
     setModuleRows([]);
     setModuleLoading(true);
+    setShowAdvanced(false);
+    setBulkConfirm(null);
     const res = await getUserModulePermissions(user.id);
     if (res.success && res.data) {
       setModuleRows(res.data.modules);
@@ -185,6 +198,40 @@ export function UserManagementPanel() {
       toast.error("Failed to update module access");
     } finally {
       setModuleSaving(null);
+    }
+  }
+
+  async function handleBulkAccess(kind: "off" | "reset") {
+    if (!editTarget) return;
+    if (bulkConfirm !== kind) {
+      setBulkConfirm(kind);
+      return;
+    }
+    setBulkConfirm(null);
+    setBulkSaving(true);
+    try {
+      const res = await setAllUserModulePermissions(
+        editTarget.id,
+        kind === "off" ? [] : null
+      );
+      if (res.success) {
+        toast.success(
+          kind === "off"
+            ? "All modules turned off for this user"
+            : "Module access reset to role defaults"
+        );
+        const refreshed = await getUserModulePermissions(editTarget.id);
+        if (refreshed.success && refreshed.data) {
+          setModuleRows(refreshed.data.modules);
+        }
+        fetchAll();
+      } else {
+        toast.error(res.error ?? "Failed to update module access");
+      }
+    } catch {
+      toast.error("Failed to update module access");
+    } finally {
+      setBulkSaving(false);
     }
   }
 
@@ -701,19 +748,14 @@ export function UserManagementPanel() {
               </div>
             </div>
 
-            <div className="space-y-2">
+            <div className="space-y-3">
               <div>
                 <h4 className="text-sm font-medium text-zinc-700">
                   Module Access
                 </h4>
                 <p className="text-xs text-zinc-500">
                   Defaults come from the {editTarget.role} role. Changes here
-                  apply to this user only. Toggles:{" "}
-                  <span className="font-medium">C</span>reate,{" "}
-                  <span className="font-medium">R</span>ead,{" "}
-                  <span className="font-medium">U</span>pdate,{" "}
-                  <span className="font-medium">D</span>elete,{" "}
-                  <span className="font-medium">A</span>dmin.
+                  apply to this user only.
                 </p>
               </div>
               {editTarget.role === "ADMIN" ? (
@@ -726,116 +768,266 @@ export function UserManagementPanel() {
                   <Loader2 className="h-5 w-5 animate-spin text-zinc-400" />
                 </div>
               ) : (
-                <div className="max-h-[45vh] overflow-auto rounded-md border border-zinc-200">
-                  <Table className="text-xs">
-                    <TableHeader className="sticky top-0 z-10 bg-white">
-                      <TableRow className="hover:bg-transparent">
-                        <TableHead>Module</TableHead>
-                        <TableHead>Effective access</TableHead>
-                        <TableHead>Source</TableHead>
-                        <TableHead className="text-right">Actions</TableHead>
-                      </TableRow>
-                    </TableHeader>
-                    <TableBody>
-                      {moduleRows.map((m) => {
-                        const denied = !m.effective.includes("read");
-                        return (
-                          <TableRow key={m.resource}>
-                            <TableCell className="font-medium">{m.label}</TableCell>
-                            <TableCell>
-                              {m.effective.length === 0 ? (
-                                <span className="text-red-500">No access</span>
-                              ) : (
-                                <span className="text-zinc-600">
-                                  {m.effective.join(", ")}
-                                </span>
-                              )}
-                            </TableCell>
-                            <TableCell>
-                              <Badge
-                                variant={m.override === null ? "outline" : "secondary"}
-                                className="text-[10px]"
-                              >
-                                {m.override === null ? "Role default" : "Custom"}
-                              </Badge>
-                            </TableCell>
-                            <TableCell className="text-right">
-                              <div className="flex items-center justify-end gap-1">
-                                {["create", "read", "update", "delete", "admin"].map(
-                                  (action) => {
-                                    const on = m.effective.includes(action);
-                                    return (
-                                      <button
-                                        key={action}
-                                        type="button"
-                                        title={action}
-                                        disabled={moduleSaving === m.resource}
-                                        onClick={() => {
-                                          const next = on
-                                            ? m.effective.filter(
-                                                (a) => a !== action
-                                              )
-                                            : [...m.effective, action];
-                                          const same =
-                                            next.length ===
-                                              m.roleDefault.length &&
-                                            next.every((a) =>
-                                              m.roleDefault.includes(a)
-                                            );
-                                          handleModuleChange(
-                                            m.resource,
-                                            same ? null : next
+                <>
+                  {(() => {
+                    const reportsRow = moduleRows.find(
+                      (r) => r.resource === REPORTS_RESOURCE
+                    );
+                    const reportsOn =
+                      reportsRow?.effective.includes("read") ?? false;
+                    const opsFinance = new Set([
+                      ...MODULE_ACCESS_GROUPS[0].resources,
+                      ...MODULE_ACCESS_GROUPS[1].resources,
+                    ]);
+                    const anyOpsOn = moduleRows.some(
+                      (m) => opsFinance.has(m.resource) && m.effective.includes("read")
+                    );
+                    return (
+                      <>
+                        <label className="flex cursor-pointer items-start gap-3 rounded-md border-2 border-teal-200 bg-teal-50/60 p-3">
+                          <input
+                            type="checkbox"
+                            className="mt-0.5 h-5 w-5 shrink-0 accent-teal-600"
+                            checked={reportsOn}
+                            disabled={moduleSaving === REPORTS_RESOURCE}
+                            onChange={(e) =>
+                              handleModuleChange(
+                                REPORTS_RESOURCE,
+                                e.target.checked ? ["read"] : []
+                              )
+                            }
+                          />
+                          <span>
+                            <span className="block text-[15px] font-medium text-zinc-800">
+                              Allow user to view Reports &amp; Dashboard Summary
+                              for their assigned modules
+                            </span>
+                            <span className="block text-xs text-zinc-500">
+                              Reports automatically show only the modules
+                              enabled below.
+                            </span>
+                          </span>
+                        </label>
+                        {!reportsOn && anyOpsOn && (
+                          <p className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800">
+                            Reports is currently OFF — turn it ON above if this
+                            user needs to view reports for these modules.
+                          </p>
+                        )}
+                      </>
+                    );
+                  })()}
+
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Button
+                      variant="outline"
+                      className="h-10 px-3 text-sm text-red-700 border-red-200 hover:bg-red-50"
+                      disabled={bulkSaving}
+                      onClick={() => handleBulkAccess("off")}
+                    >
+                      {bulkSaving ? (
+                        <Loader2 className="h-4 w-4 animate-spin" />
+                      ) : bulkConfirm === "off" ? (
+                        "Are you sure? Click again"
+                      ) : (
+                        "Turn Off All Modules"
+                      )}
+                    </Button>
+                    <Button
+                      variant="outline"
+                      className="h-10 px-3 text-sm"
+                      disabled={bulkSaving}
+                      onClick={() => handleBulkAccess("reset")}
+                    >
+                      {bulkSaving ? (
+                        <Loader2 className="h-4 w-4 animate-spin" />
+                      ) : bulkConfirm === "reset" ? (
+                        "Are you sure? Click again"
+                      ) : (
+                        "Reset to Role Defaults"
+                      )}
+                    </Button>
+                    <label className="ml-auto flex cursor-pointer items-center gap-2 text-sm text-zinc-600">
+                      <input
+                        type="checkbox"
+                        className="h-4 w-4 accent-teal-600"
+                        checked={showAdvanced}
+                        onChange={(e) => setShowAdvanced(e.target.checked)}
+                      />
+                      Show Advanced Controls (C/R/U/D/A)
+                    </label>
+                  </div>
+
+                  <div className="max-h-[45vh] space-y-5 overflow-auto rounded-md border border-zinc-200 p-3">
+                    {MODULE_ACCESS_GROUPS.map((group) => (
+                      <div key={group.key}>
+                        <div className="mb-2">
+                          <h5 className="text-[15px] font-semibold text-zinc-800">
+                            {group.title}
+                          </h5>
+                          <p className="text-xs text-zinc-500">{group.blurb}</p>
+                        </div>
+                        <Table className="text-sm">
+                          <TableBody>
+                            {group.resources.map((res) => {
+                              const m = moduleRows.find(
+                                (r) => r.resource === res
+                              );
+                              if (!m) return null;
+                              const preset = detectAccessPreset(
+                                m.effective,
+                                res
+                              );
+                              const saving = moduleSaving === res;
+                              return (
+                                <TableRow key={res}>
+                                  <TableCell className="align-top">
+                                    <div className="text-[14px] font-medium text-zinc-800">
+                                      {m.label}
+                                    </div>
+                                    <div className="text-[11px] text-zinc-500">
+                                      {m.effective.length === 0
+                                        ? "No access"
+                                        : m.effective.join(", ")}
+                                      {m.override !== null && (
+                                        <span className="ml-1 text-teal-600">
+                                          (custom override)
+                                        </span>
+                                      )}
+                                    </div>
+                                  </TableCell>
+                                  <TableCell className="align-top">
+                                    <div className="flex flex-wrap items-center justify-end gap-1.5">
+                                      {(
+                                        [
+                                          ["none", "No Access"],
+                                          ["view", "View Only"],
+                                          ["full", "Full Access"],
+                                        ] as const
+                                      ).map(([p, label]) => {
+                                        const active = preset === p;
+                                        const color =
+                                          p === "none"
+                                            ? "border-red-500 bg-red-50 text-red-700"
+                                            : p === "view"
+                                              ? "border-blue-500 bg-blue-50 text-blue-700"
+                                              : "border-green-600 bg-green-50 text-green-700";
+                                        return (
+                                          <button
+                                            key={p}
+                                            type="button"
+                                            disabled={saving}
+                                            onClick={() => {
+                                              const next = presetToActions(
+                                                p,
+                                                res
+                                              );
+                                              const same =
+                                                next.length ===
+                                                  m.roleDefault.length &&
+                                                next.every((a) =>
+                                                  m.roleDefault.includes(a)
+                                                );
+                                              handleModuleChange(
+                                                res,
+                                                same ? null : next
+                                              );
+                                            }}
+                                            className={`min-h-[40px] min-w-[92px] rounded-md border-2 px-3 text-[14px] font-medium transition-colors disabled:opacity-50 ${
+                                              active
+                                                ? color
+                                                : "border-zinc-200 bg-white text-zinc-600 hover:border-zinc-300"
+                                            }`}
+                                          >
+                                            {saving ? "…" : label}
+                                          </button>
+                                        );
+                                      })}
+                                      {preset === "custom" && (
+                                        <Badge
+                                          variant="secondary"
+                                          className="text-[11px]"
+                                        >
+                                          Custom
+                                        </Badge>
+                                      )}
+                                      {m.override !== null && (
+                                        <button
+                                          type="button"
+                                          className="px-2 text-xs text-zinc-500 underline hover:text-zinc-700"
+                                          disabled={saving}
+                                          onClick={() =>
+                                            handleModuleChange(res, null)
+                                          }
+                                        >
+                                          Reset
+                                        </button>
+                                      )}
+                                    </div>
+                                    {showAdvanced && (
+                                      <div className="mt-1.5 flex items-center justify-end gap-1">
+                                        {[
+                                          "create",
+                                          "read",
+                                          "update",
+                                          "delete",
+                                          "admin",
+                                        ].map((action) => {
+                                          const on =
+                                            m.effective.includes(action);
+                                          return (
+                                            <button
+                                              key={action}
+                                              type="button"
+                                              title={action}
+                                              disabled={saving}
+                                              onClick={() => {
+                                                const next = on
+                                                  ? m.effective.filter(
+                                                      (a) => a !== action
+                                                    )
+                                                  : [...m.effective, action];
+                                                const same =
+                                                  next.length ===
+                                                    m.roleDefault.length &&
+                                                  next.every((a) =>
+                                                    m.roleDefault.includes(a)
+                                                  );
+                                                handleModuleChange(
+                                                  res,
+                                                  same ? null : next
+                                                );
+                                              }}
+                                              className={`h-6 w-6 rounded border text-[9px] font-semibold uppercase transition-colors disabled:opacity-50 ${
+                                                on
+                                                  ? "border-teal-600 bg-teal-600 text-white"
+                                                  : "border-zinc-300 bg-white text-zinc-400 hover:border-zinc-400"
+                                              }`}
+                                            >
+                                              {action[0]}
+                                            </button>
                                           );
-                                        }}
-                                        className={`h-6 w-6 rounded border text-[9px] font-semibold uppercase transition-colors disabled:opacity-50 ${
-                                          on
-                                            ? "border-teal-600 bg-teal-600 text-white"
-                                            : "border-zinc-300 bg-white text-zinc-400 hover:border-zinc-400"
-                                        }`}
-                                      >
-                                        {action[0]}
-                                      </button>
-                                    );
-                                  }
-                                )}
-                                {!denied && (
-                                  <Button
-                                    variant="outline"
-                                    size="sm"
-                                    className="h-6 px-2 text-[10px] text-red-600"
-                                    disabled={moduleSaving === m.resource}
-                                    onClick={() =>
-                                      handleModuleChange(m.resource, [])
-                                    }
-                                  >
-                                    {moduleSaving === m.resource ? (
-                                      <Loader2 className="h-3 w-3 animate-spin" />
-                                    ) : (
-                                      "Deny all"
+                                        })}
+                                      </div>
                                     )}
-                                  </Button>
-                                )}
-                                {m.override !== null && (
-                                  <Button
-                                    variant="ghost"
-                                    size="sm"
-                                    className="h-6 px-2 text-[10px]"
-                                    disabled={moduleSaving === m.resource}
-                                    onClick={() =>
-                                      handleModuleChange(m.resource, null)
-                                    }
-                                  >
-                                    Reset
-                                  </Button>
-                                )}
-                              </div>
-                            </TableCell>
-                          </TableRow>
-                        );
-                      })}
-                    </TableBody>
-                  </Table>
-                </div>
+                                  </TableCell>
+                                </TableRow>
+                              );
+                            })}
+                          </TableBody>
+                        </Table>
+                      </div>
+                    ))}
+                  </div>
+
+                  <div className="rounded-md border border-zinc-200 bg-zinc-50 px-3 py-2.5 text-[14px] text-zinc-700">
+                    <span className="font-medium">Summary: </span>
+                    {buildAccessSummary(
+                      editTarget.name ?? editTarget.email,
+                      moduleRows
+                    )}
+                  </div>
+                </>
               )}
             </div>
           </DialogContent>
