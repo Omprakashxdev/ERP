@@ -1,8 +1,14 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { readFile, unlink, writeFile } from "fs/promises";
 import { Decimal } from "@prisma/client/runtime/library";
 import { AssetStatus } from "@prisma/client";
+import {
+  resolveAssetImagePath,
+  assetImageOriginalRef,
+} from "@/lib/asset-images";
+import { applyTextWatermark } from "@/lib/image-watermark";
 import { prisma } from "@/lib/prisma";
 import {
   assetCreateSchema,
@@ -40,6 +46,41 @@ function computeAssetFlags(asset: { billWarrantyPath: string | null }) {
   return {
     isWarrantyDocumentMissing: !asset.billWarrantyPath,
   };
+}
+
+/**
+ * Order-independent watermarking: on every save, each image's display
+ * file is re-stamped from its clean "orig_" original using the CURRENT
+ * watermark text. Uploading images before typing a watermark, editing the
+ * text, or clearing it all end up correct — an empty watermark restores
+ * the untouched original. Images stored without an original (none today)
+ * fall back to stamping the display file in place.
+ */
+async function reconcileAssetImageFiles(
+  images: string[],
+  watermark: string | null | undefined
+) {
+  const text = watermark ?? "";
+  for (const storedPath of images) {
+    const displayAbs = resolveAssetImagePath(storedPath);
+    if (!displayAbs) continue;
+    const origAbs = resolveAssetImagePath(assetImageOriginalRef(storedPath));
+    const src = origAbs
+      ? await readFile(origAbs).catch(() => readFile(displayAbs).catch(() => null))
+      : await readFile(displayAbs).catch(() => null);
+    if (!src) continue;
+    const stamped = await applyTextWatermark(src, text);
+    await writeFile(displayAbs, stamped).catch(() => {});
+  }
+}
+
+async function deleteAssetImageFiles(storedPaths: string[]) {
+  for (const storedPath of storedPaths) {
+    const abs = resolveAssetImagePath(storedPath);
+    if (abs) await unlink(abs).catch(() => {});
+    const origAbs = resolveAssetImagePath(assetImageOriginalRef(storedPath));
+    if (origAbs) await unlink(origAbs).catch(() => {});
+  }
 }
 
 function generateItemCode(): string {
@@ -137,6 +178,12 @@ export async function createAsset(
       },
     });
 
+    // Re-stamp all images from their originals with the saved watermark —
+    // the user may have typed it after uploading.
+    if (parsed.images?.length) {
+      await reconcileAssetImageFiles(parsed.images, parsed.watermark);
+    }
+
     await audit(user.id, "create", "Asset", asset.id, {
       input: await sanitizeForAudit(parsed as Record<string, unknown>),
     });
@@ -223,6 +270,26 @@ export async function updateAsset(
       data: updatePayload as never,
     });
 
+    // Clean up image files the user removed from the entry — only when an
+    // images list was actually submitted (a payload without `images`
+    // leaves the stored list, and files, untouched).
+    if (data.images !== undefined) {
+      const removed = (existing.images ?? []).filter(
+        (p) => !data.images!.includes(p)
+      );
+      await deleteAssetImageFiles(removed);
+    }
+
+    // Re-stamp remaining images if the watermark (or the list) changed.
+    const watermarkChanged =
+      data.watermark !== undefined && data.watermark !== existing.watermark;
+    if (data.images !== undefined || watermarkChanged) {
+      await reconcileAssetImageFiles(
+        data.images ?? existing.images ?? [],
+        data.watermark !== undefined ? data.watermark : existing.watermark
+      );
+    }
+
     await audit(user.id, "update", "Asset", asset.id, {
       input: await sanitizeForAudit(parsed as Record<string, unknown>),
     });
@@ -249,6 +316,10 @@ export async function deleteAsset(
       );
     }
     const asset = await prisma.asset.delete({ where: { id } });
+
+    // Asset rows with no movements may be deleted — their uploaded image
+    // files (display + clean originals) go with them so storage doesn't leak.
+    await deleteAssetImageFiles(asset.images ?? []);
 
     await audit(user.id, "delete", "Asset", asset.id, {});
 

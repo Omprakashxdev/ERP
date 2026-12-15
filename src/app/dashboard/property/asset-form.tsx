@@ -25,7 +25,11 @@ import {
   createAsset,
   updateAsset,
 } from "@/lib/actions/asset";
+import { findAssetDuplicates } from "@/lib/actions/duplicates";
+import { DuplicateConfirmDialog } from "@/components/duplicate-confirm-dialog";
+import type { DuplicateMatch } from "@/lib/duplicate-check";
 import { FileUploadField } from "@/components/ui/file-upload-field";
+import { AssetImagesField } from "@/components/asset-images";
 import type { MasterData } from "@/lib/master-data";
 import { blockNegativeKeys, sanitizeNonNegativeValue } from "@/lib/non-negative-input";
 import { Loader2 } from "lucide-react";
@@ -64,6 +68,8 @@ function getInitialForm(asset?: Asset) {
       quantity: "1.00",
       securityCode: "",
       billWarrantyPath: "",
+      watermark: "",
+      images: [] as string[],
       assigneeType: "" as "PERSON" | "OFFICE" | "",
       assignee: "",
       assigneeStaffId: "",
@@ -85,6 +91,8 @@ function getInitialForm(asset?: Asset) {
     quantity: toQuantityString(asset.quantity),
     securityCode: asset.securityCode ?? "",
     billWarrantyPath: asset.billWarrantyPath ?? "",
+    watermark: asset.watermark ?? "",
+    images: asset.images ?? [],
     assigneeType: (asset.assigneeType as "PERSON" | "OFFICE") ?? "",
     assignee: asset.assignee ?? "",
     assigneeStaffId: (asset as any).currentHolderId ?? "",
@@ -111,6 +119,7 @@ export function AssetForm({
 
   const [form, setForm] = useState(() => getInitialForm(asset));
   const [submitting, setSubmitting] = useState(false);
+  const [dupMatches, setDupMatches] = useState<DuplicateMatch[] | null>(null);
   const { error, setError, askAi, askingAi, aiResponse } = useErrorHandler();
 
   function updateField<K extends keyof typeof form>(
@@ -141,6 +150,8 @@ export function AssetForm({
       quantity: form.quantity || null,
       securityCode: emptyToNull(form.securityCode),
       billWarrantyPath: emptyToNull(form.billWarrantyPath),
+      watermark: emptyToNull(form.watermark),
+      images: form.images,
       assigneeType: form.assigneeType || null,
       assignee:
         form.assigneeType === "PERSON" && form.assigneeStaffId
@@ -163,12 +174,24 @@ export function AssetForm({
     return base;
   }
 
-  async function handleSubmit(e: React.FormEvent) {
-    e.preventDefault();
+  async function handleSubmit(e?: React.FormEvent, skipDupCheck = false) {
+    e?.preventDefault();
     setSubmitting(true);
     setError(null);
 
     try {
+      if (!skipDupCheck) {
+        const dup = await findAssetDuplicates({
+          name: form.name,
+          category: form.category,
+          excludeId: isEdit ? asset!.id : undefined,
+        });
+        if (dup.success && (dup.data?.matches.length ?? 0) > 0) {
+          setDupMatches(dup.data!.matches);
+          setSubmitting(false);
+          return;
+        }
+      }
       const payload = buildPayload();
       const result = isEdit
         ? await updateAsset(
@@ -512,6 +535,29 @@ export function AssetForm({
               </div>
 
               <div className="space-y-1.5 sm:col-span-2">
+                <Label htmlFor="watermark">Watermark</Label>
+                <Input
+                  id="watermark"
+                  value={form.watermark}
+                  onChange={(e) => updateField("watermark", e.target.value)}
+                  placeholder='e.g. "SAEC Property - IT/Keyboard/7"'
+                />
+                <p className="text-xs text-zinc-500">
+                  Optional: Type text to stamp onto every uploaded image
+                  (enter this before selecting images).
+                </p>
+              </div>
+
+              <div className="space-y-1.5 sm:col-span-2">
+                <AssetImagesField
+                  images={form.images}
+                  onChange={(imgs) => updateField("images", imgs)}
+                  watermark={form.watermark}
+                  disabled={submitting}
+                />
+              </div>
+
+              <div className="space-y-1.5 sm:col-span-2">
                 <Label htmlFor="remarks">Remarks</Label>
                 <Textarea
                   id="remarks"
@@ -543,6 +589,17 @@ export function AssetForm({
             </Button>
           </div>
         </form>
+        <DuplicateConfirmDialog
+          open={dupMatches !== null}
+          matches={dupMatches ?? []}
+          entityLabel="asset"
+          saving={submitting}
+          onCancel={() => setDupMatches(null)}
+          onConfirm={() => {
+            setDupMatches(null);
+            void handleSubmit(undefined, true);
+          }}
+        />
       </DialogContent>
     </Dialog>
   );

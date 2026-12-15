@@ -22,6 +22,7 @@ import { AssetForm } from "./asset-form";
 import { documentDisplayName } from "@/components/ui/file-upload-field";
 import { AssetTransferDialog } from "./asset-transfer-dialog";
 import { AssetMovementHistory } from "./asset-movement-history";
+import { AssetImagesDialog } from "@/components/asset-images";
 import type { MasterData } from "@/lib/master-data";
 import {
   ChevronLeft,
@@ -32,6 +33,7 @@ import {
   ArrowRightLeft,
   History,
   FileText,
+  Images,
 } from "lucide-react";
 import { useColumnVisibility } from "@/hooks/use-column-visibility";
 import { ColumnVisibilityMenu } from "@/components/ui/column-visibility-menu";
@@ -131,6 +133,10 @@ const ASSET_COLUMNS: GridColumnDef[] = [
     label: "Bills & Warranty"
   },
   {
+    key: "photos",
+    label: "Photos"
+  },
+  {
     key: "status",
     label: "Status"
   },
@@ -160,6 +166,7 @@ export function AssetsTable({
   const [createAssetOpen, setCreateAssetOpen] = useState(false);
   const [transferAsset, setTransferAsset] = useState<AssetWithComputed | null>(null);
   const [historyAsset, setHistoryAsset] = useState<AssetWithComputed | null>(null);
+  const [photoAsset, setPhotoAsset] = useState<AssetWithComputed | null>(null);
 
   const typedRows = rows as AssetWithComputed[];
 
@@ -245,6 +252,9 @@ export function AssetsTable({
 )}
                 {visibility.isVisible("billsWarranty") && (
 <TableHead className="whitespace-nowrap">Bills & Warranty</TableHead>
+)}
+                {visibility.isVisible("photos") && (
+<TableHead className="whitespace-nowrap">Photos</TableHead>
 )}
                 {visibility.isVisible("status") && (
 <TableHead className="whitespace-nowrap">Status</TableHead>
@@ -372,6 +382,29 @@ export function AssetsTable({
                     )}
                   </TableCell>
 )}
+                  {visibility.isVisible("photos") && (
+<TableCell
+                    className="whitespace-nowrap"
+                    onClick={(e) => e.stopPropagation()}
+                  >
+                    {(row.images?.length ?? 0) > 0 ? (
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setPhotoAsset(row);
+                        }}
+                        className="inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline"
+                        title="View asset photos"
+                      >
+                        <Images className="h-3.5 w-3.5" />
+                        {row.images.length}
+                      </button>
+                    ) : (
+                      <span className="text-xs text-zinc-400">—</span>
+                    )}
+                  </TableCell>
+)}
                   {visibility.isVisible("status") && (
 <TableCell className="whitespace-nowrap">
                     <Badge
@@ -484,6 +517,14 @@ export function AssetsTable({
           asset={transferAsset}
           staff={staff}
           onClose={() => setTransferAsset(null)}
+        />
+      )}
+
+      {photoAsset && (
+        <AssetImagesDialog
+          images={photoAsset.images ?? []}
+          title={photoAsset.name}
+          onClose={() => setPhotoAsset(null)}
         />
       )}
 

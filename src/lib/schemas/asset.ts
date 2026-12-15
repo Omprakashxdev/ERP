@@ -12,6 +12,8 @@ const assetBaseSchema = z.object({
   quantity: positiveMoney.default(new Prisma.Decimal("1.00")),
   securityCode: cleanedString(100).optional().nullable(),
   billWarrantyPath: cleanedString(500).optional().nullable(),
+  watermark: cleanedString(200).optional().nullable(),
+  images: z.array(cleanedString(500)).max(20).optional(),
 
   assigneeType: z.enum(["PERSON", "OFFICE"]).optional().nullable(),
   assignee: cleanedString(120).optional().nullable(),

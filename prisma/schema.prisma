@@ -599,6 +599,8 @@ model Asset {
   quantity          Decimal     @db.Decimal(10, 2) @default("1.00")
   securityCode      String?
   billWarrantyPath  String?
+  watermark         String?
+  images            String[]    @default([])
 
   assigneeType      String?     // "PERSON" or "OFFICE"
   assignee          String?     // Person name or Office name
