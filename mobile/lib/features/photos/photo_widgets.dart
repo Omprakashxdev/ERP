@@ -103,20 +103,27 @@ class PhotoSection extends ConsumerWidget {
   }
 
   void _openUpload(BuildContext context, WidgetRef ref, PhotoTarget target,
-      String targetId) {
-    showModalBottomSheet(
-      context: context,
-      isScrollControlled: true,
-      shape: const RoundedRectangleBorder(
-          borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
-      builder: (_) => PhotoUploadSheet(target: target, targetId: targetId),
-    ).then((uploaded) {
-      if (uploaded == true) {
-        ref.invalidate(
-            photosProvider((target: target, targetId: targetId)));
-      }
-    });
-  }
+          String targetId) =>
+      openPhotoUpload(context, ref, target, targetId);
+}
+
+/// Opens the camera/gallery upload sheet for [target]/[targetId] and
+/// refreshes the photo list when an upload lands. Shared by
+/// [PhotoSection] and the flat split-view action bar.
+void openPhotoUpload(BuildContext context, WidgetRef ref, PhotoTarget target,
+    String targetId) {
+  showModalBottomSheet(
+    context: context,
+    isScrollControlled: true,
+    shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
+    builder: (_) => PhotoUploadSheet(target: target, targetId: targetId),
+  ).then((uploaded) {
+    if (uploaded == true) {
+      ref.invalidate(
+          photosProvider((target: target, targetId: targetId)));
+    }
+  });
 }
 
 class _PhotoThumb extends ConsumerWidget {

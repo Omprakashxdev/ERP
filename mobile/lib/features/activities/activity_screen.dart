@@ -16,6 +16,7 @@ import '../photos/photo_widgets.dart';
 import '../reports/reports_screen.dart' show summaryProvider;
 import '../sites/site_providers.dart';
 import 'activity_providers.dart';
+import 'progress_cache_patch.dart';
 
 /// Route payload for the activity detail screen.
 typedef ActivityDetailArgs = ({
@@ -103,6 +104,7 @@ class _ActivityDetailScreenState
     });
     final eventId = _eventId ??=
         ref.read(activityUpdaterProvider).newEventId();
+    final previousStatus = _current;
     try {
       final res = await ref.read(activityUpdaterProvider).updateStatus(
             activityId: widget.args.activity.id,
@@ -120,6 +122,20 @@ class _ActivityDetailScreenState
         _eventId = null;
         _note.clear();
       });
+      // Recolour map zones instantly: room gets the server's
+      // authoritative rollup; ancestors get the same ±1 delta —
+      // unless this write was already counted by an earlier attempt.
+      await patchProgressCaches(
+        ref.read,
+        roomId: widget.args.roomId,
+        activityId: widget.args.activity.id,
+        previous:
+            res.alreadyApplied ? res.status : previousStatus,
+        next: res.status,
+        context_: widget.args.context_,
+        roomProgress: res.roomProgress,
+      );
+      if (!mounted) return;
       _refreshRelated();
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(
         content: Text(res.alreadyApplied
@@ -143,6 +159,17 @@ class _ActivityDetailScreenState
               siteId: widget.args.context_.siteId,
               eventId: eventId,
             );
+        if (!mounted) return;
+        // Same instant recolour for the queued path — the durable op
+        // row now exists, so reflecting it locally is safe.
+        await patchProgressCaches(
+          ref.read,
+          roomId: widget.args.roomId,
+          activityId: widget.args.activity.id,
+          previous: previousStatus,
+          next: _selected,
+          context_: widget.args.context_,
+        );
         if (!mounted) return;
         setState(() {
           _eventId = null;

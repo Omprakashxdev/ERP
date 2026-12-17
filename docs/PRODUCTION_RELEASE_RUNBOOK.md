@@ -65,6 +65,8 @@ exists and checksum matches before proceeding:
 
 - `pg_dump -Fc` of the live database → `deploy/backups/<timestamp>/db.dump`
 - `tar` of `private_uploads/` + `public/uploads/` → `uploads.tgz`
+  (visual plan files also live under `PROGRESS_PHOTO_DIR` — if that env var is
+  pointed outside `private_uploads/`, include its directory in the tar too)
 - `sha256sum` of both, recorded in the release log
 - **Off-server copies pulled to the operator machine** — a backup that only
   exists on the machine being modified is not a backup.

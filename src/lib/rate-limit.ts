@@ -83,11 +83,30 @@ export function assertRateLimitConfig(): void {
   );
 }
 
-export async function rateLimitByIp(identifier: string) {
-  if (!ratelimit) {
-    return memoryLimit(IP_LIMIT, identifier);
+// Interactive paths (mapper reads, rapid hotspot saves) need looser budgets
+// than the strict 10/min write cap — lazily build one Upstash limiter per
+// requested limit so each budget is tracked independently.
+const extraLimiters = new Map<number, Ratelimit>();
+function limiterFor(limit: number): Ratelimit | null {
+  if (!redisUrl || !redisToken) return null;
+  let l = extraLimiters.get(limit);
+  if (!l) {
+    l = new Ratelimit({
+      redis: new Redis({ url: redisUrl, token: redisToken }),
+      limiter: Ratelimit.slidingWindow(limit, "1m"),
+      analytics: true,
+    });
+    extraLimiters.set(limit, l);
   }
-  return ratelimit.limit(identifier);
+  return l;
+}
+
+export async function rateLimitByIp(identifier: string, limit: number = IP_LIMIT) {
+  const l = limit === IP_LIMIT ? ratelimit : limiterFor(limit);
+  if (!l) {
+    return memoryLimit(limit, identifier);
+  }
+  return l.limit(identifier);
 }
 
 export async function rateLimitMobile(identifier: string) {

@@ -12,6 +12,8 @@ import '../../core/theme/app_theme.dart';
 import '../../core/widgets/app_widgets.dart';
 import '../photos/photo_providers.dart';
 import '../photos/photo_widgets.dart';
+import '../plans/plan_hit_test.dart';
+import '../plans/plan_or_list_view.dart';
 import 'site_cover.dart';
 import 'site_providers.dart';
 
@@ -45,97 +47,150 @@ class SiteDetailScreen extends ConsumerWidget {
             style: const TextStyle(color: AppColors.muted),
           ),
         ),
-        data: (b) => RefreshIndicator(
-          onRefresh: () async {
-            ref.invalidate(siteCoverBytesProvider);
-            ref.invalidate(photosProvider(
-                (target: PhotoTarget.site, targetId: siteId)));
-            ref.invalidate(photoOpsProvider(
-                (target: PhotoTarget.site, targetId: siteId)));
-            ref.invalidate(siteDetailProvider(siteId));
-            await ref.read(siteDetailProvider(siteId).future);
-          },
-          child: ListView(
-          padding: const EdgeInsets.all(16),
-          children: [
-            if (b.site.coverImagePath != null)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 16),
-                child: _CoverBanner(
-                    siteId: siteId, coverKey: b.site.coverImagePath!),
-              ),
-            AppCard(
-              child: Row(
+        data: (b) {
+          void openWing(Wing w) {
+            final label =
+                w.name.isEmpty ? 'Block ${w.code}' : w.name;
+            context
+                .push(
+                  Routes.floors(w.id),
+                  extra: HierarchyContext(
+                      siteId: siteId,
+                      siteName: b.site.siteName,
+                      wingId: w.id,
+                      wingName: label,
+                      canUpdate: b.canUpdate),
+                )
+                .then((_) {
+              if (context.mounted) {
+                ref.invalidate(siteDetailProvider(siteId));
+              }
+            });
+          }
+
+          return PlanOrListView(
+            plan: b.visualPlan,
+            childNoun: 'Wing',
+            zones: [
+              for (final w in b.wings)
+                PlanZoneItem<dynamic>(
+                  value: w,
+                  label:
+                      w.name.isEmpty ? 'Block ${w.code}' : w.name,
+                  subtitle: '${w.floorsCount} floors',
+                  hotspot: w.hotspot,
+                  progress: w.progress,
+                ),
+            ],
+            onOpen: (z) => openWing(z.value as Wing),
+            header: const [],
+            listBody: () => RefreshIndicator(
+              onRefresh: () async {
+                ref.invalidate(siteCoverBytesProvider);
+                ref.invalidate(photosProvider(
+                    (target: PhotoTarget.site, targetId: siteId)));
+                ref.invalidate(photoOpsProvider(
+                    (target: PhotoTarget.site, targetId: siteId)));
+                ref.invalidate(siteDetailProvider(siteId));
+                await ref.read(siteDetailProvider(siteId).future);
+              },
+              child: ListView(
+                padding:
+                    const EdgeInsets.fromLTRB(16, 0, 16, 16),
                 children: [
-                  ProgressRing(percent: b.site.progress.percent, size: 64),
-                  const SizedBox(width: 16),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text('${b.site.wingsCount} blocks',
-                            style: const TextStyle(
-                                fontSize: 15,
-                                fontWeight: FontWeight.w700,
-                                color: AppColors.ink)),
-                        const SizedBox(height: 2),
-                        Text(
-                          b.site.progress.configured
-                              ? '${b.site.progress.completedActivities} of ${b.site.progress.totalActivities} activities completed'
-                              : 'Progress not configured',
-                          style: const TextStyle(
-                              fontSize: 12, color: AppColors.muted),
-                        ),
-                        if (b.site.progress.unconfiguredRooms > 0)
-                          Padding(
-                            padding: const EdgeInsets.only(top: 4),
-                            child: Text(
-                              '${b.site.progress.unconfiguredRooms} rooms have no checklist',
-                              style: const TextStyle(
-                                  fontSize: 11,
-                                  color: AppColors.amberText),
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 16),
+                    child: AppCard(
+                      child: Row(
+                        children: [
+                          ProgressRing(
+                              percent: b.site.progress.percent,
+                              size: 64),
+                          const SizedBox(width: 16),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment:
+                                  CrossAxisAlignment.start,
+                              children: [
+                                Text('${b.site.wingsCount} blocks',
+                                    style: const TextStyle(
+                                        fontSize: 15,
+                                        fontWeight: FontWeight.w700,
+                                        color: AppColors.ink)),
+                                const SizedBox(height: 2),
+                                Text(
+                                  b.site.progress.configured
+                                      ? '${b.site.progress.completedActivities} of ${b.site.progress.totalActivities} activities completed'
+                                      : 'Progress not configured',
+                                  style: const TextStyle(
+                                      fontSize: 12,
+                                      color: AppColors.muted),
+                                ),
+                                if (b.site.progress.unconfiguredRooms >
+                                    0)
+                                  Padding(
+                                    padding: const EdgeInsets.only(
+                                        top: 4),
+                                    child: Text(
+                                      '${b.site.progress.unconfiguredRooms} rooms have no checklist',
+                                      style: const TextStyle(
+                                          fontSize: 11,
+                                          color:
+                                              AppColors.amberText),
+                                    ),
+                                  ),
+                              ],
                             ),
                           ),
-                      ],
+                        ],
+                      ),
                     ),
+                  ),
+                  if (b.site.coverImagePath != null)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 16),
+                      child: _CoverBanner(
+                          siteId: siteId,
+                          coverKey: b.site.coverImagePath!),
+                    ),
+                  const Text('Blocks',
+                      style: TextStyle(
+                          fontSize: 17,
+                          fontWeight: FontWeight.w800,
+                          color: AppColors.ink)),
+                  const SizedBox(height: 12),
+                  if (b.wings.isEmpty)
+                    const AppCard(
+                      child: Text(
+                          'No blocks configured in ERP yet.',
+                          style:
+                              TextStyle(color: AppColors.muted)),
+                    )
+                  else
+                    for (final w in b.wings) ...[
+                      _WingCard(
+                          wing: w,
+                          siteName: b.site.siteName,
+                          siteId: siteId,
+                          canUpdate: b.canUpdate,
+                          // Edits deeper in the hierarchy (or a
+                          // queued sync landing while away) change
+                          // this site's rollups — refetch them when
+                          // the pushed route pops.
+                          onReturn: () => ref.invalidate(
+                              siteDetailProvider(siteId))),
+                      const SizedBox(height: 12),
+                    ],
+                  PhotoSection(
+                    target: PhotoTarget.site,
+                    targetId: siteId,
+                    canUpdate: b.canUpdate,
                   ),
                 ],
               ),
             ),
-            const SizedBox(height: 20),
-            const Text('Blocks',
-                style: TextStyle(
-                    fontSize: 17,
-                    fontWeight: FontWeight.w800,
-                    color: AppColors.ink)),
-            const SizedBox(height: 12),
-            if (b.wings.isEmpty)
-              const AppCard(
-                child: Text('No blocks configured in ERP yet.',
-                    style: TextStyle(color: AppColors.muted)),
-              )
-            else
-              for (final w in b.wings) ...[
-                _WingCard(
-                    wing: w,
-                    siteName: b.site.siteName,
-                    siteId: siteId,
-                    canUpdate: b.canUpdate,
-                    // Edits deeper in the hierarchy (or a queued sync
-                    // landing while away) change this site's rollups —
-                    // refetch them when the pushed route pops.
-                    onReturn: () =>
-                        ref.invalidate(siteDetailProvider(siteId))),
-                const SizedBox(height: 12),
-              ],
-            PhotoSection(
-              target: PhotoTarget.site,
-              targetId: siteId,
-              canUpdate: b.canUpdate,
-            ),
-          ],
-        ),
-        ),
+          );
+        },
           ),
         ),
       ]),
@@ -194,6 +249,7 @@ class _WingCard extends StatelessWidget {
           extra: HierarchyContext(
               siteId: siteId,
               siteName: siteName,
+              wingId: wing.id,
               wingName: label,
               canUpdate: canUpdate),
         )

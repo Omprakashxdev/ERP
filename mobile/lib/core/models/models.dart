@@ -1,5 +1,6 @@
 // Plain models matching the Brick 4 mobile API contracts.
 // Every field maps to a real ERP column — no client-side invention.
+import 'plan_models.dart';
 
 class MobileUser {
   const MobileUser({
@@ -184,6 +185,7 @@ class SiteDetail {
     this.coverUrl,
     required this.wingsCount,
     required this.progress,
+    this.visualPlan,
   });
 
   final String id;
@@ -199,6 +201,10 @@ class SiteDetail {
   final int wingsCount;
   final SiteProgress progress;
 
+  /// Assigned SITE-level drawing (Brick 5) — null until an admin
+  /// maps this site.
+  final VisualPlanModel? visualPlan;
+
   factory SiteDetail.fromJson(Map<String, dynamic> j, SiteProgress p) =>
       SiteDetail(
         id: j['id'] as String,
@@ -213,6 +219,7 @@ class SiteDetail {
         coverUrl: j['coverUrl'] as String?,
         wingsCount: (j['wingsCount'] as num?)?.toInt() ?? 0,
         progress: p,
+        visualPlan: visualPlanFrom(j['visualPlan']),
       );
 }
 
@@ -224,6 +231,7 @@ class Wing {
     required this.floorsCount,
     required this.isActive,
     required this.progress,
+    this.hotspot,
   });
 
   final String id;
@@ -232,6 +240,10 @@ class Wing {
   final int floorsCount;
   final bool isActive;
   final SiteProgress? progress;
+
+  /// Zone on the site's master plan (Brick 5) — null when unmapped or
+  /// when the site switched drawings.
+  final HotspotModel? hotspot;
 
   factory Wing.fromJson(Map<String, dynamic> j) => Wing(
         id: j['id'] as String,
@@ -242,6 +254,7 @@ class Wing {
         progress: j['progress'] == null
             ? null
             : SiteProgress.fromJson(j['progress'] as Map<String, dynamic>),
+        hotspot: hotspotFrom(j['hotspot']),
       );
 }
 
@@ -255,6 +268,7 @@ class HierarchyFloor {
     required this.isActive,
     required this.flatsCount,
     required this.progress,
+    this.hotspot,
   });
 
   final String id;
@@ -263,6 +277,7 @@ class HierarchyFloor {
   final bool isActive;
   final int flatsCount;
   final SiteProgress? progress;
+  final HotspotModel? hotspot;
 
   String get label =>
       (displayName != null && displayName!.isNotEmpty)
@@ -278,6 +293,7 @@ class HierarchyFloor {
         progress: j['progress'] == null
             ? null
             : SiteProgress.fromJson(j['progress'] as Map<String, dynamic>),
+        hotspot: hotspotFrom(j['hotspot']),
       );
 }
 
@@ -291,6 +307,7 @@ class HierarchyFlat {
     required this.isActive,
     required this.roomsCount,
     required this.progress,
+    this.hotspot,
   });
 
   final String id;
@@ -299,6 +316,7 @@ class HierarchyFlat {
   final bool isActive;
   final int roomsCount;
   final SiteProgress? progress;
+  final HotspotModel? hotspot;
 
   factory HierarchyFlat.fromJson(Map<String, dynamic> j) => HierarchyFlat(
         id: j['id'] as String,
@@ -309,6 +327,7 @@ class HierarchyFlat {
         progress: j['progress'] == null
             ? null
             : SiteProgress.fromJson(j['progress'] as Map<String, dynamic>),
+        hotspot: hotspotFrom(j['hotspot']),
       );
 }
 
@@ -321,6 +340,7 @@ class HierarchyRoom {
     required this.roomType,
     required this.isActive,
     required this.progress,
+    this.hotspot,
   });
 
   final String id;
@@ -328,6 +348,7 @@ class HierarchyRoom {
   final String? roomType;
   final bool isActive;
   final SiteProgress? progress;
+  final HotspotModel? hotspot;
 
   factory HierarchyRoom.fromJson(Map<String, dynamic> j) => HierarchyRoom(
         id: j['id'] as String,
@@ -337,6 +358,7 @@ class HierarchyRoom {
         progress: j['progress'] == null
             ? null
             : SiteProgress.fromJson(j['progress'] as Map<String, dynamic>),
+        hotspot: hotspotFrom(j['hotspot']),
       );
 }
 
@@ -516,8 +538,11 @@ class HierarchyContext {
   const HierarchyContext({
     this.siteId,
     this.siteName,
+    this.wingId,
     this.wingName,
+    this.floorId,
     this.floorName,
+    this.flatId,
     this.flatName,
     this.roomName,
     this.canUpdate = false,
@@ -525,8 +550,11 @@ class HierarchyContext {
 
   final String? siteId;
   final String? siteName;
+  final String? wingId;
   final String? wingName;
+  final String? floorId;
   final String? floorName;
+  final String? flatId;
   final String? flatName;
   final String? roomName;
   final bool canUpdate;
@@ -542,38 +570,50 @@ class HierarchyContext {
   HierarchyContext withCanUpdate(bool v) => HierarchyContext(
       siteId: siteId,
       siteName: siteName,
+      wingId: wingId,
       wingName: wingName,
+      floorId: floorId,
       floorName: floorName,
+      flatId: flatId,
       flatName: flatName,
       roomName: roomName,
       canUpdate: v);
 
-  HierarchyContext withWing(String name) => HierarchyContext(
+  HierarchyContext withWing(String name, [String? id]) => HierarchyContext(
       siteId: siteId,
       siteName: siteName,
+      wingId: id ?? wingId,
       wingName: name,
       canUpdate: canUpdate);
 
-  HierarchyContext withFloor(String name) => HierarchyContext(
+  HierarchyContext withFloor(String name, [String? id]) => HierarchyContext(
       siteId: siteId,
       siteName: siteName,
+      wingId: wingId,
       wingName: wingName,
+      floorId: id ?? floorId,
       floorName: name,
       canUpdate: canUpdate);
 
-  HierarchyContext withFlat(String name) => HierarchyContext(
+  HierarchyContext withFlat(String name, [String? id]) => HierarchyContext(
       siteId: siteId,
       siteName: siteName,
+      wingId: wingId,
       wingName: wingName,
+      floorId: floorId,
       floorName: floorName,
+      flatId: id ?? flatId,
       flatName: name,
       canUpdate: canUpdate);
 
   HierarchyContext withRoom(String name) => HierarchyContext(
       siteId: siteId,
       siteName: siteName,
+      wingId: wingId,
       wingName: wingName,
+      floorId: floorId,
       floorName: floorName,
+      flatId: flatId,
       flatName: flatName,
       roomName: name,
       canUpdate: canUpdate);

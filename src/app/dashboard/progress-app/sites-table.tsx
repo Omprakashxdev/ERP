@@ -208,7 +208,7 @@ export function SitesTable({
                         className="inline-flex items-center gap-2.5 text-zinc-900 hover:text-zinc-600"
                       >
                         {site.coverImagePath ? (
-                          // eslint-disable-next-line @next/next/no-img-element
+                           
                           <img
                             src={`/api/site-covers/${site.id}?v=${encodeURIComponent(site.coverImagePath)}`}
                             alt=""

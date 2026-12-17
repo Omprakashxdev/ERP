@@ -14,6 +14,9 @@ import '../../core/widgets/app_widgets.dart';
 import '../photos/photo_providers.dart';
 import '../photos/photo_widgets.dart';
 import '../sites/site_cover.dart';
+import '../plans/flat_plan_rooms_view.dart';
+import '../plans/plan_hit_test.dart';
+import '../plans/plan_or_list_view.dart';
 import 'hierarchy_providers.dart';
 
 /// "Site › Wing A › Floor 2" — built from the HierarchyContext `extra`
@@ -279,55 +282,74 @@ class FloorsScreen extends ConsumerWidget {
         error: (e, _) => HierarchyError(
             error: e,
             onRetry: () => ref.invalidate(wingFloorsProvider(wingId))),
-        data: (list) => RefreshIndicator(
-          onRefresh: () =>
-              ref.refresh(wingFloorsProvider(wingId).future),
-          child: ListView(
-            padding: const EdgeInsets.all(16),
-            children: [
-              if (ctx.crumbs.isNotEmpty)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 12),
-                  child: HierarchyCrumbs(
-                      context_: ctx, current: 'Floors'),
+        data: (bundle) {
+          final list = bundle.floors;
+          void openFloor(HierarchyFloor f) => context
+              .push(Routes.flats(f.id), extra: ctx.withFloor(f.label, f.id))
+              .then((_) {
+            if (context.mounted) {
+              ref.invalidate(wingFloorsProvider(wingId));
+            }
+          });
+          return PlanOrListView(
+            plan: bundle.visualPlan,
+            childNoun: 'Floor',
+            zones: [
+              for (final f in list)
+                PlanZoneItem<dynamic>(
+                  value: f,
+                  label: f.label,
+                  subtitle: '${f.flatsCount} flats',
+                  hotspot: f.hotspot,
+                  progress: f.progress,
                 ),
-              _ProgressHeader(
-                countLabel: '${list.length} floors',
-                progress: _aggregate(list.map((f) => f.progress)),
-              ),
-              const SizedBox(height: 20),
-              const Text('Floors',
-                  style: TextStyle(
-                      fontSize: 17,
-                      fontWeight: FontWeight.w800,
-                      color: AppColors.ink)),
-              const SizedBox(height: 12),
-              if (list.isEmpty)
-                const _Empty(what: 'floors')
-              else
-                for (final f in list) ...[
-                  _ChildCard(
-                    siteId: ctx.siteId,
-                    title: f.label,
-                    subtitle: '${f.flatsCount} flats',
-                    progress: f.progress,
-                    isActive: f.isActive,
-                    onTap: () => context
-                        .push(
-                          Routes.flats(f.id),
-                          extra: ctx.withFloor(f.label),
-                        )
-                        .then((_) {
-                      if (context.mounted) {
-                        ref.invalidate(wingFloorsProvider(wingId));
-                      }
-                    }),
-                  ),
-                  const SizedBox(height: 12),
-                ],
             ],
-          ),
-        ),
+            onOpen: (z) => openFloor(z.value as HierarchyFloor),
+            header: [
+              if (ctx.crumbs.isNotEmpty)
+                HierarchyCrumbs(
+                    context_: ctx, current: 'Floors'),
+            ],
+            listBody: () => RefreshIndicator(
+              onRefresh: () =>
+                  ref.refresh(wingFloorsProvider(wingId).future),
+              child: ListView(
+                padding:
+                    const EdgeInsets.fromLTRB(16, 0, 16, 16),
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 14),
+                    child: _ProgressHeader(
+                      countLabel: '${list.length} floors',
+                      progress:
+                          _aggregate(list.map((f) => f.progress)),
+                    ),
+                  ),
+                  const Text('Floors',
+                      style: TextStyle(
+                          fontSize: 17,
+                          fontWeight: FontWeight.w800,
+                          color: AppColors.ink)),
+                  const SizedBox(height: 12),
+                  if (list.isEmpty)
+                    const _Empty(what: 'floors')
+                  else
+                    for (final f in list) ...[
+                      _ChildCard(
+                        siteId: ctx.siteId,
+                        title: f.label,
+                        subtitle: '${f.flatsCount} flats',
+                        progress: f.progress,
+                        isActive: f.isActive,
+                        onTap: () => openFloor(f),
+                      ),
+                      const SizedBox(height: 12),
+                    ],
+                ],
+              ),
+            ),
+          );
+        },
           ),
         ),
       ]),
@@ -361,56 +383,78 @@ class FlatsScreen extends ConsumerWidget {
         error: (e, _) => HierarchyError(
             error: e,
             onRetry: () => ref.invalidate(floorFlatsProvider(floorId))),
-        data: (list) => RefreshIndicator(
-          onRefresh: () =>
-              ref.refresh(floorFlatsProvider(floorId).future),
-          child: ListView(
-            padding: const EdgeInsets.all(16),
-            children: [
-              if (ctx.crumbs.isNotEmpty)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 12),
-                  child:
-                      HierarchyCrumbs(context_: ctx, current: 'Flats'),
+        data: (bundle) {
+          final list = bundle.flats;
+          void openFlat(HierarchyFlat f) => context
+              .push(
+                Routes.rooms(f.id),
+                extra: ctx.withFlat('Flat ${f.flatNumber}', f.id),
+              )
+              .then((_) {
+            if (context.mounted) {
+              ref.invalidate(floorFlatsProvider(floorId));
+            }
+          });
+          return PlanOrListView(
+            plan: bundle.visualPlan,
+            childNoun: 'Flat',
+            zones: [
+              for (final f in list)
+                PlanZoneItem<dynamic>(
+                  value: f,
+                  label: 'Flat ${f.flatNumber}',
+                  subtitle:
+                      '${f.roomsCount} rooms${f.flatType != null ? ' · ${f.flatType}' : ''}',
+                  hotspot: f.hotspot,
+                  progress: f.progress,
                 ),
-              _ProgressHeader(
-                countLabel: '${list.length} flats',
-                progress: _aggregate(list.map((f) => f.progress)),
-              ),
-              const SizedBox(height: 20),
-              const Text('Flats',
-                  style: TextStyle(
-                      fontSize: 17,
-                      fontWeight: FontWeight.w800,
-                      color: AppColors.ink)),
-              const SizedBox(height: 12),
-              if (list.isEmpty)
-                const _Empty(what: 'flats')
-              else
-                for (final f in list) ...[
-                  _ChildCard(
-                    siteId: ctx.siteId,
-                    title: 'Flat ${f.flatNumber}',
-                    subtitle:
-                        '${f.roomsCount} rooms${f.flatType != null ? ' · ${f.flatType}' : ''}',
-                    progress: f.progress,
-                    isActive: f.isActive,
-                    onTap: () => context
-                        .push(
-                          Routes.rooms(f.id),
-                          extra: ctx.withFlat('Flat ${f.flatNumber}'),
-                        )
-                        .then((_) {
-                      if (context.mounted) {
-                        ref.invalidate(floorFlatsProvider(floorId));
-                      }
-                    }),
-                  ),
-                  const SizedBox(height: 12),
-                ],
             ],
-          ),
-        ),
+            onOpen: (z) => openFlat(z.value as HierarchyFlat),
+            header: [
+              if (ctx.crumbs.isNotEmpty)
+                HierarchyCrumbs(context_: ctx, current: 'Flats'),
+            ],
+            listBody: () => RefreshIndicator(
+              onRefresh: () =>
+                  ref.refresh(floorFlatsProvider(floorId).future),
+              child: ListView(
+                padding:
+                    const EdgeInsets.fromLTRB(16, 0, 16, 16),
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 14),
+                    child: _ProgressHeader(
+                      countLabel: '${list.length} flats',
+                      progress:
+                          _aggregate(list.map((f) => f.progress)),
+                    ),
+                  ),
+                  const Text('Flats',
+                      style: TextStyle(
+                          fontSize: 17,
+                          fontWeight: FontWeight.w800,
+                          color: AppColors.ink)),
+                  const SizedBox(height: 12),
+                  if (list.isEmpty)
+                    const _Empty(what: 'flats')
+                  else
+                    for (final f in list) ...[
+                      _ChildCard(
+                        siteId: ctx.siteId,
+                        title: 'Flat ${f.flatNumber}',
+                        subtitle:
+                            '${f.roomsCount} rooms${f.flatType != null ? ' · ${f.flatType}' : ''}',
+                        progress: f.progress,
+                        isActive: f.isActive,
+                        onTap: () => openFlat(f),
+                      ),
+                      const SizedBox(height: 12),
+                    ],
+                ],
+              ),
+            ),
+          );
+        },
           ),
         ),
       ]),
@@ -444,71 +488,108 @@ class RoomsScreen extends ConsumerWidget {
         error: (e, _) => HierarchyError(
             error: e,
             onRetry: () => ref.invalidate(flatRoomsProvider(flatId))),
-        data: (bundle) => RefreshIndicator(
-          onRefresh: () async {
-            ref.invalidate(photosProvider(
-                (target: PhotoTarget.flat, targetId: flatId)));
-            ref.invalidate(photoOpsProvider(
-                (target: PhotoTarget.flat, targetId: flatId)));
-            ref.invalidate(flatRoomsProvider(flatId));
-            await ref.read(flatRoomsProvider(flatId).future);
-          },
-          child: ListView(
-            padding: const EdgeInsets.all(16),
-            children: [
-              if (ctx.crumbs.isNotEmpty)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 12),
-                  child:
-                      HierarchyCrumbs(context_: ctx, current: 'Rooms'),
+        data: (bundle) {
+          void openRoom(HierarchyRoom r) => context
+              .push(
+                Routes.activities(r.id),
+                extra: ctx.withCanUpdate(bundle.canUpdate),
+              )
+              .then((_) {
+            if (context.mounted) {
+              ref.invalidate(flatRoomsProvider(flatId));
+            }
+          });
+          final zones = [
+            for (final r in bundle.rooms)
+              PlanZoneItem<dynamic>(
+                value: r,
+                label: r.roomName,
+                subtitle: r.roomType ?? 'Room',
+                hotspot: r.hotspot,
+                progress: r.progress,
+              ),
+          ];
+          final agg =
+              _aggregate(bundle.rooms.map((r) => r.progress));
+          return PlanOrListView(
+            plan: bundle.visualPlan,
+            childNoun: 'Room',
+            zones: zones,
+            onOpen: (z) => openRoom(z.value as HierarchyRoom),
+            planBodyBuilder: (_) => FlatPlanRoomsView(
+              plan: bundle.visualPlan!,
+              zones: zones,
+              flatId: flatId,
+              canUpdate: bundle.canUpdate,
+              context_: ctx,
+              onOpenRoom: (z) =>
+                  openRoom(z.value as HierarchyRoom),
+            ),
+            header: [
+              Row(children: [
+                Expanded(
+                  child: ctx.crumbs.isNotEmpty
+                      ? HierarchyCrumbs(
+                          context_: ctx, current: 'Room Checklist')
+                      : const SizedBox.shrink(),
                 ),
-              _ProgressHeader(
-                countLabel: '${bundle.rooms.length} rooms',
-                progress:
-                    _aggregate(bundle.rooms.map((r) => r.progress)),
-              ),
-              const SizedBox(height: 20),
-              const Text('Rooms',
-                  style: TextStyle(
-                      fontSize: 17,
-                      fontWeight: FontWeight.w800,
-                      color: AppColors.ink)),
-              const SizedBox(height: 12),
-              if (bundle.rooms.isEmpty)
-                const _Empty(what: 'rooms')
-              else
-                for (final r in bundle.rooms) ...[
-                  _ChildCard(
-                    siteId: ctx.siteId,
-                    title: r.roomName,
-                    subtitle: r.roomType ?? 'Room',
-                    progress: r.progress,
-                    isActive: r.isActive,
-                    thirdStatLabel:
-                        r.progress?.configured == true ? 'Checklist' : null,
-                    thirdStatValue:
-                        r.progress?.configured == true ? 'Yes' : null,
-                    onTap: () => context
-                        .push(
-                          Routes.activities(r.id),
-                          extra: ctx.withCanUpdate(bundle.canUpdate),
-                        )
-                        .then((_) {
-                      if (context.mounted) {
-                        ref.invalidate(flatRoomsProvider(flatId));
-                      }
-                    }),
-                  ),
-                  const SizedBox(height: 12),
-                ],
-              PhotoSection(
-                target: PhotoTarget.flat,
-                targetId: flatId,
-                canUpdate: bundle.canUpdate,
-              ),
+                ProgressRing(percent: agg.percent, size: 44),
+              ]),
             ],
-          ),
-        ),
+            listBody: () => RefreshIndicator(
+              onRefresh: () async {
+                ref.invalidate(photosProvider(
+                    (target: PhotoTarget.flat, targetId: flatId)));
+                ref.invalidate(photoOpsProvider(
+                    (target: PhotoTarget.flat, targetId: flatId)));
+                ref.invalidate(flatRoomsProvider(flatId));
+                await ref.read(flatRoomsProvider(flatId).future);
+              },
+              child: ListView(
+                padding:
+                    const EdgeInsets.fromLTRB(16, 0, 16, 16),
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 14),
+                    child: _ProgressHeader(
+                      countLabel: '${bundle.rooms.length} rooms',
+                      progress: agg,
+                    ),
+                  ),
+                  const Text('Rooms',
+                      style: TextStyle(
+                          fontSize: 17,
+                          fontWeight: FontWeight.w800,
+                          color: AppColors.ink)),
+                  const SizedBox(height: 12),
+                  if (bundle.rooms.isEmpty)
+                    const _Empty(what: 'rooms')
+                  else
+                    for (final r in bundle.rooms) ...[
+                      _ChildCard(
+                        siteId: ctx.siteId,
+                        title: r.roomName,
+                        subtitle: r.roomType ?? 'Room',
+                        progress: r.progress,
+                        isActive: r.isActive,
+                        thirdStatLabel:
+                            r.progress?.configured == true ? 'Checklist' : null,
+                        thirdStatValue:
+                            r.progress?.configured == true ? 'Yes' : null,
+                        onTap: () => openRoom(r),
+                      ),
+                      const SizedBox(height: 12),
+                    ],
+                  PhotoSection(
+                    target: PhotoTarget.flat,
+                    targetId: flatId,
+                    canUpdate: bundle.canUpdate,
+                  ),
+                ],
+              ),
+            ),
+          );
+        },
           ),
         ),
       ]),

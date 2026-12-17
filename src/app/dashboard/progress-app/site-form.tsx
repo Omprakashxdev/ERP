@@ -404,14 +404,14 @@ export function SiteForm({ site, mode, projects, onClose }: SiteFormProps) {
                 <div className="flex items-start gap-4">
                   <div className="flex h-24 w-32 items-center justify-center overflow-hidden rounded-lg border border-zinc-200 bg-zinc-50">
                     {coverPreview ? (
-                      // eslint-disable-next-line @next/next/no-img-element
+                       
                       <img
                         src={coverPreview}
                         alt="New cover preview"
                         className="h-full w-full object-cover"
                       />
                     ) : hasSavedCover && !coverRemoved ? (
-                      // eslint-disable-next-line @next/next/no-img-element
+                       
                       <img
                         src={`/api/site-covers/${site!.id}?v=${encodeURIComponent(site!.coverImagePath!)}`}
                         alt={`${site?.siteName} cover`}

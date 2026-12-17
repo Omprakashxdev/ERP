@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { rollupRooms } from "@/lib/progress-rollup";
 import { roomsInScope } from "@/lib/progress-scopes";
 import { apiError, apiOk, requireMobileUser, requireSiteScope } from "@/lib/mobile/api";
+import { planJson, planSelect } from "@/lib/mobile/visual-plan";
 import { z } from "zod";
 
 const paramsSchema = z.object({ siteId: z.string().min(1) });
@@ -31,19 +32,22 @@ export async function GET(
       city: true,
       state: true,
       coverImagePath: true,
+      visualPlan: { select: planSelect },
       _count: { select: { wings: true } },
     },
   });
   if (!site) return apiError(404, "NOT_FOUND", "Site not found.");
+  const { visualPlan, ...siteFields } = site;
 
   const rooms = await roomsInScope({ siteId });
   return apiOk({
     site: {
-      ...site,
+      ...siteFields,
       wingsCount: site._count.wings,
       coverUrl: site.coverImagePath
         ? `/api/mobile/v1/sites/${site.id}/cover`
         : null,
+      visualPlan: planJson(visualPlan),
       _count: undefined,
     },
     permissions: scope.assignment,

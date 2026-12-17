@@ -1,0 +1,910 @@
+"use client";
+
+import { useEffect, useMemo, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
+import { TransformComponent, TransformWrapper, useControls } from "react-zoom-pan-pinch";
+import { toast } from "sonner";
+import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import {
+  assignVisualPlan,
+  deleteHotspot,
+  uploadVisualPlan,
+  upsertHotspot,
+  type CloneSibling,
+  type MapperChild,
+  type MapperPlan,
+} from "@/lib/actions/progress-visual-plan";
+import {
+  isMeaningfulDrag,
+  PlanPoint,
+  pointsToSvg,
+  pointerToNormalized,
+  polygonCentroid,
+  rectCentroid,
+  rectToPoints,
+} from "@/lib/visual-plan-geometry";
+import { withBasePath } from "@/lib/base-path";
+import {
+  BoxSelect,
+  CheckCircle2,
+  Check,
+  Copy,
+  Eraser,
+  Hand,
+  ImagePlus,
+  Loader2,
+  Map as MapIcon,
+  Pencil,
+  Redo2,
+  Spline,
+  Trash2,
+  Upload,
+  X,
+  ZoomIn,
+  ZoomOut,
+} from "lucide-react";
+import { CloneLayoutDialog } from "./clone-plan-dialog";
+
+export type ParentType = "SITE" | "WING" | "FLOOR" | "FLAT";
+export type ChildType = "WING" | "FLOOR" | "FLAT" | "ROOM";
+
+const CHILD_NOUN: Record<ChildType, string> = {
+  WING: "Wing",
+  FLOOR: "Floor",
+  FLAT: "Flat",
+  ROOM: "Room",
+};
+
+const LEVEL_LABELS: Record<ParentType, string> = {
+  SITE: "Site Master Plan (for mapping Wings)",
+  WING: "Wing / Block Elevation (for mapping Floors)",
+  FLOOR: "Floor Plan (for mapping Flats)",
+  FLAT: "Flat Layout (for mapping Rooms)",
+};
+
+type Mode = "box" | "poly" | "pan";
+
+interface VisualPlanMapperProps {
+  parentType: ParentType;
+  parentId: string;
+  childType: ChildType;
+  siteId: string;
+  plan: MapperPlan | null;
+  availablePlans: MapperPlan[];
+  items: MapperChild[];
+  canManage: boolean;
+  /** When set, shows the "Copy Layout …" button. */
+  cloneLevel?: "FLOOR" | "FLAT";
+  cloneSiblings?: CloneSibling[];
+  cloneSourceWingCode?: string;
+  cloneSourceSuffix?: string | null;
+  cloneSourceFlatType?: string | null;
+}
+
+const ZONE_FILL = "rgba(37, 99, 235, 0.20)";
+const ZONE_STROKE = "#2563eb";
+const ZONE_ACTIVE_FILL = "rgba(16, 185, 129, 0.28)";
+const ZONE_ACTIVE_STROKE = "#059669";
+const PREVIEW_STROKE = "#dc2626";
+
+export function VisualPlanMapper(props: VisualPlanMapperProps) {
+  const {
+    parentType,
+    parentId,
+    childType,
+    siteId,
+    availablePlans,
+    canManage,
+    cloneLevel,
+    cloneSiblings,
+    cloneSourceWingCode,
+    cloneSourceSuffix,
+    cloneSourceFlatType,
+  } = props;
+  const router = useRouter();
+  const childNoun = CHILD_NOUN[childType];
+
+  const [children, setChildren] = useState<MapperChild[]>(props.items);
+  const [plan, setPlan] = useState<MapperPlan | null>(props.plan);
+  useEffect(() => {
+    setChildren(props.items);
+    setPlan(props.plan);
+  }, [props.items, props.plan]);
+
+  const [mode, setMode] = useState<Mode>("box");
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [planChoice, setPlanChoice] = useState<string>(plan?.id ?? "");
+  const [applying, setApplying] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [banner, setBanner] = useState<string | null>(null);
+  const [uploadOpen, setUploadOpen] = useState(false);
+  const [cloneOpen, setCloneOpen] = useState(false);
+
+  // Drawing state (normalized coords).
+  const svgWrapRef = useRef<HTMLDivElement>(null);
+  const [dragStart, setDragStart] = useState<PlanPoint | null>(null);
+  const [dragNow, setDragNow] = useState<PlanPoint | null>(null);
+  const [polyPoints, setPolyPoints] = useState<PlanPoint[]>([]);
+  const [cursor, setCursor] = useState<PlanPoint | null>(null);
+
+  const mappedCount = children.filter((c) => c.hotspot).length;
+  const selectedChild = children.find((c) => c.id === selectedId) ?? null;
+  const firstUnmapped = children.find((c) => !c.hotspot) ?? null;
+
+  function showBanner(msg: string) {
+    setBanner(msg);
+    window.setTimeout(() => setBanner((b) => (b === msg ? null : b)), 4000);
+  }
+
+  function norm(e: { clientX: number; clientY: number }): PlanPoint {
+    const rect = svgWrapRef.current?.getBoundingClientRect();
+    if (!rect) return [0, 0];
+    return pointerToNormalized(e.clientX, e.clientY, rect);
+  }
+
+  /** Pick the drawing target — explicit selection or first unmapped child. */
+  function targetForDraw(): MapperChild | null {
+    if (selectedChild) return selectedChild;
+    if (firstUnmapped) {
+      setSelectedId(firstUnmapped.id);
+      return firstUnmapped;
+    }
+    return null;
+  }
+
+  async function saveZone(
+    child: MapperChild,
+    shape: "RECT" | "POLYGON",
+    points: PlanPoint[],
+    labelAnchor: PlanPoint
+  ) {
+    if (!plan) return;
+    setBusy(true);
+    const res = await upsertHotspot({
+      planId: plan.id,
+      targetType: childType,
+      targetId: child.id,
+      geometry: { shape, points, labelAnchor },
+    });
+    setBusy(false);
+    if (!res.success) {
+      toast.error(res.error);
+      return;
+    }
+    const geom = { shape, points, labelAnchor };
+    setChildren((cs) =>
+      cs.map((c) => (c.id === child.id ? { ...c, hotspot: geom } : c))
+    );
+    showBanner(`Saved ${child.label} location`);
+    // Move to the next unmapped child for a smooth mapping session.
+    const next = children.find((c) => c.id !== child.id && !c.hotspot);
+    setSelectedId(next?.id ?? null);
+    router.refresh();
+  }
+
+  /* ── pointer handlers on the drawing surface ── */
+
+  function onPointerDown(e: React.PointerEvent<HTMLDivElement>) {
+    if (!canManage || !plan || mode === "pan") return;
+    if (mode === "poly") {
+      setPolyPoints((pts) => [...pts, norm(e)]);
+      return;
+    }
+    const child = targetForDraw();
+    if (!child) {
+      toast.info(`All ${childNoun.toLowerCase()}s are already mapped.`);
+      return;
+    }
+    const pt = norm(e);
+    setDragStart(pt);
+    setDragNow(pt);
+    (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+  }
+
+  function onPointerMove(e: React.PointerEvent<HTMLDivElement>) {
+    if (mode === "poly") {
+      setCursor(norm(e));
+      return;
+    }
+    if (dragStart) setDragNow(norm(e));
+  }
+
+  function onPointerUp(e: React.PointerEvent<HTMLDivElement>) {
+    if (mode !== "box" || !dragStart) return;
+    const end = norm(e);
+    setDragStart(null);
+    setDragNow(null);
+    if (!isMeaningfulDrag(dragStart, end)) return; // accidental click
+    const child = selectedId
+      ? children.find((c) => c.id === selectedId)
+      : firstUnmapped;
+    if (!child) return;
+    const points = rectToPoints(dragStart, end);
+    void saveZone(child, "RECT", points, rectCentroid(points));
+  }
+
+  async function finishPolygon() {
+    if (polyPoints.length < 3) return;
+    const child = selectedId
+      ? children.find((c) => c.id === selectedId)
+      : firstUnmapped;
+    if (!child) {
+      toast.info(`Select a ${childNoun.toLowerCase()} on the right first.`);
+      return;
+    }
+    const points = polyPoints;
+    setPolyPoints([]);
+    await saveZone(child, "POLYGON", points, polygonCentroid(points));
+  }
+
+  async function removeZone(child: MapperChild) {
+    setBusy(true);
+    const res = await deleteHotspot({ targetType: childType, targetId: child.id });
+    setBusy(false);
+    if (!res.success) {
+      toast.error(res.error);
+      return;
+    }
+    setChildren((cs) =>
+      cs.map((c) => (c.id === child.id ? { ...c, hotspot: null } : c))
+    );
+    showBanner(`Removed ${child.label} zone`);
+    router.refresh();
+  }
+
+  async function applyPlan(planId: string | null) {
+    setApplying(true);
+    const res = await assignVisualPlan({
+      targetType: parentType,
+      targetId: parentId,
+      visualPlanId: planId,
+    });
+    setApplying(false);
+    if (!res.success) {
+      toast.error(res.error);
+      return;
+    }
+    toast.success(planId ? "Drawing applied" : "Drawing removed");
+    router.refresh();
+  }
+
+  const drawing = mode !== "pan" && canManage;
+
+  return (
+    <Card className="shadow-sm" id="visual-plan">
+      <CardHeader className="pb-3">
+        <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+          <CardTitle className="flex items-center gap-2 text-base font-semibold text-zinc-800">
+            <MapIcon className="h-5 w-5 text-blue-600" />
+            Visual Plan &amp; {childNoun} Zones
+          </CardTitle>
+          {canManage && (
+            <div className="flex flex-wrap items-center gap-2">
+              <Select value={planChoice} onValueChange={(v) => setPlanChoice(v ?? "")}>
+                <SelectTrigger className="h-10 w-64 text-sm">
+                  <SelectValue placeholder="Pick a drawing…" />
+                </SelectTrigger>
+                <SelectContent>
+                  {availablePlans.length === 0 && (
+                    <SelectItem value="__none" disabled>
+                      No drawings uploaded yet
+                    </SelectItem>
+                  )}
+                  {availablePlans.map((p) => (
+                    <SelectItem key={p.id} value={p.id}>
+                      {p.name} ({p.width}×{p.height})
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              <Button
+                type="button"
+                onClick={() => applyPlan(planChoice || null)}
+                disabled={applying || !planChoice || planChoice === plan?.id}
+                className="h-10 gap-1.5 px-4 text-sm"
+              >
+                {applying ? <Loader2 className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />}
+                Apply Drawing
+              </Button>
+              {plan && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => applyPlan(null)}
+                  disabled={applying}
+                  className="h-10 gap-1.5 px-4 text-sm"
+                >
+                  <Eraser className="h-4 w-4" /> Remove Drawing
+                </Button>
+              )}
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setUploadOpen(true)}
+                className="h-10 gap-1.5 px-4 text-sm"
+              >
+                <ImagePlus className="h-4 w-4" /> Upload New Drawing
+              </Button>
+              {cloneLevel && plan && mappedCount > 0 && (
+                <Button
+                  type="button"
+                  variant="secondary"
+                  onClick={() => setCloneOpen(true)}
+                  className="h-10 gap-1.5 px-4 text-sm"
+                >
+                  <Copy className="h-4 w-4" />
+                  {cloneLevel === "FLOOR"
+                    ? "Copy Layout & Flat Boxes to Other Floors"
+                    : "Copy Layout & Room Boxes to Similar Flats"}
+                </Button>
+              )}
+            </div>
+          )}
+        </div>
+      </CardHeader>
+
+      <CardContent className="space-y-4">
+        {/* 3-step instruction bar */}
+        <div className="rounded-lg border border-blue-200 bg-blue-50 px-4 py-3 text-[15px] font-medium text-blue-900">
+          Step 1: Pick a drawing → Step 2: Click a {childNoun} on the right →
+          Step 3: Drag a box over it on the drawing.
+        </div>
+
+        {banner && (
+          <div className="flex items-center gap-2 rounded-lg border border-emerald-300 bg-emerald-50 px-4 py-3 text-[15px] font-semibold text-emerald-800">
+            <CheckCircle2 className="h-5 w-5" /> {banner}
+          </div>
+        )}
+
+        {!plan ? (
+          <div className="flex flex-col items-center gap-4 rounded-xl border-2 border-dashed border-zinc-300 bg-zinc-50 px-6 py-14 text-center">
+            <MapIcon className="h-12 w-12 text-zinc-400" />
+            <div>
+              <p className="text-lg font-semibold text-zinc-800">
+                No drawing assigned yet
+              </p>
+              <p className="mt-1 text-[15px] text-zinc-600">
+                Pick an uploaded {LEVEL_LABELS[parentType].toLowerCase()} from the
+                dropdown above, or upload a new drawing to start mapping{" "}
+                {childNoun.toLowerCase()}s.
+              </p>
+            </div>
+            {canManage && (
+              <Button
+                type="button"
+                size="lg"
+                onClick={() =>
+                  availablePlans.length ? undefined : setUploadOpen(true)
+                }
+                className="h-12 gap-2 px-6 text-base"
+                disabled={!availablePlans.length && !canManage}
+                variant={availablePlans.length ? "default" : "default"}
+              >
+                {availablePlans.length ? (
+                  <>
+                    <Check className="h-5 w-5" /> Pick a drawing above
+                  </>
+                ) : (
+                  <>
+                    <ImagePlus className="h-5 w-5" /> Upload New Drawing
+                  </>
+                )}
+              </Button>
+            )}
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 gap-5 xl:grid-cols-[7fr_3fr]">
+            {/* ── left: canvas ── */}
+            <div className="space-y-3">
+              <div className="flex flex-wrap items-center gap-2">
+                {canManage && (
+                  <>
+                    <Button
+                      type="button"
+                      variant={mode === "box" ? "default" : "outline"}
+                      onClick={() => setMode("box")}
+                      className="h-10 gap-1.5 px-4 text-sm"
+                    >
+                      <BoxSelect className="h-4 w-4" /> Draw Box
+                    </Button>
+                    <Button
+                      type="button"
+                      variant={mode === "poly" ? "default" : "outline"}
+                      onClick={() => {
+                        setMode("poly");
+                        setPolyPoints([]);
+                      }}
+                      className="h-10 gap-1.5 px-4 text-sm"
+                    >
+                      <Spline className="h-4 w-4" /> Custom Shape
+                    </Button>
+                  </>
+                )}
+                <Button
+                  type="button"
+                  variant={mode === "pan" ? "default" : "outline"}
+                  onClick={() => setMode("pan")}
+                  className="h-10 gap-1.5 px-4 text-sm"
+                >
+                  <Hand className="h-4 w-4" /> Move Image
+                </Button>
+                {mode === "poly" && (
+                  <div className="flex items-center gap-2 rounded-lg border border-amber-300 bg-amber-50 px-3 py-1.5">
+                    <span className="text-sm font-medium text-amber-900">
+                      {polyPoints.length} point{polyPoints.length === 1 ? "" : "s"}
+                    </span>
+                    <Button
+                      type="button"
+                      size="sm"
+                      onClick={finishPolygon}
+                      disabled={polyPoints.length < 3 || busy}
+                      className="h-8 gap-1 px-3"
+                    >
+                      <Check className="h-4 w-4" /> Finish Shape
+                    </Button>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      onClick={() => setPolyPoints((p) => p.slice(0, -1))}
+                      disabled={!polyPoints.length}
+                      className="h-8 gap-1 px-3"
+                    >
+                      <Redo2 className="h-4 w-4 rotate-180" /> Undo Last Point
+                    </Button>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      onClick={() => {
+                        setPolyPoints([]);
+                        setMode("box");
+                      }}
+                      className="h-8 gap-1 px-3"
+                    >
+                      <X className="h-4 w-4" /> Cancel
+                    </Button>
+                  </div>
+                )}
+              </div>
+
+              {selectedChild && mode !== "pan" && (
+                <p className="text-[15px] font-medium text-blue-800">
+                  Now drawing for: <span className="font-bold">{selectedChild.label}</span>
+                </p>
+              )}
+              {!selectedChild && firstUnmapped && mode !== "pan" && (
+                <p className="text-[15px] font-medium text-zinc-600">
+                  Start dragging to draw for{" "}
+                  <span className="font-bold text-blue-800">{firstUnmapped.label}</span>{" "}
+                  (or click a {childNoun.toLowerCase()} on the right first).
+                </p>
+              )}
+
+              <TransformWrapper
+                key={plan.id}
+                panning={{ disabled: mode !== "pan" }}
+                pinch={{ disabled: mode !== "pan" }}
+                wheel={{ disabled: mode !== "pan" }}
+                doubleClick={{ disabled: true }}
+                minScale={0.4}
+                maxScale={8}
+              >
+                <div className="mb-2">
+                  <ZoomBar />
+                </div>
+                <TransformComponent
+                  wrapperClass="!w-full !overflow-hidden rounded-xl border border-zinc-300 bg-zinc-100"
+                  contentClass="!w-full"
+                >
+                  <div
+                    ref={svgWrapRef}
+                    className="relative w-full select-none"
+                    style={{
+                      cursor:
+                        mode === "pan" ? "grab" : drawing ? "crosshair" : "default",
+                      touchAction: mode === "pan" ? "auto" : "none",
+                    }}
+                    onPointerDown={onPointerDown}
+                    onPointerMove={onPointerMove}
+                    onPointerUp={onPointerUp}
+                  >
+                    <img
+                      src={withBasePath(`${plan.contentUrl}?v=${plan.contentHash}`)}
+                      alt={plan.name}
+                      className="block w-full"
+                      draggable={false}
+                    />
+                    <svg
+                      viewBox="0 0 1 1"
+                      preserveAspectRatio="none"
+                      className="absolute inset-0 h-full w-full"
+                      style={{ pointerEvents: mode === "pan" ? "none" : "auto" }}
+                    >
+                      {children.map((c) =>
+                        c.hotspot ? (
+                          <polygon
+                            key={c.id}
+                            points={pointsToSvg(c.hotspot.points)}
+                            fill={
+                              c.id === selectedId ? ZONE_ACTIVE_FILL : ZONE_FILL
+                            }
+                            stroke={
+                              c.id === selectedId
+                                ? ZONE_ACTIVE_STROKE
+                                : ZONE_STROKE
+                            }
+                            strokeWidth={c.id === selectedId ? 0.004 : 0.002}
+                            strokeLinejoin="round"
+                            style={{ cursor: "pointer", pointerEvents: "auto" }}
+                            onClick={() => setSelectedId(c.id)}
+                          />
+                        ) : null
+                      )}
+                      {dragStart && dragNow && (
+                        <polygon
+                          points={pointsToSvg(rectToPoints(dragStart, dragNow))}
+                          fill="rgba(220, 38, 38, 0.12)"
+                          stroke={PREVIEW_STROKE}
+                          strokeWidth={0.0025}
+                          strokeDasharray="0.006 0.004"
+                        />
+                      )}
+                      {polyPoints.length > 0 && (
+                        <>
+                          <polyline
+                            points={pointsToSvg(
+                              cursor ? [...polyPoints, cursor] : polyPoints
+                            )}
+                            fill="rgba(220, 38, 38, 0.10)"
+                            stroke={PREVIEW_STROKE}
+                            strokeWidth={0.0025}
+                          />
+                          {polyPoints.map((p, i) => (
+                            <circle
+                              key={i}
+                              cx={p[0]}
+                              cy={p[1]}
+                              r={0.006}
+                              fill={PREVIEW_STROKE}
+                            />
+                          ))}
+                        </>
+                      )}
+                    </svg>
+                    {/* HTML label layer — never distorts with aspect ratio */}
+                    <div className="pointer-events-none absolute inset-0">
+                      {children.map((c) =>
+                        c.hotspot ? (
+                          <span
+                            key={c.id}
+                            className={`absolute -translate-x-1/2 -translate-y-1/2 rounded-full px-2.5 py-1 text-[13px] font-bold whitespace-nowrap shadow-sm ${
+                              c.id === selectedId
+                                ? "bg-emerald-600 text-white"
+                                : "bg-white/95 text-blue-800 ring-1 ring-blue-300"
+                            }`}
+                            style={{
+                              left: `${c.hotspot.labelAnchor[0] * 100}%`,
+                              top: `${c.hotspot.labelAnchor[1] * 100}%`,
+                            }}
+                          >
+                            {c.label}
+                          </span>
+                        ) : null
+                      )}
+                    </div>
+                  </div>
+                </TransformComponent>
+              </TransformWrapper>
+            </div>
+
+            {/* ── right: child list ── */}
+            <div className="flex flex-col rounded-xl border border-zinc-200">
+              <div className="border-b border-zinc-200 px-4 py-3">
+                <p className="text-[15px] font-semibold text-zinc-800">
+                  {mappedCount} of {children.length} {childNoun}s Mapped
+                </p>
+                <div className="mt-2 h-2.5 w-full overflow-hidden rounded-full bg-zinc-200">
+                  <div
+                    className="h-full rounded-full bg-emerald-500 transition-all"
+                    style={{
+                      width: `${children.length ? (mappedCount / children.length) * 100 : 0}%`,
+                    }}
+                  />
+                </div>
+              </div>
+              <div className="max-h-[560px] flex-1 overflow-y-auto">
+                {children.map((c) => (
+                  <div
+                    key={c.id}
+                    className={`flex w-full items-center gap-3 border-b border-zinc-100 px-4 py-3.5 text-left transition-colors ${
+                      c.id === selectedId ? "bg-blue-50" : "hover:bg-zinc-50"
+                    }`}
+                  >
+                    <button
+                      type="button"
+                      onClick={() => setSelectedId(c.id)}
+                      className="min-w-0 flex-1 text-left"
+                    >
+                      <span className="block truncate text-[15px] font-semibold text-zinc-900">
+                        {c.label}
+                      </span>
+                      {c.sublabel && (
+                        <span className="block truncate text-[13px] text-zinc-500">
+                          {c.sublabel}
+                        </span>
+                      )}
+                    </button>
+                    {c.hotspot ? (
+                      <Badge
+                        variant="outline"
+                        className="shrink-0 border-emerald-300 bg-emerald-50 text-emerald-700"
+                      >
+                        ✓ Mapped
+                      </Badge>
+                    ) : (
+                      <Badge
+                        variant="outline"
+                        className="shrink-0 border-amber-300 bg-amber-50 text-amber-700"
+                      >
+                        Not Mapped
+                      </Badge>
+                    )}
+                    {canManage && c.hotspot && (
+                      <div className="flex shrink-0 gap-1.5">
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          className="h-8 gap-1 px-2.5 text-xs"
+                          onClick={() => {
+                            setSelectedId(c.id);
+                            setMode("box");
+                          }}
+                        >
+                          <Pencil className="h-3.5 w-3.5" /> Redraw
+                        </Button>
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          className="h-8 gap-1 px-2.5 text-xs text-red-600 hover:text-red-700"
+                          onClick={() => removeZone(c)}
+                          disabled={busy}
+                        >
+                          <Trash2 className="h-3.5 w-3.5" /> Remove
+                        </Button>
+                      </div>
+                    )}
+                  </div>
+                ))}
+                {!children.length && (
+                  <p className="px-4 py-8 text-center text-sm text-zinc-500">
+                    No active {childNoun.toLowerCase()}s on this node yet.
+                  </p>
+                )}
+              </div>
+            </div>
+          </div>
+        )}
+      </CardContent>
+
+      <UploadPlanDialog
+        open={uploadOpen}
+        onOpenChange={setUploadOpen}
+        siteId={siteId}
+        level={parentType}
+        onDone={() => router.refresh()}
+      />
+
+      {cloneLevel && (
+        <CloneLayoutDialog
+          open={cloneOpen}
+          onOpenChange={setCloneOpen}
+          level={cloneLevel}
+          sourceId={parentId}
+          siblings={cloneSiblings ?? []}
+          sourceWingCode={cloneSourceWingCode}
+          sourceSuffix={cloneSourceSuffix}
+          sourceFlatType={cloneSourceFlatType}
+        />
+      )}
+    </Card>
+  );
+}
+
+/* ──────────────────────── upload dialog ──────────────────────────── */
+
+function UploadPlanDialog({
+  open,
+  onOpenChange,
+  siteId,
+  level,
+  onDone,
+}: {
+  open: boolean;
+  onOpenChange: (v: boolean) => void;
+  siteId: string;
+  level: ParentType;
+  onDone: () => void;
+}) {
+  const [name, setName] = useState("");
+  const [file, setFile] = useState<File | null>(null);
+  const [preview, setPreview] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const inputRef = useRef<HTMLInputElement>(null);
+
+  function pick(f: File | null) {
+    setError(null);
+    setFile(null);
+    setPreview((old) => {
+      if (old) URL.revokeObjectURL(old);
+      return null;
+    });
+    if (!f) return;
+    if (!["image/jpeg", "image/png", "image/webp"].includes(f.type)) {
+      setError("Please upload a PNG, JPG, or WebP image — PDFs are not supported.");
+      return;
+    }
+    if (f.size > 15 * 1024 * 1024) {
+      setError("This image is larger than 15 MB — please export a smaller copy.");
+      return;
+    }
+    setFile(f);
+    setPreview(URL.createObjectURL(f));
+    if (!name) setName(f.name.replace(/\.[^.]+$/, ""));
+  }
+
+  async function submit() {
+    if (!file) {
+      setError("Please choose a drawing image first.");
+      return;
+    }
+    if (!name.trim()) {
+      setError("Please give the drawing a name.");
+      return;
+    }
+    setBusy(true);
+    const fd = new FormData();
+    fd.append("file", file);
+    fd.append("name", name.trim());
+    fd.append("level", level);
+    const res = await uploadVisualPlan(siteId, fd);
+    setBusy(false);
+    if (!res.success) {
+      setError(res.error ?? "Upload failed — please try again.");
+      return;
+    }
+    toast.success(`Uploaded "${name.trim()}"`);
+    setName("");
+    setFile(null);
+    setPreview(null);
+    onOpenChange(false);
+    onDone();
+  }
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="sm:max-w-lg">
+        <DialogHeader>
+          <DialogTitle className="text-lg">
+            Upload New {level.charAt(0) + level.slice(1).toLowerCase()} Drawing
+          </DialogTitle>
+          <DialogDescription className="text-[15px]">
+            {LEVEL_LABELS[level]} — PNG, JPG or WebP, up to 15 MB.
+          </DialogDescription>
+        </DialogHeader>
+        <div className="space-y-4">
+          <div className="space-y-1.5">
+            <Label htmlFor="plan-name" className="text-[15px]">Drawing name</Label>
+            <Input
+              id="plan-name"
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              placeholder={
+                level === "SITE"
+                  ? 'e.g. "Site Master Plan"'
+                  : level === "WING"
+                    ? 'e.g. "Wing B Elevation"'
+                    : level === "FLOOR"
+                      ? 'e.g. "Typical Floor Plan"'
+                      : 'e.g. "3BHK Type A Layout"'
+              }
+              className="h-11 text-[15px]"
+            />
+          </div>
+          <div className="space-y-1.5">
+            <Label className="text-[15px]">Image file</Label>
+            <input
+              ref={inputRef}
+              type="file"
+              accept="image/jpeg,image/png,image/webp"
+              className="hidden"
+              onChange={(e) => pick(e.target.files?.[0] ?? null)}
+            />
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => inputRef.current?.click()}
+              className="h-11 w-full gap-2 text-[15px]"
+            >
+              <Upload className="h-4 w-4" />
+              {file ? file.name : "Choose image…"}
+            </Button>
+            {preview && (
+               
+              <img
+                src={preview}
+                alt="Preview"
+                className="max-h-56 w-full rounded-lg border border-zinc-200 object-contain bg-zinc-50"
+              />
+            )}
+          </div>
+          {error && (
+            <p className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-[15px] font-medium text-red-700">
+              {error}
+            </p>
+          )}
+        </div>
+        <DialogFooter>
+          <Button
+            type="button"
+            variant="outline"
+            onClick={() => onOpenChange(false)}
+            className="h-10 px-4 text-sm"
+          >
+            Cancel
+          </Button>
+          <Button
+            type="button"
+            onClick={submit}
+            disabled={busy || !file}
+            className="h-10 gap-1.5 px-5 text-sm"
+          >
+            {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Upload className="h-4 w-4" />}
+            Upload Drawing
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+/* ─── zoom controls — must live inside a TransformWrapper ─── */
+
+function ZoomBar() {
+  const { zoomIn, zoomOut, resetTransform } = useControls();
+  return (
+    <div className="flex flex-wrap items-center gap-2">
+      <Button type="button" variant="outline" onClick={() => zoomIn()} className="h-10 gap-1.5 px-4 text-sm">
+        <ZoomIn className="h-4 w-4" /> Zoom In
+      </Button>
+      <Button type="button" variant="outline" onClick={() => zoomOut()} className="h-10 gap-1.5 px-4 text-sm">
+        <ZoomOut className="h-4 w-4" /> Zoom Out
+      </Button>
+      <Button type="button" variant="outline" onClick={() => resetTransform()} className="h-10 gap-1.5 px-4 text-sm">
+        <Redo2 className="h-4 w-4" /> Reset View
+      </Button>
+    </div>
+  );
+}

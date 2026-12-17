@@ -74,6 +74,7 @@ model User {
   progressSiteAssignmentEvents ProgressSiteAssignmentEvent[]
   mobileRefreshTokens MobileRefreshToken[]
   progressPhotos ProgressPhoto[]
+  progressVisualPlans ProgressVisualPlan[]
 }
 
 model AuditLog {
@@ -1499,17 +1500,20 @@ model ProgressSite {
   locationNotes  String?
   status         ProgressSiteStatus @default(PLANNED)
   coverImagePath String?
+  visualPlanId   String?
   projectId      String?
   createdById    String
   createdAt      DateTime           @default(now())
   updatedAt      DateTime           @updatedAt
 
-  project   Project? @relation(fields: [projectId], references: [id], onDelete: SetNull)
-  createdBy User     @relation(fields: [createdById], references: [id])
-  wings     ProgressWing[]
+  project    Project?            @relation(fields: [projectId], references: [id], onDelete: SetNull)
+  createdBy  User                @relation(fields: [createdById], references: [id])
+  visualPlan ProgressVisualPlan? @relation("SiteVisualPlan", fields: [visualPlanId], references: [id], onDelete: Restrict)
+  wings      ProgressWing[]
 
   assignments ProgressSiteAssignment[]
   photos      ProgressPhoto[]
+  visualPlans ProgressVisualPlan[] @relation("SiteOwnedPlans")
 
   @@index([status])
   @@index([siteName])
@@ -1528,11 +1532,14 @@ model ProgressWing {
   description  String?
   displayOrder Int      @default(0)
   isActive     Boolean  @default(true)
+  visualPlanId String?
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
 
-  site   ProgressSite    @relation(fields: [siteId], references: [id])
-  floors ProgressFloor[]
+  site       ProgressSite         @relation(fields: [siteId], references: [id])
+  visualPlan ProgressVisualPlan?  @relation("WingVisualPlan", fields: [visualPlanId], references: [id], onDelete: Restrict)
+  floors     ProgressFloor[]
+  hotspot    ProgressPlanHotspot?
 
   @@unique([siteId, code])
   @@index([siteId])
@@ -1546,11 +1553,14 @@ model ProgressFloor {
   displayName     String?
   displayOrder    Int      @default(0)
   isActive        Boolean  @default(true)
+  visualPlanId    String?
   createdAt       DateTime @default(now())
   updatedAt       DateTime @updatedAt
 
-  wing  ProgressWing   @relation(fields: [wingId], references: [id])
-  flats ProgressFlat[]
+  wing       ProgressWing        @relation(fields: [wingId], references: [id])
+  visualPlan ProgressVisualPlan? @relation("FloorVisualPlan", fields: [visualPlanId], references: [id], onDelete: Restrict)
+  flats      ProgressFlat[]
+  hotspot    ProgressPlanHotspot?
 
   @@unique([wingId, floorIdentifier])
   @@index([wingId])
@@ -1564,13 +1574,16 @@ model ProgressFlat {
   flatType     String?
   displayOrder Int      @default(0)
   isActive     Boolean  @default(true)
+  visualPlanId String?
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
 
-  floor ProgressFloor  @relation(fields: [floorId], references: [id])
-  rooms ProgressRoom[]
+  floor      ProgressFloor       @relation(fields: [floorId], references: [id])
+  visualPlan ProgressVisualPlan? @relation("FlatVisualPlan", fields: [visualPlanId], references: [id], onDelete: Restrict)
+  rooms      ProgressRoom[]
 
-  photos ProgressPhoto[]
+  photos  ProgressPhoto[]
+  hotspot ProgressPlanHotspot?
 
   @@unique([floorId, flatNumber])
   @@index([floorId])
@@ -1591,6 +1604,7 @@ model ProgressRoom {
 
   checklists ProgressRoomChecklist[]
   photos     ProgressPhoto[]
+  hotspot    ProgressPlanHotspot?
 
   @@unique([flatId, roomName])
   @@index([flatId])
@@ -1833,4 +1847,90 @@ model ProgressPhoto {
   @@index([contentHash])
   @@index([uploadedById])
   @@map("ProgressPhoto")
+}
+
+/* ────────────────────── Brick 5: visual plan navigation ──────────────
+   Reusable architectural plan images owned by a site, attachable to any
+   hierarchy node (site master plan, wing elevation, floor plan, flat
+   layout) and navigable through per-child hotspots. Bytes live in the
+   same private_uploads photo store as covers/evidence — the DB only
+   holds metadata. Child hotspots are one-to-one per child (a zone can
+   only be drawn once); the API reveals a hotspot only when its planId
+   matches the parent's currently assigned plan.                  */
+
+enum ProgressVisualPlanLevel {
+  SITE
+  WING
+  FLOOR
+  FLAT
+}
+
+enum ProgressHotspotTargetType {
+  WING
+  FLOOR
+  FLAT
+  ROOM
+}
+
+enum ProgressHotspotShape {
+  RECT
+  POLYGON
+}
+
+model ProgressVisualPlan {
+  id          String                  @id @default(cuid())
+  siteId      String
+  name        String
+  level       ProgressVisualPlanLevel
+  storageKey  String                  @unique
+  contentHash String
+  mimeType    String
+  fileSize    Int
+  width       Int
+  height      Int
+  isActive    Boolean                 @default(true)
+  createdById String?
+  createdAt   DateTime                @default(now())
+  updatedAt   DateTime                @updatedAt
+
+  site      ProgressSite  @relation("SiteOwnedPlans", fields: [siteId], references: [id], onDelete: Restrict)
+  createdBy User?         @relation(fields: [createdById], references: [id], onDelete: SetNull)
+
+  sites    ProgressSite[]       @relation("SiteVisualPlan")
+  wings    ProgressWing[]       @relation("WingVisualPlan")
+  floors   ProgressFloor[]      @relation("FloorVisualPlan")
+  flats    ProgressFlat[]       @relation("FlatVisualPlan")
+  hotspots ProgressPlanHotspot[]
+
+  @@index([siteId, level, isActive])
+  @@index([contentHash])
+  @@map("ProgressVisualPlan")
+}
+
+// Exactly one target FK is populated per row; @unique on each keeps a
+// child drawable on at most one plan at a time. pointsText is a Zod-
+// validated JSON string of normalized [[x, y], ...] coordinates.
+model ProgressPlanHotspot {
+  id         String                    @id @default(cuid())
+  planId     String
+  targetType ProgressHotspotTargetType
+  wingId     String?                   @unique
+  floorId    String?                   @unique
+  flatId     String?                   @unique
+  roomId     String?                   @unique
+  shape      ProgressHotspotShape
+  pointsText String
+  labelX     Float
+  labelY     Float
+  createdAt  DateTime                  @default(now())
+  updatedAt  DateTime                  @updatedAt
+
+  plan  ProgressVisualPlan @relation(fields: [planId], references: [id], onDelete: Restrict)
+  wing  ProgressWing?      @relation(fields: [wingId], references: [id], onDelete: Restrict)
+  floor ProgressFloor?     @relation(fields: [floorId], references: [id], onDelete: Restrict)
+  flat  ProgressFlat?      @relation(fields: [flatId], references: [id], onDelete: Restrict)
+  room  ProgressRoom?      @relation(fields: [roomId], references: [id], onDelete: Restrict)
+
+  @@index([planId])
+  @@map("ProgressPlanHotspot")
 }

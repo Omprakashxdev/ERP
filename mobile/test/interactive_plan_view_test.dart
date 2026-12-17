@@ -1,0 +1,394 @@
+import 'dart:io';
+import 'dart:typed_data';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:saec_progress/core/api/api_client.dart';
+import 'package:saec_progress/core/models/models.dart';
+import 'package:saec_progress/core/models/plan_models.dart';
+import 'package:saec_progress/features/hierarchy/hierarchy_providers.dart';
+import 'package:saec_progress/features/photos/photo_providers.dart';
+import 'package:saec_progress/features/plans/flat_plan_rooms_view.dart';
+import 'package:saec_progress/features/plans/interactive_plan_view.dart';
+import 'package:saec_progress/features/plans/plan_file_cache.dart';
+import 'package:saec_progress/features/plans/plan_or_list_view.dart';
+import 'package:saec_progress/features/plans/plan_hit_test.dart';
+import 'package:saec_progress/core/offline/sync_providers.dart';
+
+/// Valid 1x1 transparent PNG.
+final _png = Uint8List.fromList(const [
+  0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00, 0x00, 0x00, 0x0D,
+  0x49, 0x48, 0x44, 0x52, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01,
+  0x08, 0x06, 0x00, 0x00, 0x00, 0x1F, 0x15, 0xC4, 0x89, 0x00, 0x00, 0x00,
+  0x0A, 0x49, 0x44, 0x41, 0x54, 0x78, 0x9C, 0x63, 0x00, 0x01, 0x00, 0x00,
+  0x05, 0x00, 0x01, 0x0D, 0x0A, 0x2D, 0xB4, 0x00, 0x00, 0x00, 0x00, 0x49,
+  0x45, 0x4E, 0x44, 0xAE, 0x42, 0x60, 0x82,
+]);
+
+const _plan = VisualPlanModel(
+  id: 'plan1',
+  name: 'Flat Layout',
+  level: 'FLAT',
+  contentHash: 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
+  width: 200,
+  height: 100,
+  mimeType: 'image/png',
+  contentUrl: '/api/mobile/v1/plans/plan1/content',
+);
+
+HotspotModel _rect(double x1, double y1, double x2, double y2) =>
+    HotspotModel(
+      shape: HotspotShape.rect,
+      points: [
+        Offset(x1, y1),
+        Offset(x2, y1),
+        Offset(x2, y2),
+        Offset(x1, y2),
+      ],
+      labelAnchor: Offset((x1 + x2) / 2, (y1 + y2) / 2),
+    );
+
+PlanZoneItem<String> _zone(String id, HotspotModel? h,
+        {SiteProgress? p, String? subtitle}) =>
+    PlanZoneItem(
+        value: id, label: id, hotspot: h, progress: p, subtitle: subtitle);
+
+const _progress = SiteProgress(
+  totalActivities: 5,
+  completedActivities: 2,
+  configuredRooms: 1,
+  unconfiguredRooms: 0,
+  percent: 40,
+  statusCounts: StatusCounts(
+      notStarted: 3, inProgress: 0, onHold: 0, completed: 2),
+);
+
+Widget _wrap(Widget child, {List<Override> overrides = const []}) =>
+    ProviderScope(
+      overrides: overrides,
+      child: MaterialApp(home: Scaffold(body: child)),
+    );
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  group('InteractivePlanView', () {
+    testWidgets('shows hint bar initially; no zone auto-selected',
+        (tester) async {
+      await tester.pumpWidget(_wrap(
+        InteractivePlanView<String>(
+          plan: _plan,
+          image: MemoryImage(_png),
+          zones: [_zone('Kitchen', _rect(0.1, 0.1, 0.5, 0.5))],
+          childNoun: 'Room',
+          onOpen: (_, __) {},
+        ),
+      ));
+      await tester.pump();
+      expect(
+          find.text('Tap any Room on the drawing to inspect it'),
+          findsOneWidget);
+      expect(find.textContaining('Open '), findsNothing);
+    });
+
+    testWidgets(
+        'two-step tap: zone tap shows card; only the CTA opens',
+        (tester) async {
+      var opened = 0;
+      await tester.pumpWidget(_wrap(
+        InteractivePlanView<String>(
+          plan: _plan,
+          image: MemoryImage(_png),
+          zones: [
+            _zone('Kitchen', _rect(0.05, 0.05, 0.55, 0.75),
+                p: _progress),
+          ],
+          childNoun: 'Room',
+          onOpen: (_, __) => opened++,
+        ),
+      ));
+      await tester.pump();
+
+      // Tap the centre of the zone: canvas = viewport width (800)
+      // × width/2 (400) — zone centre normalized (0.3, 0.4).
+      final ivTopLeft =
+          tester.getTopLeft(find.byType(InteractiveViewer));
+      await tester.tapAt(ivTopLeft + const Offset(0.3 * 800, 0.4 * 400));
+      await tester.pump();
+      expect(opened, 0); // never jumps on a single tap
+      // Floating selection card: title + progress + action hint —
+      // the whole card is the second-step tap target.
+      expect(find.text('Tap to view Room Checklist'), findsOneWidget);
+      expect(find.textContaining('40% complete'), findsOneWidget);
+
+      await tester.tap(find.text('Tap to view Room Checklist'));
+      await tester.pump();
+      expect(opened, 1);
+    });
+
+    testWidgets('zoom buttons clamp to [1.0, 4.0] and reset works',
+        (tester) async {
+      await tester.pumpWidget(_wrap(
+        InteractivePlanView<String>(
+          plan: _plan,
+          image: MemoryImage(_png),
+          zones: [_zone('A', _rect(0.1, 0.1, 0.5, 0.5))],
+          childNoun: 'Room',
+          onOpen: (_, __) {},
+        ),
+      ));
+      await tester.pump();
+
+      double scale() => tester
+          .widget<InteractiveViewer>(find.byType(InteractiveViewer))
+          .transformationController!
+          .value
+          .getMaxScaleOnAxis();
+      expect(scale(), 1.0);
+
+      // Zoom in past the cap — clamps at 4.0.
+      for (var i = 0; i < 8; i++) {
+        await tester.tap(find.bySemanticsLabel('Zoom in'));
+        await tester.pump();
+      }
+      expect(scale(), 4.0);
+
+      // Zoom out past the cap — clamps at 1.0.
+      for (var i = 0; i < 12; i++) {
+        await tester.tap(find.bySemanticsLabel('Zoom out'));
+        await tester.pump();
+      }
+      expect(scale(), 1.0);
+
+      await tester.tap(find.bySemanticsLabel('Zoom in'));
+      await tester.pump();
+      expect(scale(), greaterThan(1.0));
+      await tester.tap(find.bySemanticsLabel('Reset view'));
+      await tester.pump();
+      expect(scale(), 1.0);
+    });
+
+    testWidgets('unmapped children show the safety chip',
+        (tester) async {
+      var switched = false;
+      await tester.pumpWidget(_wrap(
+        InteractivePlanView<String>(
+          plan: _plan,
+          image: MemoryImage(_png),
+          zones: [
+            _zone('A', _rect(0.1, 0.1, 0.5, 0.5)),
+            _zone('B', null),
+            _zone('C', null),
+          ],
+          childNoun: 'Room',
+          onOpen: (_, __) {},
+          onSwitchToList: () => switched = true,
+        ),
+      ));
+      await tester.pump();
+      expect(
+          find.text('2 items not on map — view in List'), findsOneWidget);
+      await tester
+          .tap(find.text('2 items not on map — view in List'));
+      await tester.pump();
+      expect(switched, isTrue);
+    });
+  });
+
+  group('PlanOrListView', () {
+    PlanOrListView build({
+      VisualPlanModel? plan,
+      required List<PlanZoneItem<dynamic>> zones,
+    }) =>
+        PlanOrListView(
+          plan: plan,
+          zones: zones,
+          childNoun: 'Room',
+          onOpen: (_) {},
+          header: const [Text('HDR')],
+          listBody: () => const Text('LIST BODY'),
+        );
+
+    testWidgets(
+        'defaults to Map View when plan + hotspots exist',
+        (tester) async {
+      // Real file IO must run on the real event loop — it never
+      // completes inside the widget test's FakeAsync zone.
+      late File f;
+      await tester.runAsync(() async {
+        final dir = await Directory.systemTemp.createTemp('planview');
+        f = File('${dir.path}/${'a' * 64}.bin');
+        await f.writeAsBytes(_png);
+      });
+      await tester.pumpWidget(_wrap(
+        build(
+            plan: _plan,
+            zones: [_zone('Kitchen', _rect(0.1, 0.1, 0.5, 0.5))]),
+        overrides: [
+          planImageFileProvider
+              .overrideWith((ref, plan) async => f),
+        ],
+      ));
+      // The InteractiveViewer enters the tree as soon as the file
+      // provider resolves — don't wait on actual image decode.
+      await tester.pump();
+      await tester.pump();
+      // Map canvas is showing (InteractiveViewer), not the list.
+      expect(find.byType(InteractiveViewer), findsOneWidget);
+      expect(find.text('LIST BODY'), findsNothing);
+    });
+
+    testWidgets('falls back to List View when no plan', (tester) async {
+      await tester.pumpWidget(_wrap(
+        build(
+            plan: null,
+            zones: [_zone('Kitchen', _rect(0.1, 0.1, 0.5, 0.5))]),
+      ));
+      await tester.pump();
+      expect(find.text('LIST BODY'), findsOneWidget);
+      expect(find.byType(InteractiveViewer), findsNothing);
+    });
+
+    testWidgets('falls back to List View when no hotspots mapped',
+        (tester) async {
+      await tester.pumpWidget(_wrap(
+        build(plan: _plan, zones: [_zone('Kitchen', null)]),
+      ));
+      await tester.pump();
+      expect(find.text('LIST BODY'), findsOneWidget);
+      expect(find.byType(InteractiveViewer), findsNothing);
+    });
+
+    testWidgets(
+        'fetch error shows friendly banner + Use List View button',
+        (tester) async {
+      await tester.pumpWidget(_wrap(
+        build(
+            plan: _plan,
+            zones: [_zone('Kitchen', _rect(0.1, 0.1, 0.5, 0.5))]),
+        overrides: [
+          planImageFileProvider.overrideWith(
+              (ref, plan) async => Future<File?>.error(
+                  const ApiException('NETWORK', 'offline'))),
+        ],
+      ));
+      await tester.pump();
+      await tester.pump();
+      expect(
+          find.text(
+              'Drawing not downloaded yet — will load when online'),
+          findsOneWidget);
+      expect(find.text('Use List View'), findsOneWidget);
+
+      await tester.tap(find.text('Use List View'));
+      await tester.pump();
+      expect(find.text('LIST BODY'), findsOneWidget);
+    });
+  });
+
+  group('FlatPlanRoomsView (Screen 4 split view)', () {
+    const room = HierarchyRoom(
+      id: 'r1',
+      roomName: 'Kitchen',
+      roomType: 'KITCHEN',
+      isActive: true,
+      progress: _progress,
+    );
+    const detail = RoomDetail(
+      id: 'r1',
+      roomName: 'Kitchen',
+      roomType: 'KITCHEN',
+      isActive: true,
+      checklistName: '3BHK Works',
+      checklistVersion: 1,
+      progress: _progress,
+      canUpdate: true,
+      activities: [
+        RoomActivity(
+          id: 'a1',
+          name: 'Wall Plastering',
+          description: null,
+          status: ActivityStatus.completed,
+          revision: 1,
+          updatedAt: null,
+        ),
+        RoomActivity(
+          id: 'a2',
+          name: 'Flooring & Tiling',
+          description: 'Tiles delivered, laying ongoing',
+          status: ActivityStatus.inProgress,
+          revision: 1,
+          updatedAt: null,
+        ),
+      ],
+    );
+
+    testWidgets(
+        'tap room → inline checklist sheet; pick activity → Update Status',
+        (tester) async {
+      late File f;
+      await tester.runAsync(() async {
+        final dir = await Directory.systemTemp.createTemp('flatview');
+        f = File('${dir.path}/${'b' * 64}.bin');
+        await f.writeAsBytes(_png);
+      });
+      await tester.pumpWidget(_wrap(
+        FlatPlanRoomsView(
+          plan: _plan,
+          zones: [
+            PlanZoneItem<dynamic>(
+                value: room,
+                label: room.roomName,
+                hotspot: _rect(0.05, 0.05, 0.55, 0.75),
+                progress: _progress),
+          ],
+          flatId: 'flat1',
+          canUpdate: true,
+          context_: const HierarchyContext(),
+          onOpenRoom: (_) {},
+        ),
+        overrides: [
+          planImageFileProvider.overrideWith((ref, plan) async => f),
+          roomDetailProvider.overrideWith((ref, id) async => detail),
+          photosProvider.overrideWith((ref, key) async => []),
+          activityOpsProvider.overrideWith((ref, id) async => []),
+        ],
+      ));
+      await tester.pump();
+      await tester.pump();
+
+      // No sheet until a room is tapped.
+      expect(find.textContaining('Activities'), findsNothing);
+      expect(
+          find.text('Tap a room on the layout to see its checklist'),
+          findsOneWidget);
+
+      // Tap the room zone centre.
+      final ivTopLeft =
+          tester.getTopLeft(find.byType(InteractiveViewer));
+      await tester.tapAt(
+          ivTopLeft + const Offset(0.3 * 800, 0.4 * 400));
+      await tester.pump();
+      await tester.pump();
+
+      // Sheet opens with header + activity rows.
+      expect(
+          find.textContaining('Kitchen Activities'), findsOneWidget);
+      expect(find.textContaining('Wall Plastering'), findsOneWidget);
+      expect(find.text('Pick an activity'), findsOneWidget);
+
+      // Select the activity → Update Status becomes active.
+      await tester.tap(find.textContaining('Flooring & Tiling'));
+      await tester.pump();
+      expect(find.text('Update Status'), findsOneWidget);
+
+      // Close button collapses back to the full-height layout.
+      await tester.tap(find.byTooltip('Close checklist'));
+      await tester.pump();
+      expect(
+          find.text('Tap a room on the layout to see its checklist'),
+          findsOneWidget);
+    });
+  });
+}

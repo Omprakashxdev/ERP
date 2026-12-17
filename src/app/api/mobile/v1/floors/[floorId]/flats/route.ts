@@ -9,6 +9,7 @@ import {
   requireSiteScope,
   siteIdOf,
 } from "@/lib/mobile/api";
+import { hotspotJson, hotspotSelect, planJson, planSelect } from "@/lib/mobile/visual-plan";
 import { z } from "zod";
 
 const paramsSchema = z.object({ floorId: z.string().min(1) });
@@ -27,7 +28,11 @@ export async function GET(
   const scope = await requireSiteScope(auth.user.id, siteId);
   if (!scope.ok) return scope.res;
 
-  const [flats, rooms] = await Promise.all([
+  const [floor, flats, rooms] = await Promise.all([
+    prisma.progressFloor.findUnique({
+      where: { id: floorId },
+      select: { visualPlan: { select: planSelect } },
+    }),
     prisma.progressFlat.findMany({
       where: { floorId },
       orderBy: [{ displayOrder: "asc" }, { flatNumber: "asc" }],
@@ -37,14 +42,17 @@ export async function GET(
         flatType: true,
         displayOrder: true,
         isActive: true,
+        hotspot: { select: hotspotSelect },
         _count: { select: { rooms: true } },
       },
     }),
     roomsInScope({ floorId }),
   ]);
   const progressByFlat = rollupByKey(rooms, (r) => r.flatId);
+  const planId = floor?.visualPlan?.isActive ? floor.visualPlan.id : null;
 
   return apiOk({
+    visualPlan: planJson(floor?.visualPlan),
     items: flats.map((f) => ({
       id: f.id,
       flatNumber: f.flatNumber,
@@ -53,6 +61,7 @@ export async function GET(
       isActive: f.isActive,
       roomsCount: f._count.rooms,
       progress: progressByFlat.get(f.id) ?? null,
+      hotspot: hotspotJson(f.hotspot, planId),
     })),
   });
 }

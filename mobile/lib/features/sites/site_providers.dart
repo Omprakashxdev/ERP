@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/api/api_client.dart';
 import '../../core/auth/auth_controller.dart';
 import '../../core/models/models.dart';
+import '../../core/models/plan_models.dart';
 import '../../core/offline/offline_state.dart';
 
 /// GET /sites — assigned sites only (server-enforced scope). Watches
@@ -58,10 +59,15 @@ class SiteDetailBundle {
     required this.site,
     required this.wings,
     this.canUpdate = false,
+    this.visualPlan,
   });
   final SiteDetail site;
   final List<Wing> wings;
   final bool canUpdate;
+
+  /// The site's master plan drawing (Brick 5) — shown on the Wings
+  /// map view when at least one wing has a hotspot.
+  final VisualPlanModel? visualPlan;
 }
 
 String siteDetailKey(String siteId) => 'site:$siteId';
@@ -100,5 +106,10 @@ final siteDetailProvider = FutureProvider.autoDispose
         (detail['permissions'] as Map<String, dynamic>?)?['canUpdate']
                 as bool? ??
             false,
+    // Wings list carries the site's plan at top level (zones live on
+    // each wing item). Fall back to the detail payload's own field.
+    visualPlan:
+        visualPlanFrom(wings['visualPlan']) ??
+            visualPlanFrom((detail['site'] as Map<String, dynamic>?)?['visualPlan']),
   );
 });

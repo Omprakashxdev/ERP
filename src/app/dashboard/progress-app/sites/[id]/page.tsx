@@ -20,11 +20,15 @@ import {
   getSiteAssignments,
 } from "@/lib/actions/progress-assignments";
 import { getProgressPhotos } from "@/lib/actions/progress-photos";
+import {
+  getVisualMapperData,
+  listSiteVisualPlans,
+} from "@/lib/actions/progress-visual-plan";
 import { serialize } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { Building2, MapPin, ArrowLeft, Layers } from "lucide-react";
+import { Building2, MapPin, ArrowLeft, Layers, Map } from "lucide-react";
 import { SiteDetailActions } from "./site-detail-actions";
 import { SiteSetupCard } from "./site-setup-card";
 import { HierarchyChildren } from "../../hierarchy-children";
@@ -32,6 +36,8 @@ import { ProgressSummaryCard } from "../../progress-summary-card";
 import { RollupLike } from "../../progress-bar";
 import { SiteAssignments } from "./site-assignments";
 import { PhotoGallery } from "../../photo-gallery";
+import { SiteVisualPlans } from "./visual-plans";
+import { VisualPlanMapper } from "../../visual-plan-mapper";
 
 export const metadata = {
   title: "Site — Progress App — SAEC ERP",
@@ -103,6 +109,8 @@ export default async function SiteDetailPage({ params }: SiteDetailPageProps) {
     historyResult,
     usersResult,
     photosResult,
+    plansResult,
+    mapperResult,
   ] = await Promise.all([
     getProgressSiteById(id),
     getSiteSetupCounts(id),
@@ -114,6 +122,8 @@ export default async function SiteDetailPage({ params }: SiteDetailPageProps) {
     getSiteAssignmentHistory(id),
     canManage ? getAssignableUsers() : Promise.resolve(null),
     getProgressPhotos({ siteId: id }),
+    listSiteVisualPlans(id),
+    getVisualMapperData({ parentType: "SITE", parentId: id }),
   ]);
 
   if (!siteResult.success || !siteResult.data) {
@@ -168,7 +178,7 @@ export default async function SiteDetailPage({ params }: SiteDetailPageProps) {
             </Button>
           </Link>
           {site.coverImagePath ? (
-            // eslint-disable-next-line @next/next/no-img-element
+             
             <img
               src={`/api/site-covers/${site.id}?v=${encodeURIComponent(site.coverImagePath)}`}
               alt={`${site.siteName} cover`}
@@ -197,6 +207,12 @@ export default async function SiteDetailPage({ params }: SiteDetailPageProps) {
           </div>
         </div>
         <div className="flex items-center gap-2">
+          <Link href="#visual-plans">
+            <Button size="sm">
+              <Map className="mr-1.5 h-3.5 w-3.5" />
+              Visual Plans &amp; Zones
+            </Button>
+          </Link>
           <Link href="#site-structure">
             <Button variant="outline" size="sm">
               <Layers className="mr-1.5 h-3.5 w-3.5" />
@@ -287,6 +303,29 @@ export default async function SiteDetailPage({ params }: SiteDetailPageProps) {
           progressMap={progressMap}
         />
       </div>
+
+      <div id="visual-plans" className="scroll-mt-6">
+        <SiteVisualPlans
+          siteId={site.id}
+          plans={
+            serialize(plansResult.data?.items ?? []) as never
+          }
+          canManage={canManage}
+        />
+      </div>
+
+      {mapperResult.success && mapperResult.data && (
+        <VisualPlanMapper
+          parentType="SITE"
+          parentId={site.id}
+          childType="WING"
+          siteId={site.id}
+          plan={serialize(mapperResult.data.plan) as never}
+          availablePlans={serialize(mapperResult.data.availablePlans) as never}
+          items={serialize(mapperResult.data.children) as never}
+          canManage={canManage}
+        />
+      )}
 
       <div id="site-assignments">
         <SiteAssignments

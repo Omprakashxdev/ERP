@@ -80,8 +80,8 @@ export async function withPermission<T>(
   }
 }
 
-export async function checkRateLimit(identifier: string) {
-  const result = await rateLimitByIp(identifier);
+export async function checkRateLimit(identifier: string, limit?: number) {
+  const result = await rateLimitByIp(identifier, limit);
   if (!result.success) {
     throw new Error("Rate limit exceeded. Please try again later.");
   }
