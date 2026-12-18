@@ -23,7 +23,6 @@ import { roomsInScope } from "@/lib/progress-scopes";
 import { applyActivityStatusTransition } from "@/lib/progress-transition";
 import {
   withPermission,
-  checkRateLimit,
   audit,
   sanitizeForAudit,
   ActionResult,
@@ -106,7 +105,6 @@ export async function createProgressTemplate(
 ): Promise<ActionResult<{ id: string }>> {
   return withPermission(RESOURCE, "create", async (user) => {
     const parsed = progressTemplateCreateSchema.parse(input);
-    await checkRateLimit(user.id);
 
     const template = await prisma.progressActivityTemplate.create({
       data: { ...parsed, createdById: user.id },
@@ -127,7 +125,6 @@ export async function updateProgressTemplate(
   return withPermission(RESOURCE, "update", async (user) => {
     const parsed = progressTemplateUpdateSchema.parse(input);
     const { id, ...data } = parsed;
-    await checkRateLimit(user.id);
 
     const existing = await prisma.progressActivityTemplate.findUnique({
       where: { id },
@@ -155,7 +152,6 @@ export async function setProgressTemplateActive(
     if (typeof isActive !== "boolean") {
       throw new Error("isActive must be a boolean.");
     }
-    await checkRateLimit(user.id);
 
     const existing = await prisma.progressActivityTemplate.findUnique({
       where: { id: parsedId },
@@ -198,7 +194,6 @@ export async function createProgressTemplateItem(
 ): Promise<ActionResult<{ id: string }>> {
   return withPermission(RESOURCE, "update", async (user) => {
     const parsed = progressTemplateItemCreateSchema.parse(input);
-    await checkRateLimit(user.id);
 
     const item = await prisma.$transaction(async (tx) => {
       const template = await tx.progressActivityTemplate.findUnique({
@@ -242,7 +237,6 @@ export async function updateProgressTemplateItem(
   return withPermission(RESOURCE, "update", async (user) => {
     const parsed = progressTemplateItemUpdateSchema.parse(input);
     const { id, ...data } = parsed;
-    await checkRateLimit(user.id);
 
     const item = await prisma.$transaction(async (tx) => {
       const existing = await tx.progressActivityTemplateItem.findUnique({
@@ -276,7 +270,6 @@ export async function setProgressTemplateItemActive(
     if (typeof isActive !== "boolean") {
       throw new Error("isActive must be a boolean.");
     }
-    await checkRateLimit(user.id);
 
     const item = await prisma.$transaction(async (tx) => {
       const existing = await tx.progressActivityTemplateItem.findUnique({
@@ -314,7 +307,6 @@ export async function moveProgressTemplateItem(
     if (direction !== "up" && direction !== "down") {
       throw new Error("direction must be up or down.");
     }
-    await checkRateLimit(user.id);
 
     await prisma.$transaction(async (tx) => {
       const items = await tx.progressActivityTemplateItem.findMany({
@@ -368,7 +360,6 @@ export async function assignRoomChecklist(
 ): Promise<ActionResult<{ id: string }>> {
   return withPermission(RESOURCE, "create", async (user) => {
     const parsed = progressChecklistAssignSchema.parse(input);
-    await checkRateLimit(user.id);
 
     const checklist = await prisma.$transaction(async (tx) => {
       const room = await tx.progressRoom.findUnique({
@@ -660,7 +651,6 @@ export async function transitionRoomActivityStatus(
 ): Promise<ActionResult<TransitionResult>> {
   return withPermission(RESOURCE, "update", async (user) => {
     const parsed = progressActivityTransitionSchema.parse(input);
-    await checkRateLimit(user.id);
 
     const result = await applyActivityStatusTransition(user.id, parsed);
 

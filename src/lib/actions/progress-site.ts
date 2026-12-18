@@ -13,7 +13,6 @@ import {
 } from "@/lib/schemas/progress-site";
 import {
   withPermission,
-  checkRateLimit,
   audit,
   sanitizeForAudit,
   ActionResult,
@@ -35,7 +34,6 @@ export async function createProgressSite(
 ): Promise<ActionResult<{ id: string }>> {
   return withPermission(RESOURCE, "create", async (user) => {
     const parsed = progressSiteCreateSchema.parse(input);
-    await checkRateLimit(user.id);
 
     const duplicate = await prisma.progressSite.findUnique({
       where: { siteCode: parsed.siteCode },
@@ -65,7 +63,6 @@ export async function updateProgressSite(
   return withPermission(RESOURCE, "update", async (user) => {
     const parsed = progressSiteUpdateSchema.parse(input);
     const { id, ...data } = parsed;
-    await checkRateLimit(user.id);
 
     const existing = await prisma.progressSite.findUnique({
       where: { id },
@@ -101,7 +98,6 @@ export async function setProgressSiteStatus(
     if (!parsedStatus) {
       throw new Error("A valid status is required.");
     }
-    await checkRateLimit(user.id);
 
     const existing = await prisma.progressSite.findUnique({
       where: { id: parsedId },
@@ -143,7 +139,6 @@ export async function uploadSiteCover(
 ): Promise<ActionResult<{ id: string }>> {
   return withPermission(RESOURCE, "update", async (user) => {
     const parsedId = progressSiteUpdateSchema.shape.id.parse(siteId);
-    await checkRateLimit(user.id, 120);
 
     const site = await prisma.progressSite.findUnique({
       where: { id: parsedId },
@@ -195,7 +190,6 @@ export async function removeSiteCover(
 ): Promise<ActionResult<{ id: string }>> {
   return withPermission(RESOURCE, "update", async (user) => {
     const parsedId = progressSiteUpdateSchema.shape.id.parse(siteId);
-    await checkRateLimit(user.id, 120);
 
     const site = await prisma.progressSite.findUnique({
       where: { id: parsedId },

@@ -23,7 +23,6 @@ import {
 import { cuid } from "@/lib/schemas/shared";
 import {
   withPermission,
-  checkRateLimit,
   audit,
   sanitizeForAudit,
   ActionResult,
@@ -39,7 +38,6 @@ export async function createProgressWing(
 ): Promise<ActionResult<{ id: string }>> {
   return withPermission(RESOURCE, "create", async (user) => {
     const parsed = progressWingCreateSchema.parse(input);
-    await checkRateLimit(user.id);
 
     const site = await prisma.progressSite.findUnique({
       where: { id: parsed.siteId },
@@ -76,7 +74,6 @@ export async function updateProgressWing(
   return withPermission(RESOURCE, "update", async (user) => {
     const parsed = progressWingUpdateSchema.parse(input);
     const { id, ...data } = parsed;
-    await checkRateLimit(user.id);
 
     const existing = await prisma.progressWing.findUnique({
       where: { id },
@@ -106,7 +103,6 @@ export async function setProgressWingActive(
   return withPermission(RESOURCE, "update", async (user) => {
     const parsedId = cuid.parse(id);
     const parsedActive = z_isActive(isActive);
-    await checkRateLimit(user.id);
 
     const existing = await prisma.progressWing.findUnique({
       where: { id: parsedId },
@@ -167,7 +163,6 @@ export async function createProgressFloor(
 ): Promise<ActionResult<{ id: string }>> {
   return withPermission(RESOURCE, "create", async (user) => {
     const parsed = progressFloorCreateSchema.parse(input);
-    await checkRateLimit(user.id);
 
     const wing = await prisma.progressWing.findUnique({
       where: { id: parsed.wingId },
@@ -205,7 +200,6 @@ export async function updateProgressFloor(
   return withPermission(RESOURCE, "update", async (user) => {
     const parsed = progressFloorUpdateSchema.parse(input);
     const { id, ...data } = parsed;
-    await checkRateLimit(user.id);
 
     const existing = await prisma.progressFloor.findUnique({
       where: { id },
@@ -235,7 +229,6 @@ export async function setProgressFloorActive(
   return withPermission(RESOURCE, "update", async (user) => {
     const parsedId = cuid.parse(id);
     const parsedActive = z_isActive(isActive);
-    await checkRateLimit(user.id);
 
     const existing = await prisma.progressFloor.findUnique({
       where: { id: parsedId },
@@ -303,7 +296,6 @@ export async function createProgressFlat(
 ): Promise<ActionResult<{ id: string }>> {
   return withPermission(RESOURCE, "create", async (user) => {
     const parsed = progressFlatCreateSchema.parse(input);
-    await checkRateLimit(user.id);
 
     const floor = await prisma.progressFloor.findUnique({
       where: { id: parsed.floorId },
@@ -341,7 +333,6 @@ export async function updateProgressFlat(
   return withPermission(RESOURCE, "update", async (user) => {
     const parsed = progressFlatUpdateSchema.parse(input);
     const { id, ...data } = parsed;
-    await checkRateLimit(user.id);
 
     const existing = await prisma.progressFlat.findUnique({
       where: { id },
@@ -371,7 +362,6 @@ export async function setProgressFlatActive(
   return withPermission(RESOURCE, "update", async (user) => {
     const parsedId = cuid.parse(id);
     const parsedActive = z_isActive(isActive);
-    await checkRateLimit(user.id);
 
     const existing = await prisma.progressFlat.findUnique({
       where: { id: parsedId },
@@ -448,7 +438,6 @@ export async function createProgressRoom(
 ): Promise<ActionResult<{ id: string }>> {
   return withPermission(RESOURCE, "create", async (user) => {
     const parsed = progressRoomCreateSchema.parse(input);
-    await checkRateLimit(user.id);
 
     const flat = await prisma.progressFlat.findUnique({
       where: { id: parsed.flatId },
@@ -489,7 +478,6 @@ export async function updateProgressRoom(
   return withPermission(RESOURCE, "update", async (user) => {
     const parsed = progressRoomUpdateSchema.parse(input);
     const { id, ...data } = parsed;
-    await checkRateLimit(user.id);
 
     const existing = await prisma.progressRoom.findUnique({
       where: { id },
@@ -519,7 +507,6 @@ export async function setProgressRoomActive(
   return withPermission(RESOURCE, "update", async (user) => {
     const parsedId = cuid.parse(id);
     const parsedActive = z_isActive(isActive);
-    await checkRateLimit(user.id);
 
     const existing = await prisma.progressRoom.findUnique({
       where: { id: parsedId },

@@ -11,7 +11,6 @@ import {
 import { cuid } from "@/lib/schemas/shared";
 import {
   withPermission,
-  checkRateLimit,
   audit,
   sanitizeForAudit,
   ActionResult,
@@ -38,7 +37,6 @@ export async function assignSiteStaff(
 ): Promise<ActionResult<{ id: string }>> {
   return withPermission(RESOURCE, "create", async (user) => {
     const parsed = siteAssignmentGrantSchema.parse(input);
-    await checkRateLimit(user.id);
 
     const assignment = await prisma.$transaction(async (tx) => {
       const site = await tx.progressSite.findUnique({
@@ -124,7 +122,6 @@ export async function updateSiteAssignmentScope(
 ): Promise<ActionResult<{ id: string }>> {
   return withPermission(RESOURCE, "update", async (user) => {
     const parsed = siteAssignmentScopeSchema.parse(input);
-    await checkRateLimit(user.id);
 
     const assignment = await prisma.$transaction(async (tx) => {
       const existing = await tx.progressSiteAssignment.findUnique({
@@ -170,7 +167,6 @@ export async function setSiteAssignmentActive(
     if (typeof isActive !== "boolean") {
       throw new Error("isActive must be a boolean.");
     }
-    await checkRateLimit(user.id);
 
     const result = await prisma.$transaction(async (tx) => {
       const existing = await tx.progressSiteAssignment.findUnique({
