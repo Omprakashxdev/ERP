@@ -70,6 +70,19 @@ Widget _wrap(Widget child, {List<Override> overrides = const []}) =>
       child: MaterialApp(home: Scaffold(body: child)),
     );
 
+/// Mirrors `InteractivePlanView._fitRect`: the drawing is centred in
+/// the InteractiveViewer viewport at contain-fit.
+Rect _fittedRect(WidgetTester tester, double aspect) {
+  final iv = tester.getRect(find.byType(InteractiveViewer));
+  var w = iv.width;
+  var h = w / aspect;
+  if (h > iv.height) {
+    h = iv.height;
+    w = h * aspect;
+  }
+  return Rect.fromCenter(center: iv.center, width: w, height: h);
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -110,11 +123,11 @@ void main() {
       ));
       await tester.pump();
 
-      // Tap the centre of the zone: canvas = viewport width (800)
-      // × width/2 (400) — zone centre normalized (0.3, 0.4).
-      final ivTopLeft =
-          tester.getTopLeft(find.byType(InteractiveViewer));
-      await tester.tapAt(ivTopLeft + const Offset(0.3 * 800, 0.4 * 400));
+      // Tap the centre of the zone: the drawing (aspect 2) is centred
+      // inside the viewer viewport — compute its fitted rect.
+      final draw = _fittedRect(tester, _plan.aspectRatio);
+      await tester.tapAt(draw.topLeft +
+          Offset(0.3 * draw.width, 0.4 * draw.height));
       await tester.pump();
       expect(opened, 0); // never jumps on a single tap
       // Floating selection card: title + progress + action hint —
@@ -128,7 +141,7 @@ void main() {
     });
 
     testWidgets(
-        'opens cover-fitted; zoom clamps to [1.0, 4.0]; reset re-fits',
+        'opens fitted whole; zoom clamps to [1.0, 4.0]; reset re-fits',
         (tester) async {
       await tester.pumpWidget(_wrap(
         InteractivePlanView<String>(
@@ -147,11 +160,9 @@ void main() {
           .value
           .getMaxScaleOnAxis();
 
-      // Cover-fit on open: plan is 200×100 (aspect 2) so the canvas is
-      // a short strip inside the taller viewport — the viewer opens
-      // zoomed to fill it rather than showing the drawing small.
-      final coverFit = scale();
-      expect(coverFit, greaterThan(1.0));
+      // Fit-to-viewport on open: the whole drawing is visible at the
+      // identity transform — the layout does the fitting, not zoom.
+      expect(scale(), 1.0);
 
       // Zoom in past the cap — clamps at 4.0.
       for (var i = 0; i < 8; i++) {
@@ -167,10 +178,70 @@ void main() {
       }
       expect(scale(), 1.0);
 
-      // Reset returns to the cover-fit opening scale, not identity.
+      // Reset returns to the fitted identity transform.
       await tester.tap(find.bySemanticsLabel('Reset view'));
       await tester.pump();
-      expect(scale(), closeTo(coverFit, 0.001));
+      expect(scale(), 1.0);
+    });
+
+    testWidgets(
+        'fills the full viewport height when the plan is taller '
+        'than it is wide', (tester) async {
+      const tallPlan = VisualPlanModel(
+        id: 'plan2',
+        name: 'Tower Elevation',
+        level: 'SITE',
+        contentHash:
+            'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb',
+        width: 100,
+        height: 200,
+        mimeType: 'image/png',
+        contentUrl: '/api/mobile/v1/plans/plan2/content',
+      );
+      await tester.pumpWidget(_wrap(
+        InteractivePlanView<String>(
+          plan: tallPlan,
+          image: MemoryImage(_png),
+          zones: [_zone('A', _rect(0.1, 0.1, 0.5, 0.5))],
+          childNoun: 'Wing',
+          onOpen: (_, __) {},
+        ),
+      ));
+      await tester.pump();
+      // Portrait drawing → height-constrained fit touches the top and
+      // bottom of the viewport.
+      final draw = _fittedRect(tester, tallPlan.aspectRatio);
+      final iv = tester.getRect(find.byType(InteractiveViewer));
+      expect(draw.top, closeTo(iv.top, 0.5));
+      expect(draw.bottom, closeTo(iv.bottom, 0.5));
+    });
+
+    testWidgets(
+        'rotate button opens landscape page; exit restores',
+        (tester) async {
+      await tester.pumpWidget(_wrap(
+        InteractivePlanView<String>(
+          plan: _plan,
+          image: MemoryImage(_png),
+          zones: [_zone('A', _rect(0.1, 0.1, 0.5, 0.5))],
+          childNoun: 'Wing',
+          onOpen: (_, __) {},
+        ),
+      ));
+      await tester.pump();
+
+      await tester.tap(find.bySemanticsLabel('Rotate to landscape'));
+      await tester.pump();
+      await tester.pump();
+      expect(find.text('Exit Landscape'), findsOneWidget);
+      // The portrait route stays in the stack under the dialog.
+      expect(find.byType(InteractiveViewer), findsWidgets);
+
+      await tester.tap(find.text('Exit Landscape'));
+      await tester.pump();
+      await tester.pump();
+      expect(find.text('Exit Landscape'), findsNothing);
+      expect(find.byType(InteractiveViewer), findsOneWidget);
     });
 
     testWidgets('unmapped children show the safety chip',
@@ -368,11 +439,10 @@ void main() {
           find.text('Tap a room on the layout to see its checklist'),
           findsOneWidget);
 
-      // Tap the room zone centre.
-      final ivTopLeft =
-          tester.getTopLeft(find.byType(InteractiveViewer));
-      await tester.tapAt(
-          ivTopLeft + const Offset(0.3 * 800, 0.4 * 400));
+      // Tap the room zone centre (drawing centred in the viewport).
+      final draw = _fittedRect(tester, _plan.aspectRatio);
+      await tester.tapAt(draw.topLeft +
+          Offset(0.3 * draw.width, 0.4 * draw.height));
       await tester.pump();
       await tester.pump();
 
@@ -393,6 +463,58 @@ void main() {
       expect(
           find.text('Tap a room on the layout to see its checklist'),
           findsOneWidget);
+    });
+
+    testWidgets(
+        'landscape surface → side-by-side layout + checklist',
+        (tester) async {
+      tester.view.physicalSize = const Size(900, 420);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(() {
+        tester.view.resetPhysicalSize();
+        tester.view.resetDevicePixelRatio();
+      });
+      late File f;
+      await tester.runAsync(() async {
+        final dir = await Directory.systemTemp.createTemp('flatls');
+        f = File('${dir.path}/${'c' * 64}.bin');
+        await f.writeAsBytes(_png);
+      });
+      await tester.pumpWidget(_wrap(
+        FlatPlanRoomsView(
+          plan: _plan,
+          zones: [
+            PlanZoneItem<dynamic>(
+                value: room,
+                label: room.roomName,
+                hotspot: _rect(0.05, 0.05, 0.55, 0.75),
+                progress: _progress),
+          ],
+          flatId: 'flat1',
+          canUpdate: true,
+          context_: const HierarchyContext(),
+          onOpenRoom: (_) {},
+        ),
+        overrides: [
+          planImageFileProvider.overrideWith((ref, plan) async => f),
+          roomDetailProvider.overrideWith((ref, id) async => detail),
+          photosProvider.overrideWith((ref, key) async => []),
+          activityOpsProvider.overrideWith((ref, id) async => []),
+        ],
+      ));
+      await tester.pump();
+      await tester.pump();
+
+      // Tap the room zone — the checklist docks beside the plan.
+      final draw = _fittedRect(tester, _plan.aspectRatio);
+      await tester.tapAt(draw.topLeft +
+          Offset(0.3 * draw.width, 0.4 * draw.height));
+      await tester.pump();
+      await tester.pump();
+
+      expect(
+          find.textContaining('Kitchen Activities'), findsOneWidget);
+      expect(find.byType(InteractiveViewer), findsOneWidget);
     });
   });
 }

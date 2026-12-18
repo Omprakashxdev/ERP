@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/api/api_client.dart';
@@ -33,6 +34,7 @@ class FlatPlanRoomsView extends ConsumerStatefulWidget {
     required this.canUpdate,
     required this.context_,
     required this.onOpenRoom,
+    this.inFullscreen = false,
   });
 
   final VisualPlanModel plan;
@@ -43,6 +45,10 @@ class FlatPlanRoomsView extends ConsumerStatefulWidget {
 
   /// "Full Room Screen →" — pushes the existing room detail route.
   final void Function(PlanZoneItem<dynamic> zone) onOpenRoom;
+
+  /// True while hosted inside the landscape full-screen page — the
+  /// rotate button then exits instead of pushing another page.
+  final bool inFullscreen;
 
   @override
   ConsumerState<FlatPlanRoomsView> createState() =>
@@ -89,47 +95,58 @@ class _FlatPlanRoomsViewState extends ConsumerState<FlatPlanRoomsView> {
             );
           }
           final zone = _zone;
-          return Column(children: [
-            // ── top: flat layout (full height until a room is picked) ──
-            Expanded(
-              flex: zone == null ? 100 : 44,
-              child: InteractivePlanView<dynamic>(
-                plan: widget.plan,
-                image: FileImage(f),
-                zones: widget.zones,
-                childNoun: 'Room',
-                selectedIndex: _selected,
-                onSelected: (i) =>
-                    setState(() { _selected = i; _selectedActivityId = null; }),
-                onOpen: (_, z) => widget.onOpenRoom(z),
-                selectionFooter: (z) => z == null
-                    ? Container(
-                        width: double.infinity,
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 16, vertical: 12),
-                        decoration: BoxDecoration(
-                          color: Colors.white,
-                          borderRadius: BorderRadius.circular(14),
-                          border:
-                              Border.all(color: AppColors.hairline),
+          final landscape = MediaQuery.orientationOf(context) ==
+              Orientation.landscape;
+          final planView = InteractivePlanView<dynamic>(
+            plan: widget.plan,
+            image: FileImage(f),
+            zones: widget.zones,
+            childNoun: 'Room',
+            selectedIndex: _selected,
+            onSelected: (i) =>
+                setState(() { _selected = i; _selectedActivityId = null; }),
+            onOpen: (_, z) => widget.onOpenRoom(z),
+            isFullscreen: widget.inFullscreen,
+            onFullscreen: widget.inFullscreen
+                ? () => Navigator.of(context).maybePop()
+                : () => Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                        fullscreenDialog: true,
+                        builder: (_) => _FlatLandscapePage(
+                          plan: widget.plan,
+                          zones: widget.zones,
+                          flatId: widget.flatId,
+                          canUpdate: widget.canUpdate,
+                          context_: widget.context_,
+                          onOpenRoom: widget.onOpenRoom,
                         ),
-                        child: const Text(
-                          'Tap a room on the layout to see its checklist',
-                          textAlign: TextAlign.center,
-                          style: TextStyle(
-                              fontSize: 14,
-                              fontWeight: FontWeight.w600,
-                              color: AppColors.muted),
-                        ),
-                      )
-                    : const SizedBox.shrink(),
-              ),
-            ),
-            // ── bottom: inline room checklist sheet ──
-            if (zone != null)
-              Expanded(
-                flex: 56,
-                child: _RoomChecklistSheet(
+                      ),
+                    ),
+            selectionFooter: (z) => z == null
+                ? Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.symmetric(
+                        horizontal: 16, vertical: 12),
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      borderRadius: BorderRadius.circular(14),
+                      border:
+                          Border.all(color: AppColors.hairline),
+                    ),
+                    child: const Text(
+                      'Tap a room on the layout to see its checklist',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w600,
+                          color: AppColors.muted),
+                    ),
+                  )
+                : const SizedBox.shrink(),
+          );
+          final sheet = zone == null
+              ? null
+              : _RoomChecklistSheet(
                   key: ValueKey(_room!.id),
                   zone: zone,
                   room: _room!,
@@ -142,8 +159,25 @@ class _FlatPlanRoomsViewState extends ConsumerState<FlatPlanRoomsView> {
                   onClose: () =>
                       setState(() { _selected = null; _selectedActivityId = null; }),
                   onOpenRoom: () => widget.onOpenRoom(zone),
-                ),
-              )
+                  sideBySide: landscape,
+                );
+          // ── landscape: flat layout left (~55%) | checklist right (~45%) ──
+          if (landscape) {
+            return Row(children: [
+              Expanded(
+                  flex: sheet == null ? 100 : 55, child: planView),
+              if (sheet != null) ...[
+                const SizedBox(width: 10),
+                Expanded(flex: 45, child: sheet),
+              ],
+            ]);
+          }
+          return Column(children: [
+            // ── top: flat layout (full height until a room is picked) ──
+            Expanded(flex: zone == null ? 100 : 44, child: planView),
+            // ── bottom: inline room checklist sheet ──
+            if (sheet != null)
+              Expanded(flex: 56, child: sheet)
             else
               const SizedBox(height: 16),
           ]);
@@ -166,6 +200,7 @@ class _RoomChecklistSheet extends ConsumerWidget {
     required this.onSelectActivity,
     required this.onClose,
     required this.onOpenRoom,
+    this.sideBySide = false,
   });
 
   final PlanZoneItem<dynamic> zone;
@@ -178,6 +213,9 @@ class _RoomChecklistSheet extends ConsumerWidget {
   final VoidCallback onClose;
   final VoidCallback onOpenRoom;
 
+  /// Landscape split: panel sits beside the layout, not under it.
+  final bool sideBySide;
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final detail = ref.watch(roomDetailProvider(room.id));
@@ -185,11 +223,14 @@ class _RoomChecklistSheet extends ConsumerWidget {
     final canEdit = detail.valueOrNull?.canUpdate ?? canUpdate;
 
     return Container(
-      margin: const EdgeInsets.only(top: 10),
+      margin: sideBySide
+          ? const EdgeInsets.symmetric(vertical: 8)
+          : const EdgeInsets.only(top: 10),
       decoration: BoxDecoration(
         color: Colors.white,
-        borderRadius:
-            const BorderRadius.vertical(top: Radius.circular(20)),
+        borderRadius: sideBySide
+            ? BorderRadius.circular(20)
+            : const BorderRadius.vertical(top: Radius.circular(20)),
         border: Border.all(color: AppColors.hairline),
         boxShadow: const [
           BoxShadow(color: Colors.black26, blurRadius: 10),
@@ -546,6 +587,113 @@ class _ActivityThumb extends ConsumerWidget {
           data: (b) => Image.memory(b,
               fit: BoxFit.cover, gaplessPlayback: true),
         ),
+      ),
+    );
+  }
+}
+
+/// Landscape full-screen host for the flat layout + room checklist —
+/// forces landscape orientation (even with system auto-rotate off),
+/// restores portrait on pop, and docks the checklist beside the plan.
+class _FlatLandscapePage extends StatefulWidget {
+  const _FlatLandscapePage({
+    required this.plan,
+    required this.zones,
+    required this.flatId,
+    required this.canUpdate,
+    required this.context_,
+    required this.onOpenRoom,
+  });
+
+  final VisualPlanModel plan;
+  final List<PlanZoneItem<dynamic>> zones;
+  final String flatId;
+  final bool canUpdate;
+  final HierarchyContext context_;
+  final void Function(PlanZoneItem<dynamic> zone) onOpenRoom;
+
+  @override
+  State<_FlatLandscapePage> createState() => _FlatLandscapePageState();
+}
+
+class _FlatLandscapePageState extends State<_FlatLandscapePage> {
+  @override
+  void initState() {
+    super.initState();
+    SystemChrome.setPreferredOrientations(const [
+      DeviceOrientation.landscapeLeft,
+      DeviceOrientation.landscapeRight,
+    ]);
+    SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
+  }
+
+  @override
+  void dispose() {
+    SystemChrome.setPreferredOrientations(
+        const [DeviceOrientation.portraitUp]);
+    SystemChrome.setEnabledSystemUIMode(SystemUiMode.manual,
+        overlays: SystemUiOverlay.values);
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: const Color(0xFFF1F5F9),
+      body: SafeArea(
+        child: Stack(children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(10, 8, 10, 8),
+            child: FlatPlanRoomsView(
+              plan: widget.plan,
+              zones: widget.zones,
+              flatId: widget.flatId,
+              canUpdate: widget.canUpdate,
+              context_: widget.context_,
+              inFullscreen: true,
+              // Deeper room screens are portrait-optimised — exit
+              // landscape first, then navigate.
+              onOpenRoom: (z) {
+                Navigator.of(context).pop();
+                widget.onOpenRoom(z);
+              },
+            ),
+          ),
+          Positioned(
+            top: 12,
+            left: 12,
+            child: Semantics(
+              button: true,
+              label: 'Exit Landscape',
+              child: Material(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(24),
+                elevation: 4,
+                shadowColor: Colors.black38,
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(24),
+                  onTap: () => Navigator.of(context).pop(),
+                  child: const Padding(
+                    padding: EdgeInsets.symmetric(
+                        horizontal: 14, vertical: 11),
+                    child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(Icons.arrow_back,
+                              size: 22, color: AppColors.ink),
+                          SizedBox(width: 6),
+                          Text('Exit Landscape',
+                              style: TextStyle(
+                                  fontSize: 14,
+                                  fontWeight: FontWeight.w800,
+                                  color: AppColors.ink)),
+                        ]),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ]),
       ),
     );
   }

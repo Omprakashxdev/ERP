@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../../core/models/models.dart';
 import '../../core/models/plan_models.dart';
@@ -192,6 +193,9 @@ class InteractivePlanView<T> extends StatefulWidget {
     this.selectedIndex,
     this.onSelected,
     this.selectionFooter,
+    this.floatingFooter,
+    this.onFullscreen,
+    this.isFullscreen = false,
   });
 
   final VisualPlanModel plan;
@@ -210,6 +214,20 @@ class InteractivePlanView<T> extends StatefulWidget {
   /// `SizedBox.shrink()` to render nothing under the canvas.
   final Widget Function(PlanZoneItem<T>? zone)? selectionFooter;
 
+  /// When set, the selection UI floats over the canvas (top-right dock)
+  /// instead of consuming vertical layout space — used by the
+  /// landscape full-screen mode where map height is precious.
+  final Widget Function(PlanZoneItem<T>? zone)? floatingFooter;
+
+  /// Overrides the rotate/full-screen button action. Null pushes the
+  /// built-in landscape page; the flat screen supplies its own page so
+  /// the room checklist can share the landscape layout.
+  final VoidCallback? onFullscreen;
+
+  /// True while rendering inside the landscape page — flips the rotate
+  /// button to an "exit" affordance.
+  final bool isFullscreen;
+
   @override
   State<InteractivePlanView<T>> createState() =>
       _InteractivePlanViewState<T>();
@@ -218,9 +236,6 @@ class InteractivePlanView<T> extends StatefulWidget {
 class _InteractivePlanViewState<T> extends State<InteractivePlanView<T>> {
   final TransformationController _controller = TransformationController();
   int? _selected;
-  bool _didInitialFit = false;
-  double _fitScale = 1.0;
-  Size? _fitViewport;
 
   static const _minScale = 1.0;
   static const _maxScale = 4.0;
@@ -231,24 +246,27 @@ class _InteractivePlanViewState<T> extends State<InteractivePlanView<T>> {
     super.dispose();
   }
 
-  /// Fit-to-fill: a landscape drawing in a portrait viewport would
-  /// render as a small centre strip — scale it up so it covers the
-  /// viewport height and let the user pan horizontally (map-style).
-  /// Portrait drawings keep the natural fit-width scale of 1.
-  void _applyCoverFit() {
-    final s = _fitScale;
-    final v = _fitViewport;
-    if (v == null || s <= 1.0) {
-      _controller.value = Matrix4.identity();
-      return;
+  /// Fit-to-viewport ("contain"): the whole drawing is laid out inside
+  /// a centred rect that touches the tighter viewport edge, so nothing
+  /// is ever clipped and no transform bookkeeping is needed — identity
+  /// always means "perfectly fitted". Rotation / resize just relayouts.
+  Rect _fitRect(Size viewport, double aspect) {
+    var w = viewport.width;
+    var h = w / aspect;
+    if (h > viewport.height) {
+      h = viewport.height;
+      w = h * aspect;
     }
-    final dx = v.width * (1 - s) / 2; // canvasW == viewport width
-    _controller.value = Matrix4.identity()
-      ..translateByDouble(dx, 0, 0, 1)
-      ..scaleByDouble(s, s, 1, 1);
+    return Rect.fromCenter(
+        center: viewport.center(Offset.zero), width: w, height: h);
   }
 
-  void _openFullscreen() {
+  void _onFullscreenPressed() {
+    final custom = widget.onFullscreen;
+    if (custom != null) {
+      custom();
+      return;
+    }
     Navigator.of(context).push(MaterialPageRoute<void>(
       fullscreenDialog: true,
       builder: (_) => _FullscreenPlanPage<T>(view: widget),
@@ -296,19 +314,9 @@ class _InteractivePlanViewState<T> extends State<InteractivePlanView<T>> {
       // ── canvas ──
       Expanded(
         child: LayoutBuilder(builder: (context, constraints) {
-          final canvasW = constraints.maxWidth;
-          final canvasH = canvasW / aspect;
-          final viewport = Size(canvasW, constraints.maxHeight);
-          // First layout → open already zoomed so the drawing fills the
-          // viewport instead of floating as a small strip.
-          if (!_didInitialFit && canvasH.isFinite) {
-            _didInitialFit = true;
-            _fitViewport = viewport;
-            _fitScale =
-                (viewport.height / canvasH).clamp(_minScale, _maxScale);
-            WidgetsBinding.instance
-                .addPostFrameCallback((_) => _applyCoverFit());
-          }
+          final viewport = Size(
+              constraints.maxWidth, constraints.maxHeight);
+          final draw = _fitRect(viewport, aspect);
           return Stack(children: [
             ClipRRect(
               borderRadius: BorderRadius.circular(14),
@@ -318,32 +326,45 @@ class _InteractivePlanViewState<T> extends State<InteractivePlanView<T>> {
                   transformationController: _controller,
                   minScale: _minScale,
                   maxScale: _maxScale,
-                  child: GestureDetector(
-                    behavior: HitTestBehavior.opaque,
-                    onTapUp: (d) =>
-                        _onTapUp(d, Size(canvasW, canvasH)),
-                    child: SizedBox(
-                      width: canvasW,
-                      height: canvasH,
-                      child: Stack(children: [
-                        Positioned.fill(
-                          child: Image(image: widget.image, fit: BoxFit.fill),
-                        ),
-                        Positioned.fill(
-                          child: CustomPaint(
-                            painter: _HotspotPainter(
-                              zones: widget.zones,
-                              selectedIndex: selIdx,
+                  clipBehavior: Clip.hardEdge,
+                  // The child IS the whole viewport — the drawing sits
+                  // centred inside it at its fitted rect, so zooming and
+                  // panning can use every pixel of the screen.
+                  child: SizedBox(
+                    width: viewport.width,
+                    height: viewport.height,
+                    child: Center(
+                      child: GestureDetector(
+                        behavior: HitTestBehavior.opaque,
+                        onTapUp: (d) => _onTapUp(d, draw.size),
+                        child: SizedBox(
+                          width: draw.width,
+                          height: draw.height,
+                          child: Stack(children: [
+                            Positioned.fill(
+                              child: Image(
+                                  image: widget.image,
+                                  fit: BoxFit.fill),
                             ),
-                          ),
+                            Positioned.fill(
+                              child: CustomPaint(
+                                painter: _HotspotPainter(
+                                  zones: widget.zones,
+                                  selectedIndex: selIdx,
+                                ),
+                              ),
+                            ),
+                            // Pill labels — always above fills, never
+                            // distorted by the image aspect ratio.
+                            for (var i = 0;
+                                i < widget.zones.length;
+                                i++)
+                              if (widget.zones[i].hotspot != null)
+                                _pill(widget.zones[i], i == selIdx,
+                                    draw.width, draw.height),
+                          ]),
                         ),
-                        // Pill labels — always above fills, never
-                        // distorted by the image aspect ratio.
-                        for (var i = 0; i < widget.zones.length; i++)
-                          if (widget.zones[i].hotspot != null)
-                            _pill(widget.zones[i], i == selIdx, canvasW,
-                                canvasH),
-                      ]),
+                      ),
                     ),
                   ),
                 ),
@@ -355,9 +376,14 @@ class _InteractivePlanViewState<T> extends State<InteractivePlanView<T>> {
               bottom: 10,
               child: Column(children: [
                 _zoomBtn(
-                  icon: Icons.fullscreen,
-                  label: 'Open full screen',
-                  onTap: _openFullscreen,
+                  icon: widget.isFullscreen
+                      ? Icons.fullscreen_exit
+                      : Icons.screen_rotation,
+                  label: widget.isFullscreen
+                      ? 'Exit full screen'
+                      : 'Rotate to landscape',
+                  text: widget.isFullscreen ? 'Exit' : 'Rotate',
+                  onTap: _onFullscreenPressed,
                 ),
                 const SizedBox(height: 8),
                 _zoomBtn(
@@ -376,7 +402,8 @@ class _InteractivePlanViewState<T> extends State<InteractivePlanView<T>> {
                   icon: Icons.fit_screen,
                   label: 'Reset view',
                   text: 'Reset',
-                  onTap: () => setState(_applyCoverFit),
+                  onTap: () => setState(
+                      () => _controller.value = Matrix4.identity()),
                 ),
               ]),
             ),
@@ -386,6 +413,16 @@ class _InteractivePlanViewState<T> extends State<InteractivePlanView<T>> {
               bottom: 10,
               child: _LegendStrip(),
             ),
+            // ── floating selection card (landscape mode) ──
+            if (widget.floatingFooter != null)
+              Positioned(
+                top: 10,
+                right: 72,
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 320),
+                  child: widget.floatingFooter!(selected),
+                ),
+              ),
             // ── unmapped-children safety chip ──
             if (_unmappedCount > 0 && widget.onSwitchToList != null)
               Positioned(
@@ -416,7 +453,9 @@ class _InteractivePlanViewState<T> extends State<InteractivePlanView<T>> {
       ),
       const SizedBox(height: 10),
       // ── two-step bottom card (or parent-provided footer) ──
-      widget.selectionFooter != null
+      widget.floatingFooter != null
+          ? const SizedBox.shrink()
+          : widget.selectionFooter != null
           ? widget.selectionFooter!(selected)
           : selected == null
               ? Container(
@@ -761,59 +800,122 @@ class _HotspotPainter<T> extends CustomPainter {
       old.selectedIndex != selectedIndex || old.zones != zones;
 }
 
-/// Full-screen plan route — reuses the same [InteractivePlanView] so
-/// rotating the phone gives a true landscape canvas. Presented as a
-/// fullscreen dialog with a single close button.
-class _FullscreenPlanPage<T> extends StatelessWidget {
+/// Full-screen landscape plan route — forces the device to landscape
+/// (works even with system auto-rotate off), hides the app chrome so
+/// the drawing fills ~90% of the screen, and always restores portrait
+/// when the route leaves the stack.
+class _FullscreenPlanPage<T> extends StatefulWidget {
   const _FullscreenPlanPage({required this.view});
 
   final InteractivePlanView<T> view;
 
   @override
+  State<_FullscreenPlanPage<T>> createState() =>
+      _FullscreenPlanPageState<T>();
+}
+
+class _FullscreenPlanPageState<T>
+    extends State<_FullscreenPlanPage<T>> {
+  @override
+  void initState() {
+    super.initState();
+    SystemChrome.setPreferredOrientations(const [
+      DeviceOrientation.landscapeLeft,
+      DeviceOrientation.landscapeRight,
+    ]);
+    SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
+  }
+
+  @override
+  void dispose() {
+    // Safety guard: the app can never get stuck in landscape, even if
+    // the route is popped by the system back button or a parent.
+    SystemChrome.setPreferredOrientations(
+        const [DeviceOrientation.portraitUp]);
+    SystemChrome.setEnabledSystemUIMode(SystemUiMode.manual,
+        overlays: SystemUiOverlay.values);
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final view = widget.view;
     return Scaffold(
       backgroundColor: Colors.white,
       body: SafeArea(
         child: Stack(children: [
           Padding(
-            padding: const EdgeInsets.all(10),
+            padding: const EdgeInsets.all(8),
             child: InteractivePlanView<T>(
               plan: view.plan,
               image: view.image,
               zones: view.zones,
-              onOpen: view.onOpen,
               childNoun: view.childNoun,
               onSwitchToList: view.onSwitchToList,
               selectedIndex: view.selectedIndex,
               onSelected: view.onSelected,
-              selectionFooter: view.selectionFooter,
+              isFullscreen: true,
+              onFullscreen: () => Navigator.of(context).pop(),
+              // Opening a child exits landscape first — the deeper
+              // screens are portrait-optimised.
+              onOpen: (v, z) {
+                Navigator.of(context).pop();
+                view.onOpen(v, z);
+              },
+              floatingFooter: (zone) => zone == null
+                  ? const SizedBox.shrink()
+                  : _ZoneCard<T>(
+                      zone: zone,
+                      childNoun: view.childNoun,
+                      onOpen: () {
+                        Navigator.of(context).pop();
+                        view.onOpen(zone.value, zone);
+                      },
+                    ),
             ),
           ),
-          Positioned(
-            top: 14,
-            right: 14,
-            child: Semantics(
-              button: true,
-              label: 'Close full screen',
-              child: InkWell(
-                onTap: () => Navigator.of(context).pop(),
-                child: Container(
-                  width: 44,
-                  height: 44,
-                  decoration: const BoxDecoration(
-                    color: Colors.white,
-                    shape: BoxShape.circle,
-                    boxShadow: [
-                      BoxShadow(color: Colors.black38, blurRadius: 6)
-                    ],
-                  ),
-                  child: const Icon(Icons.close,
-                      size: 26, color: AppColors.ink),
-                ),
-              ),
-            ),
+          const Positioned(
+            top: 12,
+            left: 12,
+            child: _ExitLandscapePill(),
           ),
         ]),
+      ),
+    );
+  }
+}
+
+/// Top-left "← Exit Landscape" pill — 48dp, high contrast.
+class _ExitLandscapePill extends StatelessWidget {
+  const _ExitLandscapePill();
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      button: true,
+      label: 'Exit Landscape',
+      child: Material(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(24),
+        elevation: 4,
+        shadowColor: Colors.black38,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(24),
+          onTap: () => Navigator.of(context).pop(),
+          child: const Padding(
+            padding:
+                EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+            child: Row(mainAxisSize: MainAxisSize.min, children: [
+              Icon(Icons.arrow_back, size: 22, color: AppColors.ink),
+              SizedBox(width: 6),
+              Text('Exit Landscape',
+                  style: TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w800,
+                      color: AppColors.ink)),
+            ]),
+          ),
+        ),
       ),
     );
   }
