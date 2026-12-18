@@ -50,6 +50,7 @@ import {
 } from "@/lib/visual-plan-geometry";
 import { withBasePath } from "@/lib/base-path";
 import {
+  ArrowRight,
   BoxSelect,
   CheckCircle2,
   Check,
@@ -79,6 +80,19 @@ const CHILD_NOUN: Record<ChildType, string> = {
   FLOOR: "Floor",
   FLAT: "Flat",
   ROOM: "Room",
+};
+
+const CHILD_ROUTE: Record<ChildType, string> = {
+  WING: "wings",
+  FLOOR: "floors",
+  FLAT: "flats",
+  ROOM: "rooms",
+};
+
+const NEXT_NOUN: Partial<Record<ChildType, string>> = {
+  WING: "floors",
+  FLOOR: "flats",
+  FLAT: "rooms",
 };
 
 const LEVEL_LABELS: Record<ParentType, string> = {
@@ -762,6 +776,14 @@ export function VisualPlanMapper(props: VisualPlanMapperProps) {
                     }}
                   />
                 </div>
+                {children.length > 0 &&
+                  mappedCount === children.length &&
+                  NEXT_NOUN[childType] && (
+                    <p className="mt-2 text-[13px] font-medium text-emerald-700">
+                      All {childNoun.toLowerCase()}s mapped — open each one below
+                      to map its {NEXT_NOUN[childType]}.
+                    </p>
+                  )}
               </div>
               <div className="max-h-[560px] flex-1 overflow-y-auto">
                 {children.map((c) => (
@@ -800,6 +822,23 @@ export function VisualPlanMapper(props: VisualPlanMapperProps) {
                         Not Mapped
                       </Badge>
                     )}
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="ghost"
+                      title={`Open ${c.label} — map its ${NEXT_NOUN[childType] ?? "details"} there`}
+                      className="h-8 shrink-0 gap-1 px-2.5 text-xs font-semibold text-blue-700 hover:bg-blue-50 hover:text-blue-800"
+                      onClick={() =>
+                        router.push(
+                          `/dashboard/progress-app/${CHILD_ROUTE[childType]}/${c.id}`
+                        )
+                      }
+                    >
+                      {NEXT_NOUN[childType]
+                        ? `Map ${NEXT_NOUN[childType]}`
+                        : "Open"}
+                      <ArrowRight className="h-3.5 w-3.5" />
+                    </Button>
                     {canManage && c.hotspot && (
                       <div className="flex shrink-0 gap-1.5">
                         <Button
