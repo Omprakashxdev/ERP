@@ -94,3 +94,19 @@ export function isMeaningfulDrag(a: PlanPoint, b: PlanPoint): boolean {
 export function pointsToSvg(points: PlanPoint[]): string {
   return points.map(([x, y]) => `${x},${y}`).join(" ");
 }
+
+/** Ray-cast point-in-polygon test on normalized coordinates. */
+export function pointInPolygon(pt: PlanPoint, polygon: PlanPoint[]): boolean {
+  let inside = false;
+  for (let i = 0, j = polygon.length - 1; i < polygon.length; j = i++) {
+    const [xi, yi] = polygon[i];
+    const [xj, yj] = polygon[j];
+    if (
+      yi > pt[1] !== yj > pt[1] &&
+      pt[0] < ((xj - xi) * (pt[1] - yi)) / (yj - yi) + xi
+    ) {
+      inside = !inside;
+    }
+  }
+  return inside;
+}

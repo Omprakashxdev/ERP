@@ -42,6 +42,7 @@ import {
 import {
   isMeaningfulDrag,
   PlanPoint,
+  pointInPolygon,
   pointsToSvg,
   pointerToNormalized,
   polygonCentroid,
@@ -197,6 +198,15 @@ export function VisualPlanMapper(props: VisualPlanMapperProps) {
   const svgWrapRef = useRef<HTMLDivElement>(null);
   const [dragStart, setDragStart] = useState<PlanPoint | null>(null);
   const [dragNow, setDragNow] = useState<PlanPoint | null>(null);
+  // Drag-to-move gesture on an existing zone: orig points + grab point,
+  // preview points translate live, saved on release.
+  const [move, setMove] = useState<{
+    childId: string;
+    orig: PlanPoint[];
+    points: PlanPoint[];
+    grab: PlanPoint;
+    moved: boolean;
+  } | null>(null);
   const [polyPoints, setPolyPoints] = useState<PlanPoint[]>([]);
   const [cursor, setCursor] = useState<PlanPoint | null>(null);
 
@@ -288,7 +298,11 @@ export function VisualPlanMapper(props: VisualPlanMapperProps) {
           hotspot: pendingGeom && zoneMapped ? pendingGeom : null,
         },
       ]);
-      setSelectedId(newId);
+      // Keep the new child selected only when it still needs a zone
+      // (created via "+Add"); after a create-and-map, deselect so the
+      // next drawn box creates the next child instead of redrawing this
+      // one — that's what felt like fighting the green/blue states.
+      setSelectedId(zoneMapped ? null : newId);
       setPendingGeom(null);
       toast.success(
         zoneMapped
@@ -340,10 +354,27 @@ export function VisualPlanMapper(props: VisualPlanMapperProps) {
       setPolyPoints((pts) => [...pts, norm(e)]);
       return;
     }
+    // Pressing inside an existing zone starts a move gesture instead of
+    // drawing a new box — drag repositions it, a plain click selects it.
+    const pt = norm(e);
+    const hit = [...children]
+      .reverse()
+      .find((c) => c.hotspot && pointInPolygon(pt, c.hotspot.points));
+    if (hit?.hotspot) {
+      setSelectedId(hit.id);
+      setMove({
+        childId: hit.id,
+        orig: hit.hotspot.points,
+        points: hit.hotspot.points,
+        grab: pt,
+        moved: false,
+      });
+      (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+      return;
+    }
     // Record the drag even when every child is mapped — on release the
     // create dialog lets the user add a new child for this exact zone.
     if (selectedChild == null && firstUnmapped) setSelectedId(firstUnmapped.id);
-    const pt = norm(e);
     setDragStart(pt);
     setDragNow(pt);
     (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
@@ -354,10 +385,41 @@ export function VisualPlanMapper(props: VisualPlanMapperProps) {
       setCursor(norm(e));
       return;
     }
+    if (move) {
+      const pt = norm(e);
+      let dx = pt[0] - move.grab[0];
+      let dy = pt[1] - move.grab[1];
+      // Keep the whole shape inside the drawing — clamp the translation,
+      // not the individual points (clamping points would deform it).
+      const xs = move.orig.map((p) => p[0]);
+      const ys = move.orig.map((p) => p[1]);
+      dx = Math.min(Math.max(dx, -Math.min(...xs)), 1 - Math.max(...xs));
+      dy = Math.min(Math.max(dy, -Math.min(...ys)), 1 - Math.max(...ys));
+      setMove({
+        ...move,
+        points: move.orig.map(([x, y]) => [x + dx, y + dy]),
+        moved: move.moved || Math.abs(dx) + Math.abs(dy) > 0.002,
+      });
+      return;
+    }
     if (dragStart) setDragNow(norm(e));
   }
 
   function onPointerUp(e: React.PointerEvent<HTMLDivElement>) {
+    if (move) {
+      const m = move;
+      setMove(null);
+      const child = children.find((c) => c.id === m.childId);
+      if (child?.hotspot && m.moved) {
+        void saveZone(
+          child,
+          child.hotspot.shape,
+          m.points,
+          polygonCentroid(m.points)
+        );
+      }
+      return;
+    }
     if (mode !== "box" || !dragStart) return;
     const end = norm(e);
     setDragStart(null);
@@ -689,7 +751,11 @@ export function VisualPlanMapper(props: VisualPlanMapperProps) {
                         c.hotspot ? (
                           <polygon
                             key={c.id}
-                            points={pointsToSvg(c.hotspot.points)}
+                            points={pointsToSvg(
+                              move?.childId === c.id
+                                ? move.points
+                                : c.hotspot.points
+                            )}
                             fill={
                               c.id === selectedId ? ZONE_ACTIVE_FILL : ZONE_FILL
                             }
@@ -700,7 +766,7 @@ export function VisualPlanMapper(props: VisualPlanMapperProps) {
                             }
                             strokeWidth={c.id === selectedId ? 0.004 : 0.002}
                             strokeLinejoin="round"
-                            style={{ cursor: "pointer", pointerEvents: "auto" }}
+                            style={{ cursor: "move", pointerEvents: "auto" }}
                             onClick={() => setSelectedId(c.id)}
                           />
                         ) : null
@@ -748,8 +814,16 @@ export function VisualPlanMapper(props: VisualPlanMapperProps) {
                                 : "bg-white/95 text-blue-800 ring-1 ring-blue-300"
                             }`}
                             style={{
-                              left: `${c.hotspot.labelAnchor[0] * 100}%`,
-                              top: `${c.hotspot.labelAnchor[1] * 100}%`,
+                              left: `${
+                                (move?.childId === c.id
+                                  ? polygonCentroid(move.points)
+                                  : c.hotspot.labelAnchor)[0] * 100
+                              }%`,
+                              top: `${
+                                (move?.childId === c.id
+                                  ? polygonCentroid(move.points)
+                                  : c.hotspot.labelAnchor)[1] * 100
+                              }%`,
                             }}
                           >
                             {c.label}
