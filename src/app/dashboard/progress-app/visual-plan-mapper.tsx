@@ -157,6 +157,14 @@ export function VisualPlanMapper(props: VisualPlanMapperProps) {
       setPlanChoice(plan?.id ?? "");
     }
   }, [planOptions, planChoice, plan?.id]);
+
+  // Radix only learns an item's text after the dropdown mounts once, so a
+  // fresh page renders the raw plan id in the trigger — pass the label
+  // explicitly to keep a name visible at all times.
+  const selectedPlan = planOptions.find((p) => p.id === planChoice);
+  const selectedPlanLabel = selectedPlan
+    ? `${selectedPlan.name} (${selectedPlan.width}×${selectedPlan.height})`
+    : undefined;
   const [applying, setApplying] = useState(false);
   const [busy, setBusy] = useState(false);
   const [banner, setBanner] = useState<string | null>(null);
@@ -421,7 +429,9 @@ export function VisualPlanMapper(props: VisualPlanMapperProps) {
             <div className="flex flex-wrap items-center gap-2">
               <Select value={planChoice} onValueChange={(v) => setPlanChoice(v ?? "")}>
                 <SelectTrigger className="h-10 w-64 text-sm">
-                  <SelectValue placeholder="Pick a drawing…" />
+                  <SelectValue placeholder="Pick a drawing…">
+                    {selectedPlanLabel}
+                  </SelectValue>
                 </SelectTrigger>
                 <SelectContent>
                   {planOptions.length === 0 && (
