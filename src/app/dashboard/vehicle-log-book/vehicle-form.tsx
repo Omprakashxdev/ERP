@@ -23,6 +23,9 @@ import {
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Separator } from "@/components/ui/separator";
 import { createVehicle, updateVehicle } from "@/lib/actions/vehicle-log-book";
+import { findVehicleDuplicates } from "@/lib/actions/duplicates";
+import { DuplicateConfirmDialog } from "@/components/duplicate-confirm-dialog";
+import type { DuplicateMatch } from "@/lib/duplicate-check";
 import { FileUploadField } from "@/components/ui/file-upload-field";
 import { Loader2 } from "lucide-react";
 import { toast } from "sonner";
@@ -96,6 +99,7 @@ export function VehicleForm({ vehicle, mode, onClose }: VehicleFormProps) {
   const [form, setForm] = useState(() => getInitialForm(vehicle));
   const [activeTab, setActiveTab] = useState("details");
   const [submitting, setSubmitting] = useState(false);
+  const [dupMatches, setDupMatches] = useState<DuplicateMatch[] | null>(null);
   const { error, setError, askAi, askingAi, aiResponse } = useErrorHandler();
 
   function updateField<K extends keyof typeof form>(
@@ -131,12 +135,23 @@ export function VehicleForm({ vehicle, mode, onClose }: VehicleFormProps) {
     return base;
   }
 
-  async function handleSubmit(e: React.FormEvent) {
-    e.preventDefault();
+  async function handleSubmit(e?: React.FormEvent, skipDupCheck = false) {
+    e?.preventDefault();
     setSubmitting(true);
     setError(null);
 
     try {
+      if (!skipDupCheck) {
+        const dup = await findVehicleDuplicates({
+          registrationNumber: form.registrationNumber,
+          excludeId: isEdit ? vehicle!.id : undefined,
+        });
+        if (dup.success && (dup.data?.matches.length ?? 0) > 0) {
+          setDupMatches(dup.data!.matches);
+          setSubmitting(false);
+          return;
+        }
+      }
       const payload = buildPayload();
       const result = isEdit
         ? await updateVehicle(payload as unknown as Parameters<typeof updateVehicle>[0])
@@ -407,6 +422,17 @@ export function VehicleForm({ vehicle, mode, onClose }: VehicleFormProps) {
             </Button>
           </div>
         </form>
+        <DuplicateConfirmDialog
+          open={dupMatches !== null}
+          matches={dupMatches ?? []}
+          entityLabel="vehicle"
+          saving={submitting}
+          onCancel={() => setDupMatches(null)}
+          onConfirm={() => {
+            setDupMatches(null);
+            void handleSubmit(undefined, true);
+          }}
+        />
       </DialogContent>
     </Dialog>
   );

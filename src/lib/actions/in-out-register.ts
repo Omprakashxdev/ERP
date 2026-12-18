@@ -386,10 +386,20 @@ export async function updateInOutRegister(
         throw new Error("Received-by employee is inactive and cannot be used for new entries");
       }
     }
-    // A changed project pick must belong to the entry's own client and is
-    // only allowed on inward entries (clientId itself is immutable on
-    // update). Passing null clears the link; an untouched saved reference
-    // is preserved.
+    // A changed client pick must exist. A changed project pick must also
+    // exist and is only allowed on inward entries — projects may belong to
+    // any client by design. Passing null clears the link; an untouched
+    // saved reference is preserved.
+    if (
+      data.clientId !== undefined &&
+      data.clientId !== existing.clientId
+    ) {
+      const client = await prisma.client.findUnique({
+        where: { id: data.clientId },
+        select: { id: true },
+      });
+      if (!client) throw new Error("Selected client does not exist");
+    }
     if (
       data.projectId !== undefined &&
       data.projectId !== existing.projectId

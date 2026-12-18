@@ -27,6 +27,9 @@ import {
 import { Separator } from "@/components/ui/separator";
 import { documentDisplayName } from "@/components/ui/file-upload-field";
 import { createDueBill, updateDueBill } from "@/lib/actions/due-bill";
+import { findDueBillDuplicates } from "@/lib/actions/duplicates";
+import { DuplicateConfirmDialog } from "@/components/duplicate-confirm-dialog";
+import type { DuplicateMatch } from "@/lib/duplicate-check";
 import {
   addDueBillAttachments,
   listDueBillAttachments,
@@ -143,6 +146,7 @@ export function DueBillForm({ bill, mode, projects, clients = [], projectBills =
     : projects;
   const selectedProject = projects.find((p) => p.id === form.projectId);
   const [submitting, setSubmitting] = useState(false);
+  const [dupMatches, setDupMatches] = useState<DuplicateMatch[] | null>(null);
   const { error, setError, askAi, askingAi, aiResponse } = useErrorHandler();
 
   const [attachmentQueue, setAttachmentQueue] = useState<QueuedAttachmentCopy[]>(
@@ -260,12 +264,26 @@ export function DueBillForm({ bill, mode, projects, clients = [], projectBills =
     return { ...base, projectId: form.projectId };
   }
 
-  async function handleSubmit(e: React.FormEvent) {
-    e.preventDefault();
+  async function handleSubmit(e?: React.FormEvent, skipDupCheck = false) {
+    e?.preventDefault();
     setSubmitting(true);
     setError(null);
 
     try {
+      if (!skipDupCheck) {
+        const dup = await findDueBillDuplicates({
+          projectId: form.projectId,
+          raBillNumber: form.raBillNumber,
+          billDate: form.billDate,
+          totalBillAmount: form.totalBillAmount,
+          excludeId: isEdit ? bill!.id : undefined,
+        });
+        if (dup.success && (dup.data?.matches.length ?? 0) > 0) {
+          setDupMatches(dup.data!.matches);
+          setSubmitting(false);
+          return;
+        }
+      }
       const payload = buildPayload();
       const result = isEdit
         ? await updateDueBill(
@@ -755,6 +773,17 @@ export function DueBillForm({ bill, mode, projects, clients = [], projectBills =
             </Button>
           </div>
         </form>
+        <DuplicateConfirmDialog
+          open={dupMatches !== null}
+          matches={dupMatches ?? []}
+          entityLabel="bill"
+          saving={submitting}
+          onCancel={() => setDupMatches(null)}
+          onConfirm={() => {
+            setDupMatches(null);
+            void handleSubmit(undefined, true);
+          }}
+        />
       </DialogContent>
     </Dialog>
   );

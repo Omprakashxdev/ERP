@@ -27,6 +27,9 @@ import {
   uploadSiteCover,
   removeSiteCover,
 } from "@/lib/actions/progress-site";
+import { findProgressSiteDuplicates } from "@/lib/actions/duplicates";
+import { DuplicateConfirmDialog } from "@/components/duplicate-confirm-dialog";
+import type { DuplicateMatch } from "@/lib/duplicate-check";
 import { Loader2, Building2, ImagePlus, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { ErrorBanner, useErrorHandler } from "@/components/error-handling";
@@ -88,6 +91,7 @@ export function SiteForm({ site, mode, projects, onClose }: SiteFormProps) {
 
   const [form, setForm] = useState(() => getInitialForm(site));
   const [submitting, setSubmitting] = useState(false);
+  const [dupMatches, setDupMatches] = useState<DuplicateMatch[] | null>(null);
   const { error, setError, askAi, askingAi, aiResponse } = useErrorHandler();
   // Cover: staged file + preview; applied on save. coverRemoved is also
   // staged — it deletes the stored cover only once the form is saved.
@@ -153,13 +157,25 @@ export function SiteForm({ site, mode, projects, onClose }: SiteFormProps) {
     return { siteCode: form.siteCode, ...base };
   }
 
-  async function handleSubmit(e: React.FormEvent) {
-    e.preventDefault();
+  async function handleSubmit(e?: React.FormEvent, skipDupCheck = false) {
+    e?.preventDefault();
     setSubmitting(true);
     setError(null);
     let savedSiteId: string | null = null;
 
     try {
+      if (!skipDupCheck) {
+        const dup = await findProgressSiteDuplicates({
+          siteCode: form.siteCode,
+          siteName: form.siteName,
+          excludeId: isEdit ? site!.id : undefined,
+        });
+        if (dup.success && (dup.data?.matches.length ?? 0) > 0) {
+          setDupMatches(dup.data!.matches);
+          setSubmitting(false);
+          return;
+        }
+      }
       const payload = buildPayload();
       const result = isEdit
         ? await updateProgressSite(
@@ -487,6 +503,17 @@ export function SiteForm({ site, mode, projects, onClose }: SiteFormProps) {
             </Button>
           </div>
         </form>
+        <DuplicateConfirmDialog
+          open={dupMatches !== null}
+          matches={dupMatches ?? []}
+          entityLabel="site"
+          saving={submitting}
+          onCancel={() => setDupMatches(null)}
+          onConfirm={() => {
+            setDupMatches(null);
+            void handleSubmit(undefined, true);
+          }}
+        />
       </DialogContent>
 
       <Dialog

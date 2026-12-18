@@ -24,6 +24,9 @@ import {
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Separator } from "@/components/ui/separator";
 import { createWip, updateWip } from "@/lib/actions/wip";
+import { findWipDuplicates } from "@/lib/actions/duplicates";
+import { DuplicateConfirmDialog } from "@/components/duplicate-confirm-dialog";
+import type { DuplicateMatch } from "@/lib/duplicate-check";
 import { FileUploadField } from "@/components/ui/file-upload-field";
 import { WipWithComputed } from "@/types/wip";
 import { Plus, Trash2, Loader2 } from "lucide-react";
@@ -218,6 +221,7 @@ export function WipForm({ wip, mode, projects, staff, onClose }: WipFormProps) {
   );
   const [activeTab, setActiveTab] = useState("details");
   const [submitting, setSubmitting] = useState(false);
+  const [dupMatches, setDupMatches] = useState<DuplicateMatch[] | null>(null);
   const { error, setError, askAi, askingAi, aiResponse } = useErrorHandler();
 
   const totals = useMemo(() => {
@@ -332,12 +336,23 @@ export function WipForm({ wip, mode, projects, staff, onClose }: WipFormProps) {
     return { ...base, projectId: form.projectId };
   }
 
-  async function handleSubmit(e: React.FormEvent) {
-    e.preventDefault();
+  async function handleSubmit(e?: React.FormEvent, skipDupCheck = false) {
+    e?.preventDefault();
     setSubmitting(true);
     setError(null);
 
     try {
+      if (!skipDupCheck) {
+        const dup = await findWipDuplicates({
+          projectId: form.projectId,
+          excludeId: isEdit ? wip!.id : undefined,
+        });
+        if (dup.success && (dup.data?.matches.length ?? 0) > 0) {
+          setDupMatches(dup.data!.matches);
+          setSubmitting(false);
+          return;
+        }
+      }
       const payload = buildPayload();
       const result = isEdit
         ? await updateWip(
@@ -971,6 +986,17 @@ export function WipForm({ wip, mode, projects, staff, onClose }: WipFormProps) {
             </Button>
           </div>
         </form>
+        <DuplicateConfirmDialog
+          open={dupMatches !== null}
+          matches={dupMatches ?? []}
+          entityLabel="WIP record"
+          saving={submitting}
+          onCancel={() => setDupMatches(null)}
+          onConfirm={() => {
+            setDupMatches(null);
+            void handleSubmit(undefined, true);
+          }}
+        />
       </DialogContent>
     </Dialog>
   );

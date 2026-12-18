@@ -52,6 +52,9 @@ import { Loader2, X, Plus, ExternalLink, Sparkles, Link2, FileText, Lock, Eye, D
 import { withBasePath } from "@/lib/base-path";
 import { FileUploadField, documentDisplayName } from "@/components/ui/file-upload-field";
 import { PdfPreviewDialog } from "@/components/pdf-preview-dialog";
+import { findInOutRegisterDuplicates } from "@/lib/actions/duplicates";
+import { DuplicateConfirmDialog } from "@/components/duplicate-confirm-dialog";
+import type { DuplicateMatch } from "@/lib/duplicate-check";
 import { toast } from "sonner";
 import { ErrorBanner, useErrorHandler } from "@/components/error-handling";
 import { toInputDateIST, getTodayISTDateString } from "@/lib/date-utils";
@@ -177,6 +180,7 @@ export function InOutRegisterForm({
   const router = useRouter();
   const { error, setError, askAi, askingAi, aiResponse } = useErrorHandler();
   const [submitting, setSubmitting] = useState(false);
+  const [dupMatches, setDupMatches] = useState<DuplicateMatch[] | null>(null);
   const [form, setForm] = useState(() =>
     getInitialForm(entry, clients, defaultDirection, parentInward)
   );
@@ -350,8 +354,8 @@ export function InOutRegisterForm({
     return base;
   }
 
-  async function handleSubmit(e: React.FormEvent) {
-    e.preventDefault();
+  async function handleSubmit(e?: React.FormEvent, skipDupCheck = false) {
+    e?.preventDefault();
     setSubmitting(true);
     setError(null);
 
@@ -394,6 +398,19 @@ export function InOutRegisterForm({
 
 
     try {
+      if (!skipDupCheck) {
+        const dup = await findInOutRegisterDuplicates({
+          direction: form.direction,
+          clientId: form.clientId,
+          documentDate: form.documentDate,
+          excludeId: isEdit ? entry!.id : undefined,
+        });
+        if (dup.success && (dup.data?.matches.length ?? 0) > 0) {
+          setDupMatches(dup.data!.matches);
+          setSubmitting(false);
+          return;
+        }
+      }
       const payload = buildPayload();
       const result = isEdit
         ? await updateInOutRegister(
@@ -1208,6 +1225,17 @@ export function InOutRegisterForm({
           open={previewPath !== null}
           onOpenChange={(open) => {
             if (!open) setPreviewPath(null);
+          }}
+        />
+        <DuplicateConfirmDialog
+          open={dupMatches !== null}
+          matches={dupMatches ?? []}
+          entityLabel="entry"
+          saving={submitting}
+          onCancel={() => setDupMatches(null)}
+          onConfirm={() => {
+            setDupMatches(null);
+            void handleSubmit(undefined, true);
           }}
         />
       </DialogContent>

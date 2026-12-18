@@ -27,6 +27,9 @@ import {
   performTaskTransition,
   getTaskAttachments,
 } from "@/lib/actions/task-management";
+import { findTaskDuplicates } from "@/lib/actions/duplicates";
+import { DuplicateConfirmDialog } from "@/components/duplicate-confirm-dialog";
+import type { DuplicateMatch } from "@/lib/duplicate-check";
 import { withBasePath } from "@/lib/base-path";
 import { Plus, Loader2 } from "lucide-react";
 import { toast } from "sonner";
@@ -61,6 +64,7 @@ function toInputDate(value: Date | string | null | undefined): string {
 export function TaskFormDialog({ staff, projects }: { staff: StaffOption[]; projects?: ProjectOption[] }) {
   const [open, setOpen] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [dupMatches, setDupMatches] = useState<DuplicateMatch[] | null>(null);
   const { error, setError, clearError, askAi, askingAi, aiResponse } = useErrorHandler();
 
   const [title, setTitle] = useState("");
@@ -75,12 +79,24 @@ export function TaskFormDialog({ staff, projects }: { staff: StaffOption[]; proj
   const [dueDate, setDueDate] = useState("");
   const [department, setDepartment] = useState("");
 
-  async function handleSubmit(e: React.FormEvent) {
-    e.preventDefault();
+  async function handleSubmit(e?: React.FormEvent, skipDupCheck = false) {
+    e?.preventDefault();
     setLoading(true);
     setError(null);
 
     try {
+      if (!skipDupCheck) {
+        const dup = await findTaskDuplicates({
+          title,
+          dueDate,
+          assignedToId,
+        });
+        if (dup.success && (dup.data?.matches.length ?? 0) > 0) {
+          setDupMatches(dup.data!.matches);
+          setLoading(false);
+          return;
+        }
+      }
       const res = await createTask({
         title,
         description: description || undefined,
@@ -327,6 +343,17 @@ export function TaskFormDialog({ staff, projects }: { staff: StaffOption[]; proj
             </Button>
           </div>
         </form>
+        <DuplicateConfirmDialog
+          open={dupMatches !== null}
+          matches={dupMatches ?? []}
+          entityLabel="task"
+          saving={loading}
+          onCancel={() => setDupMatches(null)}
+          onConfirm={() => {
+            setDupMatches(null);
+            void handleSubmit(undefined, true);
+          }}
+        />
       </DialogContent>
     </Dialog>
   );
@@ -362,6 +389,7 @@ export function TaskEditForm({
 }) {
   const router = useRouter();
   const [submitting, setSubmitting] = useState(false);
+  const [dupMatches, setDupMatches] = useState<DuplicateMatch[] | null>(null);
   const { error, setError, clearError, askAi, askingAi, aiResponse } = useErrorHandler();
 
   const [form, setForm] = useState({
@@ -383,12 +411,25 @@ export function TaskEditForm({
     setForm((prev) => ({ ...prev, [key]: value }));
   }
 
-  async function handleSubmit(e: React.FormEvent) {
-    e.preventDefault();
+  async function handleSubmit(e?: React.FormEvent, skipDupCheck = false) {
+    e?.preventDefault();
     setSubmitting(true);
     setError(null);
 
     try {
+      if (!skipDupCheck) {
+        const dup = await findTaskDuplicates({
+          title: form.title,
+          dueDate: form.dueDate,
+          assignedToId: form.assignedToId,
+          excludeId: task.id,
+        });
+        if (dup.success && (dup.data?.matches.length ?? 0) > 0) {
+          setDupMatches(dup.data!.matches);
+          setSubmitting(false);
+          return;
+        }
+      }
       const res = await updateTask({
         id: task.id,
         title: form.title,
@@ -691,6 +732,17 @@ export function TaskEditForm({
             </Button>
           </div>
         </form>
+        <DuplicateConfirmDialog
+          open={dupMatches !== null}
+          matches={dupMatches ?? []}
+          entityLabel="task"
+          saving={submitting}
+          onCancel={() => setDupMatches(null)}
+          onConfirm={() => {
+            setDupMatches(null);
+            void handleSubmit(undefined, true);
+          }}
+        />
       </DialogContent>
     </Dialog>
   );

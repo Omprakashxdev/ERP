@@ -34,6 +34,9 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { FileUploadField } from "@/components/ui/file-upload-field";
 import { withBasePath } from "@/lib/base-path";
 import { createStaff, updateStaff } from "@/lib/actions/staff";
+import { findStaffDuplicates } from "@/lib/actions/duplicates";
+import { DuplicateConfirmDialog } from "@/components/duplicate-confirm-dialog";
+import type { DuplicateMatch } from "@/lib/duplicate-check";
 import {
   Plus,
   Pencil,
@@ -654,6 +657,7 @@ function StaffFormDialog({
   const router = useRouter();
   const isEdit = mode === "edit";
   const [submitting, setSubmitting] = useState(false);
+  const [dupMatches, setDupMatches] = useState<DuplicateMatch[] | null>(null);
   const { error, setError, askAi, askingAi, aiResponse } = useErrorHandler();
 
   const detail = staff?.employeeDetail;
@@ -704,8 +708,8 @@ function StaffFormDialog({
     setForm((prev) => ({ ...prev, [key]: value }));
   }
 
-  async function handleSubmit(e: React.FormEvent) {
-    e.preventDefault();
+  async function handleSubmit(e?: React.FormEvent, skipDupCheck = false) {
+    e?.preventDefault();
     setSubmitting(true);
     setError(null);
 
@@ -750,6 +754,19 @@ function StaffFormDialog({
 
     let createdCode: string | null | undefined;
     try {
+      if (!skipDupCheck) {
+        const dup = await findStaffDuplicates({
+          name: form.name,
+          email: form.email,
+          phone: form.phone,
+          excludeId: isEdit ? staff!.id : undefined,
+        });
+        if (dup.success && (dup.data?.matches.length ?? 0) > 0) {
+          setDupMatches(dup.data!.matches);
+          setSubmitting(false);
+          return;
+        }
+      }
       const res = isEdit
         ? await updateStaff({ id: staff!.id, ...payload } as never)
         : await createStaff(payload as never);
@@ -1311,6 +1328,17 @@ function StaffFormDialog({
             </Button>
           </div>
         </form>
+        <DuplicateConfirmDialog
+          open={dupMatches !== null}
+          matches={dupMatches ?? []}
+          entityLabel="staff member"
+          saving={submitting}
+          onCancel={() => setDupMatches(null)}
+          onConfirm={() => {
+            setDupMatches(null);
+            void handleSubmit(undefined, true);
+          }}
+        />
       </DialogContent>
     </Dialog>
   );

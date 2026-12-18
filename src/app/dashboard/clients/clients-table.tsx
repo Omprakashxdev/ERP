@@ -23,6 +23,9 @@ import {
 } from "@/components/ui/dialog";
 import { Card, CardContent } from "@/components/ui/card";
 import { createClient, updateClient, deleteClient } from "@/lib/actions/client";
+import { findClientDuplicates } from "@/lib/actions/duplicates";
+import { DuplicateConfirmDialog } from "@/components/duplicate-confirm-dialog";
+import type { DuplicateMatch } from "@/lib/duplicate-check";
 import { Plus, Pencil, Loader2, X, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { ErrorBanner, useErrorHandler } from "@/components/error-handling";
@@ -315,6 +318,7 @@ function ClientFormDialog({
   const router = useRouter();
   const isEdit = mode === "edit";
   const [submitting, setSubmitting] = useState(false);
+  const [dupMatches, setDupMatches] = useState<DuplicateMatch[] | null>(null);
   const { error, setError, askAi, askingAi, aiResponse } = useErrorHandler();
 
   const [form, setForm] = useState({
@@ -347,8 +351,8 @@ function ClientFormDialog({
     setForm((prev) => ({ ...prev, contacts: prev.contacts.filter((_, i) => i !== index) }));
   }
 
-  async function handleSubmit(e: React.FormEvent) {
-    e.preventDefault();
+  async function handleSubmit(e?: React.FormEvent, skipDupCheck = false) {
+    e?.preventDefault();
     setSubmitting(true);
     setError(null);
 
@@ -372,6 +376,17 @@ function ClientFormDialog({
     };
 
     try {
+      if (!skipDupCheck) {
+        const dup = await findClientDuplicates({
+          name: form.name,
+          excludeId: isEdit ? client!.id : undefined,
+        });
+        if (dup.success && (dup.data?.matches.length ?? 0) > 0) {
+          setDupMatches(dup.data!.matches);
+          setSubmitting(false);
+          return;
+        }
+      }
       const res = isEdit
         ? await updateClient({ id: client!.id, ...payload } as never)
         : await createClient(payload as never);
@@ -540,6 +555,17 @@ function ClientFormDialog({
             </div>
           </div>
         </form>
+        <DuplicateConfirmDialog
+          open={dupMatches !== null}
+          matches={dupMatches ?? []}
+          entityLabel="client"
+          saving={submitting}
+          onCancel={() => setDupMatches(null)}
+          onConfirm={() => {
+            setDupMatches(null);
+            void handleSubmit(undefined, true);
+          }}
+        />
       </DialogContent>
     </Dialog>
   );

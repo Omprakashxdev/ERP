@@ -55,6 +55,9 @@ import {
   uploadAttachmentCopies,
 } from "@/lib/tender-attachment-copy";
 import { withBasePath } from "@/lib/base-path";
+import { findTenderDuplicates } from "@/lib/actions/duplicates";
+import { DuplicateConfirmDialog } from "@/components/duplicate-confirm-dialog";
+import type { DuplicateMatch } from "@/lib/duplicate-check";
 
 interface TenderFormProps {
   tender?: Tender;
@@ -178,6 +181,7 @@ export function TenderForm({ tender, mode, masters, onClose }: TenderFormProps) 
   const [form, setForm] = useState(() => getInitialForm(tender));
   const [activeTab, setActiveTab] = useState("details");
   const [submitting, setSubmitting] = useState(false);
+  const [dupMatches, setDupMatches] = useState<DuplicateMatch[] | null>(null);
   const [attachmentQueue, setAttachmentQueue] = useState<QueuedAttachmentCopy[]>([]);
   const [savedAttachments, setSavedAttachments] = useState<TenderAttachmentItem[]>([]);
   const [attachmentError, setAttachmentError] = useState<string | null>(null);
@@ -375,8 +379,8 @@ export function TenderForm({ tender, mode, masters, onClose }: TenderFormProps) 
     });
   }
 
-  async function handleSubmit(e: React.FormEvent) {
-    e.preventDefault();
+  async function handleSubmit(e?: React.FormEvent, skipDupCheck = false) {
+    e?.preventDefault();
     setSubmitting(true);
     setError(null);
 
@@ -404,6 +408,18 @@ export function TenderForm({ tender, mode, masters, onClose }: TenderFormProps) 
     }
 
     try {
+      if (!skipDupCheck) {
+        const dup = await findTenderDuplicates({
+          name: form.name,
+          tenderId: form.tenderId,
+          excludeId: isEdit ? tender!.id : undefined,
+        });
+        if (dup.success && (dup.data?.matches.length ?? 0) > 0) {
+          setDupMatches(dup.data!.matches);
+          setSubmitting(false);
+          return;
+        }
+      }
       const payload = buildPayload();
       const result = isEdit
         ? await updateTender(
@@ -1393,6 +1409,17 @@ export function TenderForm({ tender, mode, masters, onClose }: TenderFormProps) 
             </Button>
           </div>
         </form>
+        <DuplicateConfirmDialog
+          open={dupMatches !== null}
+          matches={dupMatches ?? []}
+          entityLabel="tender"
+          saving={submitting}
+          onCancel={() => setDupMatches(null)}
+          onConfirm={() => {
+            setDupMatches(null);
+            void handleSubmit(undefined, true);
+          }}
+        />
       </DialogContent>
     </Dialog>
   );

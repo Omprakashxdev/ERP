@@ -29,6 +29,9 @@ import {
   getTenderIdSuggestions,
   getContractorLinkedRaBills,
 } from "@/lib/actions/contractor";
+import { findContractorDuplicates } from "@/lib/actions/duplicates";
+import { DuplicateConfirmDialog } from "@/components/duplicate-confirm-dialog";
+import type { DuplicateMatch } from "@/lib/duplicate-check";
 import { FileUploadField, documentDisplayName } from "@/components/ui/file-upload-field";
 import type { MasterData } from "@/lib/master-data";
 import { Loader2, FileText, Wrench, Phone, Receipt } from "lucide-react";
@@ -147,6 +150,7 @@ export function ContractorForm({
   const [form, setForm] = useState(() => getInitialForm(contractor));
   const [activeTab, setActiveTab] = useState("contract");
   const [submitting, setSubmitting] = useState(false);
+  const [dupMatches, setDupMatches] = useState<DuplicateMatch[] | null>(null);
   const { error, setError, askAi, askingAi, aiResponse } = useErrorHandler();
   const [tenderIds, setTenderIds] = useState<{ tenderId: string; name: string }[]>([]);
 
@@ -221,12 +225,23 @@ export function ContractorForm({
     return base;
   }
 
-  async function handleSubmit(e: React.FormEvent) {
-    e.preventDefault();
+  async function handleSubmit(e?: React.FormEvent, skipDupCheck = false) {
+    e?.preventDefault();
     setSubmitting(true);
     setError(null);
 
     try {
+      if (!skipDupCheck) {
+        const dup = await findContractorDuplicates({
+          name: form.name,
+          excludeId: isEdit ? contractor!.id : undefined,
+        });
+        if (dup.success && (dup.data?.matches.length ?? 0) > 0) {
+          setDupMatches(dup.data!.matches);
+          setSubmitting(false);
+          return;
+        }
+      }
       const payload = buildPayload();
       const result = isEdit
         ? await updateContractor(
@@ -891,6 +906,17 @@ export function ContractorForm({
             </Button>
           </div>
         </form>
+        <DuplicateConfirmDialog
+          open={dupMatches !== null}
+          matches={dupMatches ?? []}
+          entityLabel="contractor"
+          saving={submitting}
+          onCancel={() => setDupMatches(null)}
+          onConfirm={() => {
+            setDupMatches(null);
+            void handleSubmit(undefined, true);
+          }}
+        />
       </DialogContent>
     </Dialog>
   );

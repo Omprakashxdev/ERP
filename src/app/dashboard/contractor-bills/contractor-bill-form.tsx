@@ -28,6 +28,9 @@ import {
 import { Separator } from "@/components/ui/separator";
 import { documentDisplayName } from "@/components/ui/file-upload-field";
 import { createContractorBill, updateContractorBill } from "@/lib/actions/contractor-bill";
+import { findContractorBillDuplicates } from "@/lib/actions/duplicates";
+import { DuplicateConfirmDialog } from "@/components/duplicate-confirm-dialog";
+import type { DuplicateMatch } from "@/lib/duplicate-check";
 import {
   addContractorBillAttachments,
   listContractorBillAttachments,
@@ -145,6 +148,7 @@ export function ContractorBillForm({ bill, mode, projects, clients = [], agencyR
     : projects;
   const selectedProject = projects.find((p) => p.id === form.projectId);
   const [submitting, setSubmitting] = useState(false);
+  const [dupMatches, setDupMatches] = useState<DuplicateMatch[] | null>(null);
   const { error, setError, askAi, askingAi, aiResponse } = useErrorHandler();
 
   const [attachmentQueue, setAttachmentQueue] = useState<QueuedAttachmentCopy[]>(
@@ -262,12 +266,26 @@ export function ContractorBillForm({ bill, mode, projects, clients = [], agencyR
     return { ...base, projectId: form.projectId };
   }
 
-  async function handleSubmit(e: React.FormEvent) {
-    e.preventDefault();
+  async function handleSubmit(e?: React.FormEvent, skipDupCheck = false) {
+    e?.preventDefault();
     setSubmitting(true);
     setError(null);
 
     try {
+      if (!skipDupCheck) {
+        const dup = await findContractorBillDuplicates({
+          projectId: form.projectId,
+          raBillNumber: form.raBillNumber,
+          billDate: form.billDate,
+          totalBillAmount: form.totalBillAmount,
+          excludeId: isEdit ? bill!.id : undefined,
+        });
+        if (dup.success && (dup.data?.matches.length ?? 0) > 0) {
+          setDupMatches(dup.data!.matches);
+          setSubmitting(false);
+          return;
+        }
+      }
       const payload = buildPayload();
       const result = isEdit
         ? await updateContractorBill(
@@ -774,6 +792,17 @@ export function ContractorBillForm({ bill, mode, projects, clients = [], agencyR
             </Button>
           </div>
         </form>
+        <DuplicateConfirmDialog
+          open={dupMatches !== null}
+          matches={dupMatches ?? []}
+          entityLabel="bill"
+          saving={submitting}
+          onCancel={() => setDupMatches(null)}
+          onConfirm={() => {
+            setDupMatches(null);
+            void handleSubmit(undefined, true);
+          }}
+        />
       </DialogContent>
     </Dialog>
   );

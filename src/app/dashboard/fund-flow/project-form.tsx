@@ -26,6 +26,9 @@ import {
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Separator } from "@/components/ui/separator";
 import { createProject, updateProject } from "@/lib/actions/project";
+import { findProjectDuplicates } from "@/lib/actions/duplicates";
+import { DuplicateConfirmDialog } from "@/components/duplicate-confirm-dialog";
+import type { DuplicateMatch } from "@/lib/duplicate-check";
 import { getRegions } from "@/lib/actions/region";
 import { getClients } from "@/lib/actions/client";
 import { getStaff } from "@/lib/actions/staff";
@@ -243,6 +246,7 @@ export function ProjectForm({ project, mode, onClose, embedded }: ProjectFormPro
   );
   const [feeStages, setFeeStages] = useState(() => getInitialFeeStages(project));
   const [submitting, setSubmitting] = useState(false);
+  const [dupMatches, setDupMatches] = useState<DuplicateMatch[] | null>(null);
   const { error, setError, askAi, askingAi, aiResponse } = useErrorHandler();
   const [activeTab, setActiveTab] = useState("details");
 
@@ -419,12 +423,24 @@ export function ProjectForm({ project, mode, onClose, embedded }: ProjectFormPro
     return { ...base, regionId: form.regionId };
   }
 
-  async function handleSubmit(e: React.FormEvent) {
-    e.preventDefault();
+  async function handleSubmit(e?: React.FormEvent, skipDupCheck = false) {
+    e?.preventDefault();
     setSubmitting(true);
     setError(null);
 
     try {
+      if (!skipDupCheck) {
+        const dup = await findProjectDuplicates({
+          name: form.name,
+          clientId: form.clientId,
+          excludeId: isEdit ? project!.id : undefined,
+        });
+        if (dup.success && (dup.data?.matches.length ?? 0) > 0) {
+          setDupMatches(dup.data!.matches);
+          setSubmitting(false);
+          return;
+        }
+      }
       const payload = buildPayload();
       const result = isEdit
         ? await updateProject(
@@ -1093,6 +1109,17 @@ export function ProjectForm({ project, mode, onClose, embedded }: ProjectFormPro
             </div>
           </form>
         )}
+      <DuplicateConfirmDialog
+        open={dupMatches !== null}
+        matches={dupMatches ?? []}
+        entityLabel="project"
+        saving={submitting}
+        onCancel={() => setDupMatches(null)}
+        onConfirm={() => {
+          setDupMatches(null);
+          void handleSubmit(undefined, true);
+        }}
+      />
     </>
   );
 

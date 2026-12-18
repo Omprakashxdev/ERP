@@ -30,6 +30,9 @@ import {
   updatePaymentSchedule,
   getPaymentScheduleLinkedTask,
 } from "@/lib/actions/payment-schedule";
+import { findPaymentScheduleDuplicates } from "@/lib/actions/duplicates";
+import { DuplicateConfirmDialog } from "@/components/duplicate-confirm-dialog";
+import type { DuplicateMatch } from "@/lib/duplicate-check";
 import { FileUploadField } from "@/components/ui/file-upload-field";
 import type { MasterData } from "@/lib/master-data";
 import { Loader2 } from "lucide-react";
@@ -104,6 +107,7 @@ export function PaymentScheduleForm({
 
   const [form, setForm] = useState(() => getInitialForm(paymentSchedule));
   const [submitting, setSubmitting] = useState(false);
+  const [dupMatches, setDupMatches] = useState<DuplicateMatch[] | null>(null);
   const { error, setError, askAi, askingAi, aiResponse } = useErrorHandler();
 
   // Follow-up task option
@@ -151,12 +155,27 @@ export function PaymentScheduleForm({
     return base;
   }
 
-  async function handleSubmit(e: React.FormEvent) {
-    e.preventDefault();
+  async function handleSubmit(e?: React.FormEvent, skipDupCheck = false) {
+    e?.preventDefault();
     setSubmitting(true);
     setError(null);
 
     try {
+      if (!skipDupCheck) {
+        const dup = await findPaymentScheduleDuplicates({
+          paymentType: form.paymentType,
+          category: form.category,
+          detail: form.detail,
+          amount: form.amount,
+          dueDate: form.dueDate,
+          excludeId: isEdit ? paymentSchedule!.id : undefined,
+        });
+        if (dup.success && (dup.data?.matches.length ?? 0) > 0) {
+          setDupMatches(dup.data!.matches);
+          setSubmitting(false);
+          return;
+        }
+      }
       const payload = buildPayload();
       const result = isEdit
         ? await updatePaymentSchedule(
@@ -427,6 +446,17 @@ export function PaymentScheduleForm({
             </Button>
           </div>
         </form>
+        <DuplicateConfirmDialog
+          open={dupMatches !== null}
+          matches={dupMatches ?? []}
+          entityLabel="payment schedule"
+          saving={submitting}
+          onCancel={() => setDupMatches(null)}
+          onConfirm={() => {
+            setDupMatches(null);
+            void handleSubmit(undefined, true);
+          }}
+        />
       </DialogContent>
     </Dialog>
   );

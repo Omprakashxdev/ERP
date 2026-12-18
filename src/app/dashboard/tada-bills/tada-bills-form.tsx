@@ -22,6 +22,9 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { createTadaClaim, updateTadaClaim, submitTadaClaim } from "@/lib/actions/tada-bills";
+import { findTadaClaimDuplicates } from "@/lib/actions/duplicates";
+import { DuplicateConfirmDialog } from "@/components/duplicate-confirm-dialog";
+import type { DuplicateMatch } from "@/lib/duplicate-check";
 import { FileUploadField } from "@/components/ui/file-upload-field";
 import { blockNegativeKeys, sanitizeNonNegativeValue } from "@/lib/non-negative-input";
 import { Plus, Loader2, Send } from "lucide-react";
@@ -111,13 +114,27 @@ export function TadaClaimFormDialog({
   const [otherExpense, setOtherExpense] = useState("0");
   const [advanceAmount, setAdvanceAmount] = useState("");
   const [billCopyPath, setBillCopyPath] = useState("");
+  const [dupMatches, setDupMatches] = useState<DuplicateMatch[] | null>(null);
 
-  async function handleSubmit(e: React.FormEvent) {
-    e.preventDefault();
+  async function handleSubmit(e?: React.FormEvent, skipDupCheck = false) {
+    e?.preventDefault();
     setLoading(true);
     setError(null);
 
     try {
+      if (!skipDupCheck) {
+        const dup = await findTadaClaimDuplicates({
+          staffId,
+          fromDate,
+          toDate,
+          location,
+        });
+        if (dup.success && (dup.data?.matches.length ?? 0) > 0) {
+          setDupMatches(dup.data!.matches);
+          setLoading(false);
+          return;
+        }
+      }
       const res = await createTadaClaim({
         staffId,
         tourPurpose,
@@ -405,6 +422,17 @@ export function TadaClaimFormDialog({
             </Button>
           </div>
         </form>
+        <DuplicateConfirmDialog
+          open={dupMatches !== null}
+          matches={dupMatches ?? []}
+          entityLabel="claim"
+          saving={loading}
+          onCancel={() => setDupMatches(null)}
+          onConfirm={() => {
+            setDupMatches(null);
+            void handleSubmit(undefined, true);
+          }}
+        />
       </DialogContent>
     </Dialog>
   );
@@ -430,6 +458,7 @@ export function TadaClaimEditForm({
   const employeeLocked = !isAdmin;
   const router = useRouter();
   const [submitting, setSubmitting] = useState(false);
+  const [dupMatches, setDupMatches] = useState<DuplicateMatch[] | null>(null);
   const { error, setError, askAi, askingAi, aiResponse } = useErrorHandler();
 
   const [form, setForm] = useState({
@@ -452,12 +481,26 @@ export function TadaClaimEditForm({
     setForm((prev) => ({ ...prev, [key]: value }));
   }
 
-  async function handleSubmit(e: React.FormEvent) {
-    e.preventDefault();
+  async function handleSubmit(e?: React.FormEvent, skipDupCheck = false) {
+    e?.preventDefault();
     setSubmitting(true);
     setError(null);
 
     try {
+      if (!skipDupCheck) {
+        const dup = await findTadaClaimDuplicates({
+          staffId: form.staffId,
+          fromDate: form.fromDate,
+          toDate: form.toDate,
+          location: form.location,
+          excludeId: claim.id,
+        });
+        if (dup.success && (dup.data?.matches.length ?? 0) > 0) {
+          setDupMatches(dup.data!.matches);
+          setSubmitting(false);
+          return;
+        }
+      }
       const res = await updateTadaClaim({
         id: claim.id,
         staffId: form.staffId,
@@ -829,6 +872,17 @@ export function TadaClaimEditForm({
             )}
           </div>
         </form>
+        <DuplicateConfirmDialog
+          open={dupMatches !== null}
+          matches={dupMatches ?? []}
+          entityLabel="claim"
+          saving={submitting}
+          onCancel={() => setDupMatches(null)}
+          onConfirm={() => {
+            setDupMatches(null);
+            void handleSubmit(undefined, true);
+          }}
+        />
       </DialogContent>
     </Dialog>
   );

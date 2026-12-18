@@ -126,8 +126,7 @@ export const journeyLogCreateSchema = z.object({
 
 export const journeyLogUpdateSchema = journeyLogCreateSchema
   .partial()
-  .extend({ id: z.string().cuid() })
-  .omit({ vehicleId: true });
+  .extend({ id: z.string().cuid() });
 
 /** Both readings present → End KM must never be below Start KM.
     Never invent readings; reject contradictory input. */

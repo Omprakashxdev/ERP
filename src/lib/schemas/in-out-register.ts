@@ -83,7 +83,7 @@ export const inOutRegisterCreateSchema = inOutRegisterBaseFields
 export const inOutRegisterUpdateSchema = inOutRegisterBaseFields
   .partial()
   .extend({ id: z.string().cuid() })
-  .omit({ clientId: true, direction: true })
+  .omit({ direction: true })
   .extend({
     // Direction must not silently default to INWARD on update — the base
     // field's .default() survives .partial() and would flip every outward
