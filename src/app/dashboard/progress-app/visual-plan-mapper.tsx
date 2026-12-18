@@ -34,6 +34,12 @@ import {
   type MapperPlan,
 } from "@/lib/actions/progress-visual-plan";
 import {
+  createProgressWing,
+  createProgressFloor,
+  createProgressFlat,
+  createProgressRoom,
+} from "@/lib/actions/progress-hierarchy";
+import {
   isMeaningfulDrag,
   PlanPoint,
   pointsToSvg,
@@ -54,6 +60,7 @@ import {
   Loader2,
   Map as MapIcon,
   Pencil,
+  Plus,
   Redo2,
   Spline,
   Trash2,
@@ -138,6 +145,14 @@ export function VisualPlanMapper(props: VisualPlanMapperProps) {
   const [banner, setBanner] = useState<string | null>(null);
   const [uploadOpen, setUploadOpen] = useState(false);
   const [cloneOpen, setCloneOpen] = useState(false);
+  const [createOpen, setCreateOpen] = useState(false);
+  // Geometry drawn while all children were already mapped — held until the
+  // create dialog either attaches it to the new child or is cancelled.
+  const [pendingGeom, setPendingGeom] = useState<{
+    shape: "RECT" | "POLYGON";
+    points: PlanPoint[];
+    labelAnchor: PlanPoint;
+  } | null>(null);
 
   // Drawing state (normalized coords).
   const svgWrapRef = useRef<HTMLDivElement>(null);
@@ -161,14 +176,91 @@ export function VisualPlanMapper(props: VisualPlanMapperProps) {
     return pointerToNormalized(e.clientX, e.clientY, rect);
   }
 
-  /** Pick the drawing target — explicit selection or first unmapped child. */
-  function targetForDraw(): MapperChild | null {
-    if (selectedChild) return selectedChild;
-    if (firstUnmapped) {
-      setSelectedId(firstUnmapped.id);
-      return firstUnmapped;
+  /** Create a child under this node and attach the stashed zone (if any). */
+  async function createChildAndMap(rawName: string): Promise<boolean> {
+    const name = rawName.trim();
+    if (!name) {
+      toast.error(`Enter a ${childNoun.toLowerCase()} name.`);
+      return false;
     }
-    return null;
+    setBusy(true);
+    try {
+      const order = children.length;
+      let res: Awaited<ReturnType<typeof createProgressWing>>;
+      if (childType === "WING") {
+        const code = name.toUpperCase().replace(/[^A-Z0-9_\-. /]/g, "");
+        res = await createProgressWing({
+          siteId: parentId,
+          code,
+          name,
+          displayOrder: order,
+        });
+      } else if (childType === "FLOOR") {
+        res = await createProgressFloor({
+          wingId: parentId,
+          floorIdentifier: name,
+          displayName: name,
+          displayOrder: order,
+        });
+      } else if (childType === "FLAT") {
+        res = await createProgressFlat({
+          floorId: parentId,
+          flatNumber: name,
+          displayOrder: order,
+        });
+      } else {
+        res = await createProgressRoom({
+          flatId: parentId,
+          roomName: name,
+          displayOrder: order,
+        });
+      }
+      if (!res.success || !res.data) {
+        toast.error(res.error ?? `Could not create ${childNoun.toLowerCase()}.`);
+        return false;
+      }
+
+      const newId = res.data.id;
+      let zoneMapped = false;
+      if (pendingGeom && plan) {
+        const h = await upsertHotspot({
+          planId: plan.id,
+          targetType: childType,
+          targetId: newId,
+          geometry: {
+            shape: pendingGeom.shape,
+            points: pendingGeom.points,
+            labelAnchor: pendingGeom.labelAnchor,
+          },
+        });
+        zoneMapped = h.success;
+        if (!h.success) {
+          toast.warning(
+            `${childNoun} created but the zone failed to save — draw it again for ${name}.`
+          );
+        }
+      }
+      setChildren((cs) => [
+        ...cs,
+        {
+          id: newId,
+          label: childType === "WING" ? `Wing ${name.toUpperCase()}` : name,
+          sublabel: null,
+          hotspot: pendingGeom && zoneMapped ? pendingGeom : null,
+        },
+      ]);
+      setSelectedId(newId);
+      setPendingGeom(null);
+      toast.success(
+        zoneMapped
+          ? `${childNoun} "${name}" created and mapped`
+          : `${childNoun} "${name}" created — draw a box to map it`
+      );
+      router.refresh();
+      return true;
+    } finally {
+      setBusy(false);
+    }
   }
 
   async function saveZone(
@@ -209,11 +301,9 @@ export function VisualPlanMapper(props: VisualPlanMapperProps) {
       setPolyPoints((pts) => [...pts, norm(e)]);
       return;
     }
-    const child = targetForDraw();
-    if (!child) {
-      toast.info(`All ${childNoun.toLowerCase()}s are already mapped.`);
-      return;
-    }
+    // Record the drag even when every child is mapped — on release the
+    // create dialog lets the user add a new child for this exact zone.
+    if (selectedChild == null && firstUnmapped) setSelectedId(firstUnmapped.id);
     const pt = norm(e);
     setDragStart(pt);
     setDragNow(pt);
@@ -237,8 +327,16 @@ export function VisualPlanMapper(props: VisualPlanMapperProps) {
     const child = selectedId
       ? children.find((c) => c.id === selectedId)
       : firstUnmapped;
-    if (!child) return;
     const points = rectToPoints(dragStart, end);
+    if (!child) {
+      setPendingGeom({
+        shape: "RECT",
+        points,
+        labelAnchor: rectCentroid(points),
+      });
+      setCreateOpen(true);
+      return;
+    }
     void saveZone(child, "RECT", points, rectCentroid(points));
   }
 
@@ -247,12 +345,17 @@ export function VisualPlanMapper(props: VisualPlanMapperProps) {
     const child = selectedId
       ? children.find((c) => c.id === selectedId)
       : firstUnmapped;
-    if (!child) {
-      toast.info(`Select a ${childNoun.toLowerCase()} on the right first.`);
-      return;
-    }
     const points = polyPoints;
     setPolyPoints([]);
+    if (!child) {
+      setPendingGeom({
+        shape: "POLYGON",
+        points,
+        labelAnchor: polygonCentroid(points),
+      });
+      setCreateOpen(true);
+      return;
+    }
     await saveZone(child, "POLYGON", points, polygonCentroid(points));
   }
 
@@ -365,8 +468,9 @@ export function VisualPlanMapper(props: VisualPlanMapperProps) {
       <CardContent className="space-y-4">
         {/* 3-step instruction bar */}
         <div className="rounded-lg border border-blue-200 bg-blue-50 px-4 py-3 text-[15px] font-medium text-blue-900">
-          Step 1: Pick a drawing → Step 2: Click a {childNoun} on the right →
-          Step 3: Drag a box over it on the drawing.
+          Drag a box over each {childNoun.toLowerCase()} on the drawing —
+          it maps the next unmapped one, or lets you create a new{" "}
+          {childNoun.toLowerCase()} right there.
         </div>
 
         {banner && (
@@ -699,10 +803,21 @@ export function VisualPlanMapper(props: VisualPlanMapperProps) {
                 ))}
                 {!children.length && (
                   <p className="px-4 py-8 text-center text-sm text-zinc-500">
-                    No active {childNoun.toLowerCase()}s on this node yet.
+                    No active {childNoun.toLowerCase()}s on this node yet —
+                    draw a box on the plan to create the first one.
                   </p>
                 )}
               </div>
+              {canManage && (
+                <button
+                  type="button"
+                  onClick={() => setCreateOpen(true)}
+                  disabled={busy}
+                  className="flex items-center justify-center gap-2 border-t border-zinc-200 px-4 py-3 text-[15px] font-semibold text-blue-700 transition-colors hover:bg-blue-50 disabled:opacity-50"
+                >
+                  <Plus className="h-4 w-4" /> Add {childNoun}
+                </button>
+              )}
             </div>
           </div>
         )}
@@ -714,6 +829,18 @@ export function VisualPlanMapper(props: VisualPlanMapperProps) {
         siteId={siteId}
         level={parentType}
         onDone={() => router.refresh()}
+      />
+
+      <CreateChildDialog
+        open={createOpen}
+        onOpenChange={(v) => {
+          setCreateOpen(v);
+          if (!v) setPendingGeom(null);
+        }}
+        childNoun={childNoun}
+        hasZone={pendingGeom != null}
+        busy={busy}
+        onSubmit={createChildAndMap}
       />
 
       {cloneLevel && (
@@ -729,6 +856,100 @@ export function VisualPlanMapper(props: VisualPlanMapperProps) {
         />
       )}
     </Card>
+  );
+}
+
+/* ─────────────────── create-child dialog ─────────────────────────── */
+
+function CreateChildDialog({
+  open,
+  onOpenChange,
+  childNoun,
+  hasZone,
+  busy,
+  onSubmit,
+}: {
+  open: boolean;
+  onOpenChange: (v: boolean) => void;
+  childNoun: string;
+  hasZone: boolean;
+  busy: boolean;
+  onSubmit: (name: string) => Promise<boolean>;
+}) {
+  const [name, setName] = useState("");
+  useEffect(() => {
+    if (open) setName("");
+  }, [open]);
+
+  const nounLower = childNoun.toLowerCase();
+  const placeholder =
+    childNoun === "Wing"
+      ? 'e.g. "Wing B"'
+      : childNoun === "FLOOR"
+        ? 'e.g. "Floor 03" or "Terrace"'
+        : childNoun === "FLAT"
+          ? 'e.g. "403"'
+          : 'e.g. "Master Bedroom"';
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle className="text-lg">
+            Add New {childNoun}
+          </DialogTitle>
+          <DialogDescription className="text-[15px]">
+            {hasZone
+              ? `The zone you drew will be attached to this new ${nounLower}.`
+              : `A new ${nounLower} will be added to the list — draw a box on the plan to map it.`}
+          </DialogDescription>
+        </DialogHeader>
+        <div className="space-y-1.5">
+          <Label htmlFor="new-child-name" className="text-[15px]">
+            {childNoun} name
+          </Label>
+          <Input
+            id="new-child-name"
+            value={name}
+            autoFocus
+            onChange={(e) => setName(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" && !busy) {
+                void onSubmit(name).then((ok) => ok && onOpenChange(false));
+              }
+            }}
+            placeholder={placeholder}
+            className="h-11 text-[15px]"
+          />
+        </div>
+        <DialogFooter>
+          <Button
+            type="button"
+            variant="outline"
+            onClick={() => onOpenChange(false)}
+            disabled={busy}
+            className="h-11 px-5 text-[15px]"
+          >
+            Cancel
+          </Button>
+          <Button
+            type="button"
+            onClick={() =>
+              void onSubmit(name).then((ok) => ok && onOpenChange(false))
+            }
+            disabled={busy || !name.trim()}
+            className="h-11 gap-1.5 px-5 text-[15px]"
+          >
+            {busy ? (
+              <Loader2 className="h-4 w-4 animate-spin" />
+            ) : (
+              <Plus className="h-4 w-4" />
+            )}
+            {hasZone ? `Create & Map ${childNoun}` : `Create ${childNoun}`}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   );
 }
 
