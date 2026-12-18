@@ -21,6 +21,7 @@ import { cuid } from "@/lib/schemas/shared";
 import { rollupRooms, rollupByKey, ScopedRoom } from "@/lib/progress-rollup";
 import { roomsInScope } from "@/lib/progress-scopes";
 import { applyActivityStatusTransition } from "@/lib/progress-transition";
+import { defaultCheckTitles } from "@/lib/progress-checkitems";
 import {
   withPermission,
   checkRateLimit,
@@ -221,7 +222,13 @@ export async function createProgressTemplateItem(
       }
 
       const created = await tx.progressActivityTemplateItem.create({
-        data: parsed,
+        data: {
+          ...parsed,
+          defaultCheckItems:
+            parsed.defaultCheckItems == null
+              ? undefined
+              : parsed.defaultCheckItems,
+        },
         select: { id: true },
       });
       await bumpTemplateVersion(tx, parsed.templateId);
@@ -251,9 +258,20 @@ export async function updateProgressTemplateItem(
       });
       if (!existing) throw new Error("Activity not found.");
 
+      const { defaultCheckItems, ...rest } = data;
       await tx.progressActivityTemplateItem.update({
         where: { id },
-        data,
+        data: {
+          ...rest,
+          ...(defaultCheckItems !== undefined
+            ? {
+                defaultCheckItems:
+                  defaultCheckItems === null
+                    ? Prisma.DbNull
+                    : defaultCheckItems,
+              }
+            : {}),
+        },
       });
       await bumpTemplateVersion(tx, existing.templateId);
       return existing;
@@ -424,6 +442,7 @@ export async function assignRoomChecklist(
               activityName: true,
               description: true,
               displayOrder: true,
+              defaultCheckItems: true,
             },
           },
         },
@@ -465,16 +484,29 @@ export async function assignRoomChecklist(
           throw e;
         });
 
-      await tx.progressRoomActivity.createMany({
-        data: template.items.map((item, idx) => ({
-          roomChecklistId: created.id,
-          sourceTemplateItemId: item.id,
-          activityNameSnapshot: item.activityName,
-          descriptionSnapshot: item.description,
-          displayOrder: idx,
-          status: ProgressActivityStatus.NOT_STARTED,
-        })),
-      });
+      // Nested create (not createMany) so each activity's default QA
+      // checkpoints from the template item seed alongside it.
+      for (const [idx, item] of template.items.entries()) {
+        const checkTitles = defaultCheckTitles(item.defaultCheckItems);
+        await tx.progressRoomActivity.create({
+          data: {
+            roomChecklistId: created.id,
+            sourceTemplateItemId: item.id,
+            activityNameSnapshot: item.activityName,
+            descriptionSnapshot: item.description,
+            displayOrder: idx,
+            status: ProgressActivityStatus.NOT_STARTED,
+            checkItems: checkTitles.length
+              ? {
+                  create: checkTitles.map((title, i) => ({
+                    title,
+                    sortOrder: i,
+                  })),
+                }
+              : undefined,
+          },
+        });
+      }
 
       return created;
     });
@@ -591,7 +623,23 @@ export async function getProgressRoomById(
                 displayOrder: true,
                 status: true,
                 revision: true,
+                quantity: true,
+                unit: true,
+                startDate: true,
+                endDate: true,
                 updatedAt: true,
+                checkItems: {
+                  orderBy: { sortOrder: "asc" },
+                  select: {
+                    id: true,
+                    title: true,
+                    sortOrder: true,
+                    isChecked: true,
+                    checkedAt: true,
+                    remarks: true,
+                    checkedBy: { select: { name: true } },
+                  },
+                },
                 _count: { select: { history: true } },
               },
             },
@@ -645,6 +693,8 @@ export interface TransitionResult {
   status: ProgressActivityStatus;
   revision: number;
   alreadyApplied: boolean;
+  startDate: Date | null;
+  endDate: Date | null;
 }
 
 /**

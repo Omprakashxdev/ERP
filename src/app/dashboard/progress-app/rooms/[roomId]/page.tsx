@@ -12,14 +12,6 @@ import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { ProgressActivityStatus } from "@prisma/client";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
 import { DoorOpen, ArrowLeft, ClipboardList } from "lucide-react";
 import { HierarchyBreadcrumbs } from "../../hierarchy-breadcrumbs";
 import {
@@ -28,24 +20,15 @@ import {
   formatPercent,
 } from "../../progress-bar";
 import { AssignChecklist } from "./assign-checklist";
+import { CreateChecklistButton } from "./inline-checklist-builder";
+import {
+  RoomChecklistPanel,
+  ActivityData,
+} from "./room-checklist-panel";
 import { PhotoGallery } from "../../photo-gallery";
 
 export const metadata = {
   title: "Room — Progress App — SAEC ERP",
-};
-
-const STATUS_STYLES: Record<ProgressActivityStatus, string> = {
-  NOT_STARTED: "bg-zinc-100 text-zinc-500 border-zinc-200",
-  IN_PROGRESS: "bg-sky-50 text-sky-700 border-sky-200",
-  ON_HOLD: "bg-amber-50 text-amber-700 border-amber-200",
-  COMPLETED: "bg-emerald-50 text-emerald-700 border-emerald-200",
-};
-
-const STATUS_LABELS: Record<ProgressActivityStatus, string> = {
-  NOT_STARTED: "Not started",
-  IN_PROGRESS: "In progress",
-  ON_HOLD: "On hold",
-  COMPLETED: "Completed",
 };
 
 function DetailRow({
@@ -134,7 +117,20 @@ export default async function RoomDetailPage({ params }: RoomDetailPageProps) {
         displayOrder: number;
         status: ProgressActivityStatus;
         revision: number;
+        quantity: { toString(): string } | null;
+        unit: string | null;
+        startDate: string | Date | null;
+        endDate: string | Date | null;
         updatedAt: string | Date;
+        checkItems: {
+          id: string;
+          title: string;
+          sortOrder: number;
+          isChecked: boolean;
+          checkedAt: string | Date | null;
+          remarks: string | null;
+          checkedBy: { name: string | null } | null;
+        }[];
         _count: { history: number };
       }[];
     }[];
@@ -299,70 +295,47 @@ export default async function RoomDetailPage({ params }: RoomDetailPageProps) {
                 No checklist assigned.
               </p>
               <p className="mt-1 max-w-sm text-xs text-zinc-500">
-                Assign an activity checklist template to start tracking
-                progress for this room.
+                Build this room&apos;s work items right here, or assign a
+                saved template.
               </p>
+              {canManage && (
+                <div className="mt-4 flex flex-wrap justify-center gap-2">
+                  <CreateChecklistButton roomId={room.id} />
+                  <AssignChecklist roomId={room.id} hasChecklist={false} />
+                </div>
+              )}
             </div>
           ) : (
-            <div className="overflow-x-auto rounded-lg border border-zinc-100">
-              <Table className="text-xs">
-                <TableHeader>
-                  <TableRow className="hover:bg-transparent">
-                    <TableHead className="w-10 whitespace-nowrap text-right">
-                      #
-                    </TableHead>
-                    <TableHead className="whitespace-nowrap">
-                      Activity
-                    </TableHead>
-                    <TableHead className="whitespace-nowrap">
-                      Description
-                    </TableHead>
-                    <TableHead className="whitespace-nowrap">Status</TableHead>
-                    <TableHead className="whitespace-nowrap">
-                      Last updated
-                    </TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {checklist.activities.map((activity) => (
-                    <TableRow
-                      key={activity.id}
-                      className="transition-colors hover:bg-zinc-50/70"
-                    >
-                      <TableCell className="whitespace-nowrap text-right text-zinc-500">
-                        {activity.displayOrder}
-                      </TableCell>
-                      <TableCell className="whitespace-nowrap font-medium">
-                        {activity.activityNameSnapshot}
-                      </TableCell>
-                      <TableCell className="max-w-52 truncate">
-                        {activity.descriptionSnapshot ?? "—"}
-                      </TableCell>
-                      <TableCell className="whitespace-nowrap">
-                        <Badge
-                          variant="outline"
-                          className={STATUS_STYLES[activity.status]}
-                        >
-                          {STATUS_LABELS[activity.status]}
-                        </Badge>
-                      </TableCell>
-                      <TableCell className="whitespace-nowrap text-zinc-500">
-                        {activity._count.history > 0
-                          ? new Date(activity.updatedAt).toLocaleDateString(
-                              "en-IN",
-                              {
-                                day: "2-digit",
-                                month: "short",
-                                year: "numeric",
-                              }
-                            )
-                          : "—"}
-                      </TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-            </div>
+            <RoomChecklistPanel
+              roomId={room.id}
+              canManage={canManage}
+              activities={checklist.activities.map(
+                (a): ActivityData => ({
+                  id: a.id,
+                  activityNameSnapshot: a.activityNameSnapshot,
+                  descriptionSnapshot: a.descriptionSnapshot,
+                  displayOrder: a.displayOrder,
+                  status: a.status,
+                  quantity: a.quantity?.toString() ?? null,
+                  unit: a.unit,
+                  startDate: a.startDate
+                    ? new Date(a.startDate).toISOString()
+                    : null,
+                  endDate: a.endDate ? new Date(a.endDate).toISOString() : null,
+                  checkItems: a.checkItems.map((ci) => ({
+                    id: ci.id,
+                    title: ci.title,
+                    sortOrder: ci.sortOrder,
+                    isChecked: ci.isChecked,
+                    checkedAt: ci.checkedAt
+                      ? new Date(ci.checkedAt).toISOString()
+                      : null,
+                    remarks: ci.remarks,
+                    checkedByName: ci.checkedBy?.name ?? null,
+                  })),
+                })
+              )}
+            />
           )}
         </CardContent>
       </Card>

@@ -19,6 +19,32 @@ const displayOrderSchema = z
   .pipe(z.number().int("Display order must be a whole number").min(0).max(9999))
   .default(0);
 
+/* ─────────────────────── BOQ (FLOW.xlsx Sheet2) ──────────────────── */
+
+export const BOQ_UNITS = ["SQM", "CUM", "RMT", "LIT", "NOS", "KG", "MT"] as const;
+export type BoqUnit = (typeof BOQ_UNITS)[number];
+export const boqUnitSchema = z.enum(BOQ_UNITS);
+
+/** Form quantity — "" / null → null, otherwise a bounded positive number. */
+const quantitySchema = z
+  .union([z.number(), z.string(), z.null()])
+  .transform((v) => (v === "" || v === null ? null : Number(v)))
+  .pipe(z.number().min(0).max(999999999).nullable());
+
+/** Date input — "" / null → null, otherwise a real Date. */
+const nullableDateSchema = z
+  .union([z.string(), z.date(), z.null()])
+  .transform((v) => (v === "" || v === null ? null : new Date(v)))
+  .pipe(
+    z
+      .date()
+      .nullable()
+      .refine(
+        (d) => d === null || !Number.isNaN(d.getTime()),
+        "Invalid date"
+      )
+  );
+
 /* ───────────────────────── Template items ──────────────────────── */
 
 export const progressTemplateItemCreateSchema = z.object({
@@ -26,6 +52,8 @@ export const progressTemplateItemCreateSchema = z.object({
   activityName: cleanedString(120),
   description: cleanedString(300).optional().nullable(),
   displayOrder: displayOrderSchema,
+  // Optional default QA checkpoint titles seeded onto room activities.
+  defaultCheckItems: z.array(cleanedString(160)).max(40).optional().nullable(),
 });
 
 export const progressTemplateItemUpdateSchema =
@@ -39,6 +67,62 @@ export const progressTemplateItemUpdateSchema =
 export const progressChecklistAssignSchema = z.object({
   roomId: cuid,
   templateId: cuid,
+});
+
+/* ─────────────── Inline room checklist builder (FLOW.xlsx) ────────── */
+
+export const progressChecklistItemInputSchema = z.object({
+  name: cleanedString(120),
+  quantity: quantitySchema.optional(),
+  unit: boqUnitSchema.optional().nullable(),
+  checkItems: z.array(cleanedString(160)).max(40).default([]),
+});
+
+export const progressInlineChecklistCreateSchema = z.object({
+  roomId: cuid,
+  items: z.array(progressChecklistItemInputSchema).min(1).max(80),
+  saveAsTemplate: z.boolean().default(false),
+  templateName: cleanedString(120).optional().nullable(),
+});
+
+export const progressRoomWorkItemCreateSchema = z.object({
+  roomId: cuid,
+  name: cleanedString(120),
+  quantity: quantitySchema.optional(),
+  unit: boqUnitSchema.optional().nullable(),
+  checkItems: z.array(cleanedString(160)).max(40).default([]),
+});
+
+/** Planned BOQ + schedule edits — only provided fields are written. */
+export const progressRoomActivityPlanUpdateSchema = z.object({
+  activityId: cuid,
+  quantity: quantitySchema.optional(),
+  unit: boqUnitSchema.nullable().optional(),
+  startDate: nullableDateSchema.optional(),
+  endDate: nullableDateSchema.optional(),
+});
+
+/* ─────────────────────── QA check items ────────────────────────── */
+
+export const progressCheckItemCreateSchema = z.object({
+  activityId: cuid,
+  title: cleanedString(160),
+});
+
+export const progressCheckItemUpdateSchema = z.object({
+  id: cuid,
+  title: cleanedString(160).optional(),
+  remarks: cleanedString(300).optional().nullable(),
+});
+
+/* ─────────────────── Copy checklist to sibling rooms ─────────────── */
+
+export const progressCopyChecklistSchema = z.object({
+  sourceRoomId: cuid,
+  targetRoomIds: z.array(cuid).min(1).max(200),
+  // Explicit confirmation required to replace rooms that already have
+  // recorded progress — without it they are skipped, never overwritten.
+  overwrite: z.boolean().default(false),
 });
 
 /* ─────────────────────── Status transitions ────────────────────── */
@@ -72,4 +156,22 @@ export type ProgressChecklistAssignInput = z.input<
 >;
 export type ProgressActivityTransitionInput = z.input<
   typeof progressActivityTransitionSchema
+>;
+export type ProgressInlineChecklistCreateInput = z.input<
+  typeof progressInlineChecklistCreateSchema
+>;
+export type ProgressRoomWorkItemCreateInput = z.input<
+  typeof progressRoomWorkItemCreateSchema
+>;
+export type ProgressRoomActivityPlanUpdateInput = z.input<
+  typeof progressRoomActivityPlanUpdateSchema
+>;
+export type ProgressCheckItemCreateInput = z.input<
+  typeof progressCheckItemCreateSchema
+>;
+export type ProgressCheckItemUpdateInput = z.input<
+  typeof progressCheckItemUpdateSchema
+>;
+export type ProgressCopyChecklistInput = z.input<
+  typeof progressCopyChecklistSchema
 >;

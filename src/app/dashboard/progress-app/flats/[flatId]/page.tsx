@@ -11,6 +11,10 @@ import {
   getChildrenProgress,
 } from "@/lib/actions/progress-activity";
 import { getProgressPhotos } from "@/lib/actions/progress-photos";
+import {
+  getCloneSiblings,
+  getVisualMapperData,
+} from "@/lib/actions/progress-visual-plan";
 import { serialize } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -21,6 +25,7 @@ import { HierarchyChildren } from "../../hierarchy-children";
 import { ProgressSummaryCard } from "../../progress-summary-card";
 import { RollupLike } from "../../progress-bar";
 import { PhotoGallery } from "../../photo-gallery";
+import { VisualPlanMapper } from "../../visual-plan-mapper";
 
 export const metadata = {
   title: "Flat — Progress App — SAEC ERP",
@@ -76,13 +81,17 @@ export default async function FlatDetailPage({ params }: FlatDetailPageProps) {
   const { flatId } = await params;
   const canManage = await hasPermissionWithOverrides(session.user.role, "progressApp", "create", session.user.id);
 
-  const [flatResult, roomsResult, progressResult, childProgress, photosResult] =
+  const [flatResult, roomsResult, progressResult, childProgress, photosResult, mapperResult, siblingsResult] =
     await Promise.all([
       getProgressFlatById(flatId),
       getProgressRooms(flatId),
       getScopeProgress({ flatId }),
       getChildrenProgress("room", flatId),
       getProgressPhotos({ flatId }),
+      getVisualMapperData({ parentType: "FLAT", parentId: flatId }),
+      canManage
+        ? getCloneSiblings({ level: "FLAT", sourceId: flatId })
+        : Promise.resolve(null),
     ]);
 
   if (!flatResult.success || !flatResult.data) {
@@ -210,6 +219,30 @@ export default async function FlatDetailPage({ params }: FlatDetailPageProps) {
         canManage={canManage}
         progressMap={progressMap}
       />
+
+      {mapperResult.success && mapperResult.data && (
+        <VisualPlanMapper
+          parentType="FLAT"
+          parentId={flat.id}
+          childType="ROOM"
+          siteId={flat.floor.wing.site.id}
+          plan={serialize(mapperResult.data.plan) as never}
+          availablePlans={serialize(mapperResult.data.availablePlans) as never}
+          items={serialize(mapperResult.data.children) as never}
+          canManage={canManage}
+          cloneLevel="FLAT"
+          cloneSiblings={
+            serialize(siblingsResult?.data?.siblings ?? []) as never
+          }
+          cloneSourceWingCode={flat.floor.wing.code}
+          cloneSourceSuffix={
+            siblingsResult?.data?.sourceSuffix ?? null
+          }
+          cloneSourceFlatType={
+            siblingsResult?.data?.sourceFlatType ?? null
+          }
+        />
+      )}
 
       <PhotoGallery
         photos={

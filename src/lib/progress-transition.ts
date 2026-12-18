@@ -46,6 +46,8 @@ export interface TransitionOutcome {
   alreadyApplied: boolean;
   roomId: string;
   siteId: string;
+  startDate: Date | null;
+  endDate: Date | null;
 }
 
 export type ParsedTransition = z.infer<typeof progressActivityTransitionSchema>;
@@ -55,6 +57,8 @@ const chainSelect = {
   status: true,
   revision: true,
   isActive: true,
+  startDate: true,
+  endDate: true,
   roomChecklist: {
     select: {
       isActive: true,
@@ -188,6 +192,8 @@ export async function applyActivityStatusTransition(
         alreadyApplied: true,
         roomId: activity.roomChecklist.roomId,
         siteId,
+        startDate: activity.startDate,
+        endDate: activity.endDate,
       };
     }
 
@@ -206,14 +212,26 @@ export async function applyActivityStatusTransition(
     }
 
     // Atomic conditional write — fails if revision moved between the read
-    // and the write inside this transaction.
+    // and the write inside this transaction. Schedule stamps follow the
+    // FLOW.xlsx rule: first IN_PROGRESS stamps startDate (kept if already
+    // set), COMPLETED stamps endDate, and reopening clears it.
+    const now = new Date();
+    const writeData: Prisma.ProgressRoomActivityUncheckedUpdateManyInput = {
+      status: parsed.status,
+      revision: { increment: 1 },
+      updatedById: userId,
+    };
+    if (parsed.status === "IN_PROGRESS" && !activity.startDate) {
+      writeData.startDate = now;
+    }
+    if (parsed.status === "COMPLETED") {
+      writeData.endDate = now;
+    } else if (activity.status === "COMPLETED") {
+      writeData.endDate = null;
+    }
     const written = await tx.progressRoomActivity.updateMany({
       where: { id: activity.id, revision: parsed.expectedRevision },
-      data: {
-        status: parsed.status,
-        revision: { increment: 1 },
-        updatedById: userId,
-      },
+      data: writeData,
     });
     if (written.count !== 1) {
       const cur = await tx.progressRoomActivity.findUnique({
@@ -246,6 +264,16 @@ export async function applyActivityStatusTransition(
       alreadyApplied: false,
       roomId: activity.roomChecklist.roomId,
       siteId,
+      startDate:
+        parsed.status === "IN_PROGRESS"
+          ? (activity.startDate ?? now)
+          : activity.startDate,
+      endDate:
+        parsed.status === "COMPLETED"
+          ? now
+          : activity.status === "COMPLETED"
+            ? null
+            : activity.endDate,
     };
   });
 }

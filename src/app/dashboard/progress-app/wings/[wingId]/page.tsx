@@ -10,6 +10,7 @@ import {
   getScopeProgress,
   getChildrenProgress,
 } from "@/lib/actions/progress-activity";
+import { getVisualMapperData } from "@/lib/actions/progress-visual-plan";
 import { serialize } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -19,6 +20,7 @@ import { HierarchyBreadcrumbs } from "../../hierarchy-breadcrumbs";
 import { HierarchyChildren } from "../../hierarchy-children";
 import { ProgressSummaryCard } from "../../progress-summary-card";
 import { RollupLike } from "../../progress-bar";
+import { VisualPlanMapper } from "../../visual-plan-mapper";
 
 export const metadata = {
   title: "Wing — Progress App — SAEC ERP",
@@ -74,12 +76,13 @@ export default async function WingDetailPage({ params }: WingDetailPageProps) {
   const { wingId } = await params;
   const canManage = await hasPermissionWithOverrides(session.user.role, "progressApp", "create", session.user.id);
 
-  const [wingResult, floorsResult, progressResult, childProgress] =
+  const [wingResult, floorsResult, progressResult, childProgress, mapperResult] =
     await Promise.all([
       getProgressWingById(wingId),
       getProgressFloors(wingId),
       getScopeProgress({ wingId }),
       getChildrenProgress("floor", wingId),
+      getVisualMapperData({ parentType: "WING", parentId: wingId }),
     ]);
 
   if (!wingResult.success || !wingResult.data) {
@@ -191,6 +194,19 @@ export default async function WingDetailPage({ params }: WingDetailPageProps) {
         canManage={canManage}
         progressMap={progressMap}
       />
+
+      {mapperResult.success && mapperResult.data && (
+        <VisualPlanMapper
+          parentType="WING"
+          parentId={wing.id}
+          childType="FLOOR"
+          siteId={wing.site.id}
+          plan={serialize(mapperResult.data.plan) as never}
+          availablePlans={serialize(mapperResult.data.availablePlans) as never}
+          items={serialize(mapperResult.data.children) as never}
+          canManage={canManage}
+        />
+      )}
     </div>
   );
 }

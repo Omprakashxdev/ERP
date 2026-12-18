@@ -10,6 +10,10 @@ import {
   getScopeProgress,
   getChildrenProgress,
 } from "@/lib/actions/progress-activity";
+import {
+  getCloneSiblings,
+  getVisualMapperData,
+} from "@/lib/actions/progress-visual-plan";
 import { serialize } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -19,6 +23,7 @@ import { HierarchyBreadcrumbs } from "../../hierarchy-breadcrumbs";
 import { HierarchyChildren } from "../../hierarchy-children";
 import { ProgressSummaryCard } from "../../progress-summary-card";
 import { RollupLike } from "../../progress-bar";
+import { VisualPlanMapper } from "../../visual-plan-mapper";
 
 export const metadata = {
   title: "Floor — Progress App — SAEC ERP",
@@ -76,12 +81,16 @@ export default async function FloorDetailPage({
   const { floorId } = await params;
   const canManage = await hasPermissionWithOverrides(session.user.role, "progressApp", "create", session.user.id);
 
-  const [floorResult, flatsResult, progressResult, childProgress] =
+  const [floorResult, flatsResult, progressResult, childProgress, mapperResult, siblingsResult] =
     await Promise.all([
       getProgressFloorById(floorId),
       getProgressFlats(floorId),
       getScopeProgress({ floorId }),
       getChildrenProgress("flat", floorId),
+      getVisualMapperData({ parentType: "FLOOR", parentId: floorId }),
+      canManage
+        ? getCloneSiblings({ level: "FLOOR", sourceId: floorId })
+        : Promise.resolve(null),
     ]);
 
   if (!floorResult.success || !floorResult.data) {
@@ -201,6 +210,24 @@ export default async function FloorDetailPage({
         canManage={canManage}
         progressMap={progressMap}
       />
+
+      {mapperResult.success && mapperResult.data && (
+        <VisualPlanMapper
+          parentType="FLOOR"
+          parentId={floor.id}
+          childType="FLAT"
+          siteId={site.id}
+          plan={serialize(mapperResult.data.plan) as never}
+          availablePlans={serialize(mapperResult.data.availablePlans) as never}
+          items={serialize(mapperResult.data.children) as never}
+          canManage={canManage}
+          cloneLevel="FLOOR"
+          cloneSiblings={
+            serialize(siblingsResult?.data?.siblings ?? []) as never
+          }
+          cloneSourceWingCode={wing.code}
+        />
+      )}
     </div>
   );
 }
