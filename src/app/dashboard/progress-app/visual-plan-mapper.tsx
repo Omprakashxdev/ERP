@@ -140,6 +140,23 @@ export function VisualPlanMapper(props: VisualPlanMapperProps) {
   const [mode, setMode] = useState<Mode>("box");
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [planChoice, setPlanChoice] = useState<string>(plan?.id ?? "");
+
+  // The applied plan may be filtered out of the level list (e.g. a stale
+  // inactive row) — keep it selectable so the trigger shows its name, and
+  // snap the choice back to the applied plan if it ever points at an id
+  // that has no matching option (the picker would otherwise show the raw
+  // cuid instead of a label).
+  const planOptions = useMemo(() => {
+    const list = [...availablePlans];
+    if (plan && !list.some((p) => p.id === plan.id)) list.unshift(plan);
+    return list;
+  }, [availablePlans, plan]);
+
+  useEffect(() => {
+    if (planChoice && !planOptions.some((p) => p.id === planChoice)) {
+      setPlanChoice(plan?.id ?? "");
+    }
+  }, [planOptions, planChoice, plan?.id]);
   const [applying, setApplying] = useState(false);
   const [busy, setBusy] = useState(false);
   const [banner, setBanner] = useState<string | null>(null);
@@ -407,12 +424,12 @@ export function VisualPlanMapper(props: VisualPlanMapperProps) {
                   <SelectValue placeholder="Pick a drawing…" />
                 </SelectTrigger>
                 <SelectContent>
-                  {availablePlans.length === 0 && (
+                  {planOptions.length === 0 && (
                     <SelectItem value="__none" disabled>
                       No drawings uploaded yet
                     </SelectItem>
                   )}
-                  {availablePlans.map((p) => (
+                  {planOptions.map((p) => (
                     <SelectItem key={p.id} value={p.id}>
                       {p.name} ({p.width}×{p.height})
                     </SelectItem>
