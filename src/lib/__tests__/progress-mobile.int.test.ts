@@ -70,6 +70,7 @@ import { GET as roomsGet } from "@/app/api/mobile/v1/flats/[flatId]/rooms/route"
 import { GET as activitiesGet } from "@/app/api/mobile/v1/rooms/[roomId]/activities/route";
 import { GET as summaryGet } from "@/app/api/mobile/v1/progress/summary/route";
 import { PATCH as statusPatch } from "@/app/api/mobile/v1/activities/[activityId]/status/route";
+import { PATCH as checkItemPatch } from "@/app/api/mobile/v1/activities/[activityId]/check-items/[checkItemId]/route";
 import {
   POST as photoPost,
   GET as photosGet,
@@ -1282,5 +1283,154 @@ RUN("Brick 4 — mobile backend", () => {
         body.roomProgress.totalActivities) *
       100;
     expect(body.roomProgress.percent).toBeCloseTo(expected, 6);
+  });
+
+  /* ─── BOQ fields + QA sub-checklists (FLOW.xlsx) ─── */
+
+  it("activities payload carries quantity/unit/dates/checkItems", async () => {
+    // seed BOQ + checkpoints on the first activity
+    await prisma.progressRoomActivity.update({
+      where: { id: activities[0].id },
+      data: { quantity: 123.45, unit: "SQM" },
+    });
+    await prisma.progressActivityCheckItem.createMany({
+      data: [
+        { activityId: activities[0].id, title: "Line levels", sortOrder: 0 },
+        { activityId: activities[0].id, title: "Surface finish", sortOrder: 1 },
+      ],
+    });
+    const res = await activitiesGet(
+      req(`/api/mobile/v1/rooms/${room.id}/activities`, {
+        token: fieldToken,
+      }),
+      p({ roomId: room.id })
+    );
+    expect(res.status).toBe(200);
+    const body = await json(res);
+    const a = body.activities.find(
+      (x: { id: string }) => x.id === activities[0].id
+    );
+    expect(a.quantity).toBe("123.45");
+    expect(a.unit).toBe("SQM");
+    expect(a.checkItems).toHaveLength(2);
+    expect(a.checkItems[0].title).toBe("Line levels");
+    expect(a.checkItems[0].isChecked).toBe(false);
+    expect("startDate" in a && "endDate" in a).toBe(true);
+  });
+
+  it("status PATCH auto-stamps startDate on IN_PROGRESS and endDate on COMPLETED", async () => {
+    // reset the second activity to NOT_STARTED directly
+    await prisma.progressRoomActivity.update({
+      where: { id: activities[1].id },
+      data: { status: "NOT_STARTED", startDate: null, endDate: null },
+    });
+    const act = await prisma.progressRoomActivity.findUniqueOrThrow({
+      where: { id: activities[1].id },
+    });
+    const start = await statusPatch(
+      req(`/api/mobile/v1/activities/${act.id}/status`, {
+        method: "PATCH",
+        token: fieldToken,
+        body: {
+          status: "IN_PROGRESS",
+          expectedRevision: act.revision,
+          eventId: `mob-evt-date1-${Date.now()}`,
+        },
+      }),
+      p({ activityId: act.id })
+    );
+    expect(start.status).toBe(200);
+    const started = await json(start);
+    expect(started.startDate).not.toBeNull();
+    expect(started.endDate).toBeNull();
+
+    const cur = await prisma.progressRoomActivity.findUniqueOrThrow({
+      where: { id: act.id },
+    });
+    const done = await statusPatch(
+      req(`/api/mobile/v1/activities/${act.id}/status`, {
+        method: "PATCH",
+        token: fieldToken,
+        body: {
+          status: "COMPLETED",
+          expectedRevision: cur.revision,
+          eventId: `mob-evt-date2-${Date.now()}`,
+        },
+      }),
+      p({ activityId: act.id })
+    );
+    expect(done.status).toBe(200);
+    const finished = await json(done);
+    expect(finished.startDate).toBe(started.startDate);
+    expect(finished.endDate).not.toBeNull();
+  });
+
+  it("check-item toggle: blocked while NOT_STARTED, works when Ongoing, 403 view-only, 404 unassigned", async () => {
+    // fresh activity reset to NOT_STARTED with one checkpoint
+    await prisma.progressRoomActivity.update({
+      where: { id: activities[2].id },
+      data: { status: "NOT_STARTED" },
+    });
+    const ci = await prisma.progressActivityCheckItem.create({
+      data: {
+        activityId: activities[2].id,
+        title: "Final check",
+        sortOrder: 0,
+      },
+    });
+    const patchCi = (token: string | undefined, isChecked: boolean) =>
+      checkItemPatch(
+        req(
+          `/api/mobile/v1/activities/${activities[2].id}/check-items/${ci.id}`,
+          {
+            method: "PATCH",
+            token,
+            body: { isChecked },
+          }
+        ),
+        p({ activityId: activities[2].id, checkItemId: ci.id })
+      );
+
+    // NOT_STARTED → 400 with plain-wording message
+    const blocked = await patchCi(fieldToken, true);
+    expect(blocked.status).toBe(400);
+    expect((await json(blocked)).error.code).toBe("NOT_STARTED");
+
+    // view-only user → 403; unassigned → 404
+    const forbidden = await patchCi(viewerToken, true);
+    expect(forbidden.status).toBe(403);
+    const missing = await patchCi(unassignedToken, true);
+    expect(missing.status).toBe(404);
+
+    // move the item to ONGOING, then toggle succeeds
+    const act = await prisma.progressRoomActivity.findUniqueOrThrow({
+      where: { id: activities[2].id },
+    });
+    const sres = await statusPatch(
+      req(`/api/mobile/v1/activities/${act.id}/status`, {
+        method: "PATCH",
+        token: fieldToken,
+        body: {
+          status: "IN_PROGRESS",
+          expectedRevision: act.revision,
+          eventId: `mob-evt-ci-${Date.now()}`,
+        },
+      }),
+      p({ activityId: act.id })
+    );
+    expect(sres.status).toBe(200);
+
+    const ticked = await patchCi(fieldToken, true);
+    expect(ticked.status).toBe(200);
+    const tb = await json(ticked);
+    expect(tb.isChecked).toBe(true);
+    expect(tb.checkedAt).not.toBeNull();
+
+    // untick clears checkedAt
+    const unticked = await patchCi(fieldToken, false);
+    expect(unticked.status).toBe(200);
+    const ub = await json(unticked);
+    expect(ub.isChecked).toBe(false);
+    expect(ub.checkedAt).toBeNull();
   });
 });

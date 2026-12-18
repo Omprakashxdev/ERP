@@ -109,6 +109,22 @@ final syncServiceProvider = Provider<SyncService>((ref) {
 se.StatusSubmitter _buildSubmitter(Ref ref) {
   final updater = ref.read(activityUpdaterProvider);
   return (op) async {
+    if (op.opType == OpType.checkItem) {
+      // Checkpoint toggles are idempotent sets — no revision token.
+      await updater.updateCheckItem(
+        activityId: op.activityId,
+        checkItemId: op.checkItemId!,
+        isChecked: op.isChecked ?? false,
+        remarks: op.remarks,
+      );
+      // revision -1 keeps follower-rebase a no-op; status is not
+      // affected by checkpoint toggles.
+      return const se.StatusUpdateResult(
+        status: ActivityStatus.unknown,
+        revision: -1,
+        alreadyApplied: false,
+      );
+    }
     final res = await updater.updateStatus(
       activityId: op.activityId,
       status: op.status,
@@ -204,6 +220,44 @@ class SyncService {
       updatedAt: now,
     );
     await store.enqueue(op); // durable first — then UI may confirm
+    _ref.invalidate(pendingOpsProvider);
+    _ref.invalidate(activityOpsProvider(activityId));
+    return op;
+  }
+
+  /// Durable queue row for a QA checkpoint toggle — replays through
+  /// the same ordered chain once connectivity returns.
+  Future<PendingOp> enqueueCheckItem({
+    required String activityId,
+    required String checkItemId,
+    required bool isChecked,
+    String? remarks,
+    String? roomId,
+    String? siteId,
+    String? eventId,
+  }) async {
+    final userId = _userId;
+    if (userId == null) {
+      throw const ApiException('UNAUTHORIZED', 'Sign in to save progress.');
+    }
+    final store = await _ref.read(cacheStoreProvider.future);
+    final now = DateTime.now();
+    final op = PendingOp(
+      eventId: eventId ?? newClientEventId(),
+      userId: userId,
+      activityId: activityId,
+      roomId: roomId,
+      siteId: siteId,
+      status: ActivityStatus.unknown,
+      expectedRevision: 0,
+      opType: OpType.checkItem,
+      checkItemId: checkItemId,
+      isChecked: isChecked,
+      remarks: remarks,
+      createdAt: now,
+      updatedAt: now,
+    );
+    await store.enqueue(op);
     _ref.invalidate(pendingOpsProvider);
     _ref.invalidate(activityOpsProvider(activityId));
     return op;

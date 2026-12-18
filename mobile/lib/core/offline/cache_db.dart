@@ -11,10 +11,12 @@ import '../models/models.dart';
 /// another account on the same device. Tokens themselves never enter
 /// this database — they stay in [TokenStore] (platform keystore).
 ///
-/// Schema v2:
+/// Schema v3:
 /// - cache_entries: write-through snapshots of mobile API responses.
 /// - pending_ops: durable activity-update queue (one row per stable
 ///   eventId), carrying sync state PENDING/SYNCING/SYNCED/CONFLICT/FAILED.
+///   v3 adds `op_type` ('STATUS' | 'CHECK_ITEM') + check-item columns so
+///   QA checkpoint toggles queue through the same ordered chain.
 /// - photo_ops: durable photo-upload queue keyed by a local operation
 ///   id, with a stable clientEventId used as the server idempotency key.
 ///   Tracks the staged file path, content hash and lifecycle
@@ -28,7 +30,7 @@ class CacheDb {
   final String _path;
 
   static const _dbName = 'saec_progress_cache.db';
-  static const _version = 2;
+  static const _version = 3;
 
   /// Opens (and migrates) the device database. [factory]/[path] are
   /// injectable so tests can run sqflite_common_ffi in-memory.
@@ -45,6 +47,16 @@ class CacheDb {
         onCreate: _onCreate,
         onUpgrade: (db, oldV, newV) async {
           if (oldV < 2) await _createPhotoOps(db);
+          if (oldV < 3) {
+            await db.execute(
+                "ALTER TABLE pending_ops ADD COLUMN op_type TEXT NOT NULL DEFAULT 'STATUS'");
+            await db.execute(
+                'ALTER TABLE pending_ops ADD COLUMN check_item_id TEXT');
+            await db.execute(
+                'ALTER TABLE pending_ops ADD COLUMN is_checked INTEGER');
+            await db.execute(
+                'ALTER TABLE pending_ops ADD COLUMN remarks TEXT');
+          }
         },
       ),
     );
@@ -75,6 +87,10 @@ class CacheDb {
         status TEXT NOT NULL,
         note TEXT,
         expected_revision INTEGER NOT NULL,
+        op_type TEXT NOT NULL DEFAULT 'STATUS',
+        check_item_id TEXT,
+        is_checked INTEGER,
+        remarks TEXT,
         state TEXT NOT NULL,
         attempts INTEGER NOT NULL DEFAULT 0,
         created_at INTEGER NOT NULL,
@@ -161,9 +177,18 @@ OpState opStateFrom(String raw) => switch (raw) {
 
 String opStateToDb(OpState s) => s.name.toUpperCase();
 
-/// One durable, user-attributed activity-status mutation. `eventId`
-/// doubles as the primary key — the operation is written
-/// transactionally before the UI may claim "Saved on device".
+/// What kind of write a queued op performs. `status` replays the
+/// revision-checked transition chain; `checkItem` is a QA checkpoint
+/// toggle — naturally idempotent (a set, not an increment) so it
+/// carries no revision.
+enum OpType { status, checkItem }
+
+OpType opTypeFrom(String? raw) =>
+    raw == 'CHECK_ITEM' ? OpType.checkItem : OpType.status;
+
+/// One durable, user-attributed mutation. `eventId` doubles as the
+/// primary key — the operation is written transactionally before the
+/// UI may claim "Saved on device".
 class PendingOp {
   const PendingOp({
     required this.eventId,
@@ -176,6 +201,10 @@ class PendingOp {
     this.roomId,
     this.siteId,
     this.note,
+    this.opType = OpType.status,
+    this.checkItemId,
+    this.isChecked,
+    this.remarks,
     this.state = OpState.pending,
     this.attempts = 0,
     this.nextAttemptAt,
@@ -191,6 +220,14 @@ class PendingOp {
   final ActivityStatus status;
   final String? note;
   final int expectedRevision;
+
+  /// Queue kind — see [OpType]. For `checkItem` ops [status] stays
+  /// `unknown` and [expectedRevision] is unused (set toggles are
+  /// idempotent without it).
+  final OpType opType;
+  final String? checkItemId;
+  final bool? isChecked;
+  final String? remarks;
   final OpState state;
   final int attempts;
   final DateTime createdAt;
@@ -225,6 +262,10 @@ class PendingOp {
         status: status,
         note: note,
         expectedRevision: expectedRevision ?? this.expectedRevision,
+        opType: opType,
+        checkItemId: checkItemId,
+        isChecked: isChecked,
+        remarks: remarks,
         state: state ?? this.state,
         attempts: attempts ?? this.attempts,
         createdAt: createdAt,
@@ -244,6 +285,12 @@ class PendingOp {
         status: activityStatusFrom(r['status'] as String),
         note: r['note'] as String?,
         expectedRevision: (r['expected_revision'] as num).toInt(),
+        opType: opTypeFrom(r['op_type'] as String?),
+        checkItemId: r['check_item_id'] as String?,
+        isChecked: r['is_checked'] == null
+            ? null
+            : (r['is_checked'] as num) != 0,
+        remarks: r['remarks'] as String?,
         state: opStateFrom(r['state'] as String),
         attempts: (r['attempts'] as num).toInt(),
         createdAt:
@@ -267,11 +314,17 @@ class PendingOp {
         'activity_id': activityId,
         'room_id': roomId,
         'site_id': siteId,
-        'status': activityStatusToApi(status) ??
-            (throw ArgumentError.value(
-                status, 'status', 'Cannot queue an unknown status')),
+        'status': opType == OpType.checkItem
+            ? 'CHECK_ITEM'
+            : activityStatusToApi(status) ??
+                (throw ArgumentError.value(
+                    status, 'status', 'Cannot queue an unknown status')),
         'note': note,
         'expected_revision': expectedRevision,
+        'op_type': opType == OpType.checkItem ? 'CHECK_ITEM' : 'STATUS',
+        'check_item_id': checkItemId,
+        'is_checked': isChecked == null ? null : (isChecked! ? 1 : 0),
+        'remarks': remarks,
         'state': opStateToDb(state),
         'attempts': attempts,
         'created_at': createdAt.millisecondsSinceEpoch,

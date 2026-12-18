@@ -31,12 +31,16 @@ class StatusUpdateResult {
     required this.revision,
     required this.alreadyApplied,
     required this.roomProgress,
+    this.startDate,
+    this.endDate,
   });
 
   final ActivityStatus status;
   final int revision;
   final bool alreadyApplied;
   final SiteProgress? roomProgress;
+  final DateTime? startDate;
+  final DateTime? endDate;
 
   factory StatusUpdateResult.fromJson(Map<String, dynamic> j) =>
       StatusUpdateResult(
@@ -45,6 +49,37 @@ class StatusUpdateResult {
         alreadyApplied: j['alreadyApplied'] as bool? ?? false,
         roomProgress:
             SiteProgress.fromJson(j['roomProgress'] as Map<String, dynamic>?),
+        startDate: j['startDate'] == null
+            ? null
+            : DateTime.tryParse(j['startDate'] as String),
+        endDate: j['endDate'] == null
+            ? null
+            : DateTime.tryParse(j['endDate'] as String),
+      );
+}
+
+/// Confirmed result of PATCH /activities/:id/check-items/:checkItemId.
+class CheckItemResult {
+  const CheckItemResult({
+    required this.id,
+    required this.isChecked,
+    this.checkedAt,
+    this.remarks,
+  });
+
+  final String id;
+  final bool isChecked;
+  final DateTime? checkedAt;
+  final String? remarks;
+
+  factory CheckItemResult.fromJson(Map<String, dynamic> j) =>
+      CheckItemResult(
+        id: j['id'] as String,
+        isChecked: j['isChecked'] as bool? ?? false,
+        checkedAt: j['checkedAt'] == null
+            ? null
+            : DateTime.tryParse(j['checkedAt'] as String),
+        remarks: j['remarks'] as String?,
       );
 }
 
@@ -81,6 +116,29 @@ class ActivityUpdater {
         },
       );
       return StatusUpdateResult.fromJson(res.data as Map<String, dynamic>);
+    } on DioException catch (e) {
+      throw ApiException.fromDio(e);
+    }
+  }
+
+  /// PATCH /activities/:activityId/check-items/:checkItemId — toggles a
+  /// QA checkpoint. Idempotent by nature (a set, not an increment), so
+  /// queued offline replays need no revision token.
+  Future<CheckItemResult> updateCheckItem({
+    required String activityId,
+    required String checkItemId,
+    required bool isChecked,
+    String? remarks,
+  }) async {
+    try {
+      final res = await _dio.patch(
+        '/activities/$activityId/check-items/$checkItemId',
+        data: {
+          'isChecked': isChecked,
+          if (remarks != null) 'remarks': remarks,
+        },
+      );
+      return CheckItemResult.fromJson(res.data as Map<String, dynamic>);
     } on DioException catch (e) {
       throw ApiException.fromDio(e);
     }

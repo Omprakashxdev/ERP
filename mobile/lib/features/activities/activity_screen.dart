@@ -47,6 +47,9 @@ class _ActivityDetailScreenState
   late ActivityStatus _current = widget.args.activity.status;
   late int _revision = widget.args.activity.revision;
   late ActivityStatus _selected = _current;
+  late List<CheckItem> _checkItems =
+      List.of(widget.args.activity.checkItems);
+  final Set<String> _toggling = {};
   final _note = TextEditingController();
   String? _eventId;
   bool _saving = false;
@@ -92,6 +95,82 @@ class _ActivityDetailScreenState
         (target: PhotoTarget.activity, targetId: a.id)));
     ref.invalidate(roomDetailProvider(widget.args.roomId));
     await ref.read(roomDetailProvider(widget.args.roomId).future);
+  }
+
+  static bool _sameCheckItems(List<CheckItem> a, List<CheckItem> b) {
+    if (a.length != b.length) return false;
+    for (var i = 0; i < a.length; i++) {
+      if (a[i].id != b[i].id || a[i].isChecked != b[i].isChecked) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  /// Toggle one QA checkpoint — optimistic locally, confirmed online or
+  /// queued through the durable offline chain on a dead link.
+  Future<void> _toggleCheck(CheckItem ci, bool value) async {
+    if (_toggling.contains(ci.id)) return;
+    final before = _checkItems;
+    setState(() {
+      _toggling.add(ci.id);
+      _checkItems = [
+        for (final c in _checkItems)
+          c.id == ci.id
+              ? c.copy(
+                  isChecked: value,
+                  checkedAt: value ? DateTime.now() : null)
+              : c,
+      ];
+    });
+    try {
+      await ref.read(activityUpdaterProvider).updateCheckItem(
+            activityId: widget.args.activity.id,
+            checkItemId: ci.id,
+            isChecked: value,
+          );
+      await patchCheckItemCache(
+        ref.read,
+        roomId: widget.args.roomId,
+        activityId: widget.args.activity.id,
+        checkItemId: ci.id,
+        isChecked: value,
+      );
+      if (!mounted) return;
+      ref.invalidate(roomDetailProvider(widget.args.roomId));
+    } on ApiException catch (e) {
+      if (!mounted) return;
+      if (e.code == 'NETWORK') {
+        await ref.read(syncServiceProvider).enqueueCheckItem(
+              activityId: widget.args.activity.id,
+              checkItemId: ci.id,
+              isChecked: value,
+              roomId: widget.args.roomId,
+              siteId: widget.args.context_.siteId,
+            );
+        await patchCheckItemCache(
+          ref.read,
+          roomId: widget.args.roomId,
+          activityId: widget.args.activity.id,
+          checkItemId: ci.id,
+          isChecked: value,
+        );
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+          content: Text(
+              'Saved on device — will sync when you are back online.'),
+          behavior: SnackBarBehavior.floating,
+        ));
+      } else {
+        setState(() => _checkItems = before);
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content: Text(e.message),
+          behavior: SnackBarBehavior.floating,
+        ));
+      }
+    } finally {
+      if (mounted) setState(() => _toggling.remove(ci.id));
+    }
   }
 
   Future<void> _save() async {
@@ -240,6 +319,20 @@ class _ActivityDetailScreenState
           });
         });
       }
+      // Server truth refreshes checkpoints too — unless a local toggle
+      // is still queued/in-flight for this activity.
+      final hasLocalCheckOps = ops.any((o) =>
+          o.opType == OpType.checkItem &&
+          (o.state == OpState.pending || o.state == OpState.syncing));
+      if (fresh != null &&
+          !hasLocalCheckOps &&
+          _toggling.isEmpty &&
+          !_sameCheckItems(fresh.checkItems, _checkItems)) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (!mounted) return;
+          setState(() => _checkItems = List.of(fresh.checkItems));
+        });
+      }
     }
     final pendingOps = ops
         .where((o) =>
@@ -291,6 +384,38 @@ class _ActivityDetailScreenState
                         style: const TextStyle(
                             fontSize: 13, color: AppColors.muted)),
                   ),
+                if (a.quantityLabel != null)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 8),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 10, vertical: 4),
+                      decoration: BoxDecoration(
+                        color: AppColors.card,
+                        borderRadius: BorderRadius.circular(8),
+                        border: Border.all(color: AppColors.hairline),
+                      ),
+                      child: Text('Planned: ${a.quantityLabel}',
+                          style: const TextStyle(
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.w700,
+                              color: AppColors.ink)),
+                    ),
+                  ),
+                if (a.startDate != null || a.endDate != null)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 6),
+                    child: Text(
+                      [
+                        if (a.startDate != null)
+                          'Started ${_day(a.startDate!)}',
+                        if (a.endDate != null)
+                          'Completed ${_day(a.endDate!)}',
+                      ].join('  ·  '),
+                      style: const TextStyle(
+                          fontSize: 12, color: AppColors.muted),
+                    ),
+                  ),
                 if (a.updatedAt != null)
                   Padding(
                     padding: const EdgeInsets.only(top: 6),
@@ -323,6 +448,21 @@ class _ActivityDetailScreenState
               padding: const EdgeInsets.only(top: 12),
               child: _FailedOpCard(op: o),
             ),
+          if (_checkItems.isNotEmpty) ...[
+            const SizedBox(height: 20),
+            _CheckItemSection(
+              items: _checkItems,
+              status: _current,
+              canUpdate: canEdit,
+              toggling: _toggling,
+              pendingOps: ops
+                  .where((o) =>
+                      o.opType == OpType.checkItem &&
+                      o.state != OpState.synced)
+                  .toList(),
+              onToggle: _toggleCheck,
+            ),
+          ],
           const SizedBox(height: 20),
           if (canEdit) ...[
             const Text('Update status',
@@ -606,4 +746,154 @@ String _ago(DateTime t) {
   if (d.inDays < 1) return '${d.inHours}h ago';
   if (d.inDays < 30) return '${d.inDays}d ago';
   return 'on ${t.toLocal().toString().split(' ').first}';
+}
+
+String _day(DateTime t) {
+  final l = t.toLocal();
+  const months = [
+    'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
+    'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
+  ];
+  return '${l.day} ${months[l.month - 1]}';
+}
+
+/// Item-level QA sub-checklist (FLOW.xlsx rule):
+/// - NOT_STARTED → subtle read-only hint to start the item first.
+/// - IN_PROGRESS / ON_HOLD → big 48dp checkboxes for canUpdate users;
+///   queued/offline toggles show a small "queued" note.
+/// - COMPLETED → clean read-only summary.
+class _CheckItemSection extends StatelessWidget {
+  const _CheckItemSection({
+    required this.items,
+    required this.status,
+    required this.canUpdate,
+    required this.toggling,
+    required this.pendingOps,
+    required this.onToggle,
+  });
+
+  final List<CheckItem> items;
+  final ActivityStatus status;
+  final bool canUpdate;
+  final Set<String> toggling;
+  final List<PendingOp> pendingOps;
+  final Future<void> Function(CheckItem item, bool value) onToggle;
+
+  @override
+  Widget build(BuildContext context) {
+    final done = items.where((c) => c.isChecked).length;
+    final interactive =
+        canUpdate && status != ActivityStatus.notStarted;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text('Item Checklist ($done/${items.length})',
+            style: const TextStyle(
+                fontSize: 15,
+                fontWeight: FontWeight.w800,
+                color: AppColors.ink)),
+        const SizedBox(height: 8),
+        if (status == ActivityStatus.notStarted)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: Text(
+              '${items.length} checklist points — mark Ongoing to fill.',
+              style: const TextStyle(
+                  fontSize: 12.5,
+                  fontStyle: FontStyle.italic,
+                  color: AppColors.muted),
+            ),
+          ),
+        AppCard(
+          padding: const EdgeInsets.symmetric(vertical: 4),
+          child: Column(
+            children: [
+              for (var i = 0; i < items.length; i++) ...[
+                if (i > 0)
+                  const Divider(height: 1, color: AppColors.hairline),
+                _CheckItemRow(
+                  item: items[i],
+                  enabled: interactive && !toggling.contains(items[i].id),
+                  queued: pendingOps.any((o) => o.checkItemId == items[i].id),
+                  onToggle: onToggle,
+                ),
+              ],
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _CheckItemRow extends StatelessWidget {
+  const _CheckItemRow({
+    required this.item,
+    required this.enabled,
+    required this.queued,
+    required this.onToggle,
+  });
+
+  final CheckItem item;
+  final bool enabled;
+  final bool queued;
+  final Future<void> Function(CheckItem item, bool value) onToggle;
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      onTap: enabled ? () => onToggle(item, !item.isChecked) : null,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.center,
+          children: [
+            SizedBox(
+              width: 48,
+              height: 48,
+              child: Center(
+                child: Icon(
+                  item.isChecked
+                      ? Icons.check_box
+                      : Icons.check_box_outline_blank,
+                  size: 30,
+                  color: item.isChecked ? AppColors.green : AppColors.faint,
+                ),
+              ),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(item.title,
+                      style: TextStyle(
+                          fontSize: 14.5,
+                          fontWeight: FontWeight.w600,
+                          color: item.isChecked
+                              ? AppColors.muted
+                              : AppColors.ink,
+                          decoration: item.isChecked
+                              ? TextDecoration.lineThrough
+                              : null)),
+                  if (queued)
+                    const Text('Queued — syncs when online',
+                        style: TextStyle(
+                            fontSize: 11.5, color: AppColors.amberText))
+                  else if (item.isChecked && item.checkedAt != null)
+                    Text('Ticked ${_day(item.checkedAt!)}',
+                        style: const TextStyle(
+                            fontSize: 11.5, color: AppColors.faint))
+                  else if ((item.remarks ?? '').isNotEmpty)
+                    Text(item.remarks!,
+                        style: const TextStyle(
+                            fontSize: 11.5, color: AppColors.muted)),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 }

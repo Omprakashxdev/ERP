@@ -451,6 +451,25 @@ class _SheetActivityRow extends ConsumerWidget {
                             style: const TextStyle(
                                 fontSize: 12, color: AppColors.muted)),
                       ),
+                    if (activity.quantityLabel != null ||
+                        activity.checkItems.isNotEmpty)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 3),
+                        child: Text(
+                          [
+                            if (activity.quantityLabel != null)
+                              activity.quantityLabel!,
+                            if (activity.checkItems.isNotEmpty)
+                              '${activity.checkedCount}/${activity.checkItems.length} checks',
+                            if (activity.startDate != null)
+                              'Started ${activity.startDate!.toLocal().toString().split(' ').first}',
+                          ].join('  ·  '),
+                          style: const TextStyle(
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.w600,
+                              color: AppColors.muted),
+                        ),
+                      ),
                     _ActivityPhotoStrip(activityId: activity.id),
                     if (ops.isNotEmpty)
                       Padding(

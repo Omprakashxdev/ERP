@@ -390,6 +390,47 @@ String activityStatusLabel(ActivityStatus s) => switch (s) {
       ActivityStatus.unknown => '—',
     };
 
+/// One QA checkpoint under a work item (FLOW.xlsx sub-checklist).
+/// Toggled by site engineers from PATCH
+/// /activities/:id/check-items/:checkItemId once the item is Ongoing.
+class CheckItem {
+  const CheckItem({
+    required this.id,
+    required this.title,
+    required this.sortOrder,
+    required this.isChecked,
+    this.checkedAt,
+    this.remarks,
+  });
+
+  final String id;
+  final String title;
+  final int sortOrder;
+  final bool isChecked;
+  final DateTime? checkedAt;
+  final String? remarks;
+
+  factory CheckItem.fromJson(Map<String, dynamic> j) => CheckItem(
+        id: j['id'] as String,
+        title: j['title'] as String? ?? '',
+        sortOrder: (j['sortOrder'] as num?)?.toInt() ?? 0,
+        isChecked: j['isChecked'] as bool? ?? false,
+        checkedAt: j['checkedAt'] == null
+            ? null
+            : DateTime.tryParse(j['checkedAt'] as String),
+        remarks: j['remarks'] as String?,
+      );
+
+  CheckItem copy({bool? isChecked, DateTime? checkedAt}) => CheckItem(
+        id: id,
+        title: title,
+        sortOrder: sortOrder,
+        isChecked: isChecked ?? this.isChecked,
+        checkedAt: checkedAt ?? this.checkedAt,
+        remarks: remarks,
+      );
+}
+
 /// GET /rooms/:roomId/activities activity item.
 class RoomActivity {
   const RoomActivity({
@@ -399,6 +440,11 @@ class RoomActivity {
     required this.status,
     required this.revision,
     required this.updatedAt,
+    this.quantity,
+    this.unit,
+    this.startDate,
+    this.endDate,
+    this.checkItems = const [],
   });
 
   final String id;
@@ -407,6 +453,25 @@ class RoomActivity {
   final ActivityStatus status;
   final int revision;
   final DateTime? updatedAt;
+
+  /// Planned BOQ — read-only on mobile (back office owns it).
+  final String? quantity;
+  final String? unit;
+  final DateTime? startDate;
+  final DateTime? endDate;
+
+  /// Item-level QA sub-checklist (may be empty).
+  final List<CheckItem> checkItems;
+
+  int get checkedCount => checkItems.where((c) => c.isChecked).length;
+
+  /// e.g. `123.45 SQM` — null when the back office hasn't filled BOQ.
+  String? get quantityLabel {
+    final q = quantity;
+    final u = unit;
+    if ((q == null || q.isEmpty) && (u == null || u.isEmpty)) return null;
+    return [if (q != null && q.isNotEmpty) q, if (u != null) u].join(' ');
+  }
 
   factory RoomActivity.fromJson(Map<String, dynamic> j) => RoomActivity(
         id: j['id'] as String,
@@ -417,6 +482,17 @@ class RoomActivity {
         updatedAt: j['updatedAt'] == null
             ? null
             : DateTime.tryParse(j['updatedAt'] as String),
+        quantity: j['quantity']?.toString(),
+        unit: j['unit'] as String?,
+        startDate: j['startDate'] == null
+            ? null
+            : DateTime.tryParse(j['startDate'] as String),
+        endDate: j['endDate'] == null
+            ? null
+            : DateTime.tryParse(j['endDate'] as String),
+        checkItems: ((j['checkItems'] as List?) ?? const [])
+            .map((e) => CheckItem.fromJson(e as Map<String, dynamic>))
+            .toList(),
       );
 }
 

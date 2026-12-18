@@ -27,6 +27,40 @@ import '../sites/site_providers.dart';
 /// [ProviderContainer] — callers pass their `.read` directly.
 typedef ProviderReader = T Function<T>(ProviderListenable<T> provider);
 
+/// Flips one QA checkpoint inside the cached `room:<roomId>:activities`
+/// payload so a queued/offline toggle shows instantly. Missing or
+/// unshaped entries are skipped — the patcher never invents data.
+Future<void> patchCheckItemCache(
+  ProviderReader read, {
+  required String roomId,
+  required String activityId,
+  required String checkItemId,
+  required bool isChecked,
+}) async {
+  final auth = read(authControllerProvider);
+  if (auth is! AuthSignedIn) return;
+  final store = await read(cacheStoreProvider.future);
+  final entry = await store.getEntry(auth.user.id, roomDetailKey(roomId));
+  if (entry == null) return;
+  final data = jsonDecode(entry.payload);
+  if (data is! Map<String, dynamic>) return;
+  final acts = data['activities'] as List?;
+  for (final a in acts ?? const []) {
+    if (a is Map && a['id'] == activityId) {
+      final items = a['checkItems'] as List?;
+      for (final ci in items ?? const []) {
+        if (ci is Map && ci['id'] == checkItemId) {
+          ci['isChecked'] = isChecked;
+          ci['checkedAt'] =
+              isChecked ? DateTime.now().toUtc().toIso8601String() : null;
+        }
+      }
+    }
+  }
+  await store.putEntry(
+      auth.user.id, roomDetailKey(roomId), jsonEncode(data), entry.cachedAt);
+}
+
 Future<void> patchProgressCaches(
   ProviderReader read, {
   required String roomId,

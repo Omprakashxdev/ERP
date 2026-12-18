@@ -70,12 +70,12 @@ export function AiAssistant() {
 
   return (
     <>
-      {/* Floating AI button — top right, below the top bar */}
+      {/* Floating AI button — bottom right, clear of header actions */}
       <Button
         variant="default"
         size="sm"
         onClick={() => setOpen(true)}
-        className={`fixed right-4 top-16 z-30 gap-1.5 rounded-full px-3 py-1 text-xs shadow-md transition-all ${
+        className={`fixed bottom-5 right-5 z-30 gap-1.5 rounded-full px-4 py-2 text-sm shadow-md transition-all ${
           open ? "pointer-events-none opacity-0 translate-x-[20px]" : "opacity-100"
         }`}
         style={{ background: "linear-gradient(135deg, #0f7672, #0d6964)" }}

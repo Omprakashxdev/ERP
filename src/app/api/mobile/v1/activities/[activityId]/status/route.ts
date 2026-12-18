@@ -82,6 +82,8 @@ export async function PATCH(
       revision: result.revision,
       eventId,
       alreadyApplied: result.alreadyApplied,
+      startDate: result.startDate?.toISOString() ?? null,
+      endDate: result.endDate?.toISOString() ?? null,
       roomProgress,
     });
   } catch (e) {

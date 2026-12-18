@@ -783,6 +783,38 @@ class _ActivityRow extends ConsumerWidget {
                         style: const TextStyle(
                             fontSize: 12, color: AppColors.muted)),
                   ),
+                if (activity.quantityLabel != null ||
+                    activity.checkItems.isNotEmpty)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 3),
+                    child: Text(
+                      [
+                        if (activity.quantityLabel != null)
+                          activity.quantityLabel!,
+                        if (activity.checkItems.isNotEmpty)
+                          '${activity.checkedCount}/${activity.checkItems.length} checks',
+                      ].join('  ·  '),
+                      style: const TextStyle(
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w600,
+                          color: AppColors.muted),
+                    ),
+                  ),
+                if (activity.startDate != null ||
+                    activity.endDate != null)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 2),
+                    child: Text(
+                      [
+                        if (activity.startDate != null)
+                          'Started ${_ago(activity.startDate!)}',
+                        if (activity.endDate != null)
+                          'Completed ${_ago(activity.endDate!)}',
+                      ].join('  ·  '),
+                      style: const TextStyle(
+                          fontSize: 11, color: AppColors.faint),
+                    ),
+                  ),
                 if (activity.updatedAt != null)
                   Padding(
                     padding: const EdgeInsets.only(top: 4),

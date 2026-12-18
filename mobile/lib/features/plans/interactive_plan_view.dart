@@ -51,19 +51,19 @@ ZoneStyle zoneStyleFor(SiteProgress? p) {
   }
   if ((p.statusCounts?.onHold ?? 0) > 0) {
     return const ZoneStyle(
-      fill: Color(0x47F97316), // orange 28%
-      stroke: Color(0xFFEA580C),
-      solid: Color(0xFFEA580C),
+      fill: Color(0x47DC2626), // red 28%
+      stroke: Color(0xFFDC2626),
+      solid: Color(0xFFDC2626),
       statusLabel: 'On Hold',
       icon: Icons.pause_circle_filled,
     );
   }
   if (percent > 0) {
     return const ZoneStyle(
-      fill: Color(0x403B82F6), // blue 25%
-      stroke: AppColors.blue,
-      solid: Color(0xFF2563EB),
-      statusLabel: 'Working',
+      fill: Color(0x40D97706), // amber 25%
+      stroke: Color(0xFFD97706),
+      solid: Color(0xFFD97706),
+      statusLabel: 'Ongoing',
       icon: Icons.play_circle_filled,
     );
   }

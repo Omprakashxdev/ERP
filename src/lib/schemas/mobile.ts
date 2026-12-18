@@ -26,6 +26,11 @@ export const mobileStatusUpdateSchema = z.object({
   note: cleanedString(500).optional().nullable(),
 });
 
+export const mobileCheckItemUpdateSchema = z.object({
+  isChecked: z.boolean(),
+  remarks: cleanedString(300).optional().nullable(),
+});
+
 export const photoTargetSchema = z.object({
   targetType: z.nativeEnum(ProgressPhotoTargetType),
   targetId: cuid,

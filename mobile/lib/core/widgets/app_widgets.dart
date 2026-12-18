@@ -260,19 +260,19 @@ StatusTheme statusThemeOfKind(StatusKind kind) => switch (kind) {
       StatusKind.inProgress => const StatusTheme(
           bg: AppColors.amberBg,
           fg: AppColors.amberText,
-          solid: AppColors.amber,
+          solid: Color(0xFFD97706), // legend: work started — amber
           icon: Icons.timelapse,
           label: 'In Progress'),
       StatusKind.onHold => const StatusTheme(
           bg: AppColors.redBg,
           fg: AppColors.redText,
-          solid: AppColors.red,
+          solid: Color(0xFFDC2626), // legend: on hold — red
           icon: Icons.pause_circle,
           label: 'On Hold'),
       StatusKind.yetToStart => const StatusTheme(
           bg: Color(0xFFF1F5F9),
           fg: Color(0xFF64748B),
-          solid: Color(0xFF94A3B8),
+          solid: Color(0xFF64748B), // legend: no work — gray
           icon: Icons.radio_button_unchecked,
           label: 'Yet to start'),
       StatusKind.neutral => const StatusTheme(
