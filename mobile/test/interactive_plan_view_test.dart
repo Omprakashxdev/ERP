@@ -127,7 +127,8 @@ void main() {
       expect(opened, 1);
     });
 
-    testWidgets('zoom buttons clamp to [1.0, 4.0] and reset works',
+    testWidgets(
+        'opens cover-fitted; zoom clamps to [1.0, 4.0]; reset re-fits',
         (tester) async {
       await tester.pumpWidget(_wrap(
         InteractivePlanView<String>(
@@ -145,7 +146,12 @@ void main() {
           .transformationController!
           .value
           .getMaxScaleOnAxis();
-      expect(scale(), 1.0);
+
+      // Cover-fit on open: plan is 200×100 (aspect 2) so the canvas is
+      // a short strip inside the taller viewport — the viewer opens
+      // zoomed to fill it rather than showing the drawing small.
+      final coverFit = scale();
+      expect(coverFit, greaterThan(1.0));
 
       // Zoom in past the cap — clamps at 4.0.
       for (var i = 0; i < 8; i++) {
@@ -154,19 +160,17 @@ void main() {
       }
       expect(scale(), 4.0);
 
-      // Zoom out past the cap — clamps at 1.0.
+      // Zoom out past the cap — clamps at 1.0 (fit-width allowed).
       for (var i = 0; i < 12; i++) {
         await tester.tap(find.bySemanticsLabel('Zoom out'));
         await tester.pump();
       }
       expect(scale(), 1.0);
 
-      await tester.tap(find.bySemanticsLabel('Zoom in'));
-      await tester.pump();
-      expect(scale(), greaterThan(1.0));
+      // Reset returns to the cover-fit opening scale, not identity.
       await tester.tap(find.bySemanticsLabel('Reset view'));
       await tester.pump();
-      expect(scale(), 1.0);
+      expect(scale(), closeTo(coverFit, 0.001));
     });
 
     testWidgets('unmapped children show the safety chip',

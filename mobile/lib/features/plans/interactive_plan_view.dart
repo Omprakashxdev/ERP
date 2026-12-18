@@ -218,6 +218,9 @@ class InteractivePlanView<T> extends StatefulWidget {
 class _InteractivePlanViewState<T> extends State<InteractivePlanView<T>> {
   final TransformationController _controller = TransformationController();
   int? _selected;
+  bool _didInitialFit = false;
+  double _fitScale = 1.0;
+  Size? _fitViewport;
 
   static const _minScale = 1.0;
   static const _maxScale = 4.0;
@@ -226,6 +229,30 @@ class _InteractivePlanViewState<T> extends State<InteractivePlanView<T>> {
   void dispose() {
     _controller.dispose();
     super.dispose();
+  }
+
+  /// Fit-to-fill: a landscape drawing in a portrait viewport would
+  /// render as a small centre strip — scale it up so it covers the
+  /// viewport height and let the user pan horizontally (map-style).
+  /// Portrait drawings keep the natural fit-width scale of 1.
+  void _applyCoverFit() {
+    final s = _fitScale;
+    final v = _fitViewport;
+    if (v == null || s <= 1.0) {
+      _controller.value = Matrix4.identity();
+      return;
+    }
+    final dx = v.width * (1 - s) / 2; // canvasW == viewport width
+    _controller.value = Matrix4.identity()
+      ..translateByDouble(dx, 0, 0, 1)
+      ..scaleByDouble(s, s, 1, 1);
+  }
+
+  void _openFullscreen() {
+    Navigator.of(context).push(MaterialPageRoute<void>(
+      fullscreenDialog: true,
+      builder: (_) => _FullscreenPlanPage<T>(view: widget),
+    ));
   }
 
   int get _unmappedCount =>
@@ -272,6 +299,16 @@ class _InteractivePlanViewState<T> extends State<InteractivePlanView<T>> {
           final canvasW = constraints.maxWidth;
           final canvasH = canvasW / aspect;
           final viewport = Size(canvasW, constraints.maxHeight);
+          // First layout → open already zoomed so the drawing fills the
+          // viewport instead of floating as a small strip.
+          if (!_didInitialFit && canvasH.isFinite) {
+            _didInitialFit = true;
+            _fitViewport = viewport;
+            _fitScale =
+                (viewport.height / canvasH).clamp(_minScale, _maxScale);
+            WidgetsBinding.instance
+                .addPostFrameCallback((_) => _applyCoverFit());
+          }
           return Stack(children: [
             ClipRRect(
               borderRadius: BorderRadius.circular(14),
@@ -318,6 +355,12 @@ class _InteractivePlanViewState<T> extends State<InteractivePlanView<T>> {
               bottom: 10,
               child: Column(children: [
                 _zoomBtn(
+                  icon: Icons.fullscreen,
+                  label: 'Open full screen',
+                  onTap: _openFullscreen,
+                ),
+                const SizedBox(height: 8),
+                _zoomBtn(
                   icon: Icons.add,
                   label: 'Zoom in',
                   onTap: () => _zoomBy(1.4, viewport),
@@ -333,8 +376,7 @@ class _InteractivePlanViewState<T> extends State<InteractivePlanView<T>> {
                   icon: Icons.fit_screen,
                   label: 'Reset view',
                   text: 'Reset',
-                  onTap: () =>
-                      setState(() => _controller.value = Matrix4.identity()),
+                  onTap: () => setState(_applyCoverFit),
                 ),
               ]),
             ),
@@ -717,4 +759,62 @@ class _HotspotPainter<T> extends CustomPainter {
   @override
   bool shouldRepaint(_HotspotPainter<T> old) =>
       old.selectedIndex != selectedIndex || old.zones != zones;
+}
+
+/// Full-screen plan route — reuses the same [InteractivePlanView] so
+/// rotating the phone gives a true landscape canvas. Presented as a
+/// fullscreen dialog with a single close button.
+class _FullscreenPlanPage<T> extends StatelessWidget {
+  const _FullscreenPlanPage({required this.view});
+
+  final InteractivePlanView<T> view;
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: Colors.white,
+      body: SafeArea(
+        child: Stack(children: [
+          Padding(
+            padding: const EdgeInsets.all(10),
+            child: InteractivePlanView<T>(
+              plan: view.plan,
+              image: view.image,
+              zones: view.zones,
+              onOpen: view.onOpen,
+              childNoun: view.childNoun,
+              onSwitchToList: view.onSwitchToList,
+              selectedIndex: view.selectedIndex,
+              onSelected: view.onSelected,
+              selectionFooter: view.selectionFooter,
+            ),
+          ),
+          Positioned(
+            top: 14,
+            right: 14,
+            child: Semantics(
+              button: true,
+              label: 'Close full screen',
+              child: InkWell(
+                onTap: () => Navigator.of(context).pop(),
+                child: Container(
+                  width: 44,
+                  height: 44,
+                  decoration: const BoxDecoration(
+                    color: Colors.white,
+                    shape: BoxShape.circle,
+                    boxShadow: [
+                      BoxShadow(color: Colors.black38, blurRadius: 6)
+                    ],
+                  ),
+                  child: const Icon(Icons.close,
+                      size: 26, color: AppColors.ink),
+                ),
+              ),
+            ),
+          ),
+        ]),
+      ),
+    );
+  }
 }
