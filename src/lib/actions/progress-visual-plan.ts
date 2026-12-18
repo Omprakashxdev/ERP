@@ -151,7 +151,7 @@ export async function uploadVisualPlan(
       name: formData.get("name"),
       level: formData.get("level"),
     });
-    await checkRateLimit(user.id);
+    await checkRateLimit(user.id, 120);
 
     const site = await prisma.progressSite.findUnique({
       where: { id: meta.siteId },
@@ -603,7 +603,7 @@ export async function deleteVisualPlan(
 ): Promise<ActionResult<{ id: string }>> {
   return withPermission(RESOURCE, "update", async (user) => {
     const parsedId = cuid.parse(planId);
-    await checkRateLimit(user.id);
+    await checkRateLimit(user.id, 120);
 
     const plan = await prisma.progressVisualPlan.findUnique({
       where: { id: parsedId },
@@ -659,7 +659,7 @@ export async function assignVisualPlan(
 ): Promise<ActionResult<{ id: string }>> {
   return withPermission(RESOURCE, "update", async (user) => {
     const parsed = assignVisualPlanSchema.parse(input);
-    await checkRateLimit(user.id);
+    await checkRateLimit(user.id, 120);
 
     const siteId = await siteIdOfNode(parsed.targetType, parsed.targetId);
     if (!siteId) throw new Error("Target not found.");
@@ -718,7 +718,7 @@ export async function upsertHotspot(
 ): Promise<ActionResult<{ id: string }>> {
   return withPermission(RESOURCE, "update", async (user) => {
     const parsed = upsertHotspotSchema.parse(input);
-    await checkRateLimit(user.id, 60);
+    await checkRateLimit(user.id, 120);
 
     const plan = await prisma.progressVisualPlan.findUnique({
       where: { id: parsed.planId },
@@ -794,7 +794,7 @@ export async function deleteHotspot(
 ): Promise<ActionResult<{ id: string }>> {
   return withPermission(RESOURCE, "update", async (user) => {
     const parsed = deleteHotspotSchema.parse(input);
-    await checkRateLimit(user.id);
+    await checkRateLimit(user.id, 120);
 
     const fk = TARGET_FK[parsed.targetType];
     const existing = await prisma.progressPlanHotspot.findFirst({
@@ -848,7 +848,7 @@ export async function cloneVisualLayoutToSiblings(
 > {
   return withPermission(RESOURCE, "update", async (user) => {
     const parsed = cloneVisualLayoutSchema.parse(input);
-    await checkRateLimit(user.id);
+    await checkRateLimit(user.id, 120);
 
     let updatedCount = 0;
     let matchedHotspots = 0;

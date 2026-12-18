@@ -143,7 +143,7 @@ export async function uploadSiteCover(
 ): Promise<ActionResult<{ id: string }>> {
   return withPermission(RESOURCE, "update", async (user) => {
     const parsedId = progressSiteUpdateSchema.shape.id.parse(siteId);
-    await checkRateLimit(user.id);
+    await checkRateLimit(user.id, 120);
 
     const site = await prisma.progressSite.findUnique({
       where: { id: parsedId },
@@ -195,7 +195,7 @@ export async function removeSiteCover(
 ): Promise<ActionResult<{ id: string }>> {
   return withPermission(RESOURCE, "update", async (user) => {
     const parsedId = progressSiteUpdateSchema.shape.id.parse(siteId);
-    await checkRateLimit(user.id);
+    await checkRateLimit(user.id, 120);
 
     const site = await prisma.progressSite.findUnique({
       where: { id: parsedId },
