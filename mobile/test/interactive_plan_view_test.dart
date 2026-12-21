@@ -184,6 +184,30 @@ void main() {
       expect(scale(), 1.0);
     });
 
+    testWidgets('docked toolbar renders below the canvas — no overlay',
+        (tester) async {
+      await tester.pumpWidget(_wrap(
+        InteractivePlanView<String>(
+          plan: _plan,
+          image: MemoryImage(_png),
+          zones: [_zone('A', _rect(0.1, 0.1, 0.5, 0.5))],
+          childNoun: 'Room',
+          onOpen: (_, __) {},
+        ),
+      ));
+      await tester.pump();
+      // All four labelled controls exist in the docked strip.
+      expect(find.text('Zoom −'), findsOneWidget);
+      expect(find.text('Zoom +'), findsOneWidget);
+      expect(find.text('Reset'), findsOneWidget);
+      expect(find.text('Landscape'), findsOneWidget);
+      // Unified 4-colour legend is pinned under the toolbar.
+      expect(find.text('Completed'), findsOneWidget);
+      expect(find.text('Ongoing'), findsOneWidget);
+      expect(find.text('On Hold'), findsOneWidget);
+      expect(find.text('No Work'), findsOneWidget);
+    });
+
     testWidgets(
         'fills the full viewport height when the plan is taller '
         'than it is wide', (tester) async {
@@ -233,14 +257,14 @@ void main() {
       await tester.tap(find.bySemanticsLabel('Rotate to landscape'));
       await tester.pump();
       await tester.pump();
-      expect(find.text('Exit Landscape'), findsOneWidget);
+      expect(find.text('Back to Portrait'), findsOneWidget);
       // The portrait route stays in the stack under the dialog.
       expect(find.byType(InteractiveViewer), findsWidgets);
 
-      await tester.tap(find.text('Exit Landscape'));
+      await tester.tap(find.text('Back to Portrait'));
       await tester.pump();
       await tester.pump();
-      expect(find.text('Exit Landscape'), findsNothing);
+      expect(find.text('Back to Portrait'), findsNothing);
       expect(find.byType(InteractiveViewer), findsOneWidget);
     });
 
@@ -446,16 +470,19 @@ void main() {
       await tester.pump();
       await tester.pump();
 
-      // Sheet opens with header + activity rows.
+      // Sheet opens with header + activity cards.
       expect(
           find.textContaining('Kitchen Activities'), findsOneWidget);
       expect(find.textContaining('Wall Plastering'), findsOneWidget);
-      expect(find.text('Pick an activity'), findsOneWidget);
+      // Sticky bottom bar: + Add Photo + Full Room View (unclipped).
+      expect(find.text('Full Room View'), findsOneWidget);
+      expect(find.textContaining('+ '), findsWidgets);
+      // Each activity card carries its own Update › button.
+      expect(find.text('Update ›'), findsNWidgets(2));
 
-      // Select the activity → Update Status becomes active.
       await tester.tap(find.textContaining('Flooring & Tiling'));
       await tester.pump();
-      expect(find.text('Update Status'), findsOneWidget);
+      expect(find.text('Update ›'), findsNWidgets(2));
 
       // Close button collapses back to the full-height layout.
       await tester.tap(find.byTooltip('Close checklist'));

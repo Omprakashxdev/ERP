@@ -25,34 +25,35 @@ class ZoneStyle {
   final IconData icon;
 }
 
-/// Map a child's rollup to its zone palette (reference legend):
-///   100%            → green   ✓
-///   onHold > 0      → orange  ⏸
-///   in progress     → blue    ●
-///   not started     → slate   ○
+/// Unified status palette (shared with the web ERP):
+///   Completed  → green  #16A34A
+///   Ongoing    → amber  #D97706
+///   On Hold    → red    #DC2626
+///   No Work    → slate  #64748B
+/// Fills stay translucent (≤25%) so the drawing stays readable in sun.
 ZoneStyle zoneStyleFor(SiteProgress? p) {
   if (p == null || !p.configured || (p.statusCounts?.total ?? 0) == 0) {
     return const ZoneStyle(
-      fill: Color(0x2E94A3B8), // slate 18%
-      stroke: AppColors.faint,
+      fill: Color(0x3D64748B), // slate 24%
+      stroke: Color(0xFF64748B),
       solid: Color(0xFF64748B),
-      statusLabel: 'Not started',
+      statusLabel: 'No Work',
       icon: Icons.radio_button_unchecked,
     );
   }
   final percent = p.percent ?? 0;
   if (percent >= 100) {
     return const ZoneStyle(
-      fill: Color(0x4722C55E), // green 28%
+      fill: Color(0x3D16A34A), // green 24%
       stroke: AppColors.green,
       solid: Color(0xFF16A34A),
-      statusLabel: 'Done',
+      statusLabel: 'Completed',
       icon: Icons.check_circle,
     );
   }
   if ((p.statusCounts?.onHold ?? 0) > 0) {
     return const ZoneStyle(
-      fill: Color(0x47DC2626), // red 28%
+      fill: Color(0x3DDC2626), // red 24%
       stroke: Color(0xFFDC2626),
       solid: Color(0xFFDC2626),
       statusLabel: 'On Hold',
@@ -61,7 +62,7 @@ ZoneStyle zoneStyleFor(SiteProgress? p) {
   }
   if (percent > 0) {
     return const ZoneStyle(
-      fill: Color(0x40D97706), // amber 25%
+      fill: Color(0x3DD97706), // amber 24%
       stroke: Color(0xFFD97706),
       solid: Color(0xFFD97706),
       statusLabel: 'Ongoing',
@@ -69,10 +70,10 @@ ZoneStyle zoneStyleFor(SiteProgress? p) {
     );
   }
   return const ZoneStyle(
-    fill: Color(0x2E94A3B8),
-    stroke: AppColors.faint,
+    fill: Color(0x3D64748B),
+    stroke: Color(0xFF64748B),
     solid: Color(0xFF64748B),
-    statusLabel: 'Not started',
+    statusLabel: 'No Work',
     icon: Icons.radio_button_unchecked,
   );
 }
@@ -236,9 +237,27 @@ class InteractivePlanView<T> extends StatefulWidget {
 class _InteractivePlanViewState<T> extends State<InteractivePlanView<T>> {
   final TransformationController _controller = TransformationController();
   int? _selected;
+  Size _viewport = Size.zero;
+  bool _zoomedIn = false;
 
   static const _minScale = 1.0;
   static const _maxScale = 4.0;
+
+  /// Labels switch from compact chips ("WR 2") to full names once the
+  /// drawing is zoomed in enough for them to be readable.
+  static const _fullLabelScale = 1.6;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller.addListener(_onTransform);
+  }
+
+  void _onTransform() {
+    final zoomed =
+        _controller.value.getMaxScaleOnAxis() >= _fullLabelScale;
+    if (zoomed != _zoomedIn) setState(() => _zoomedIn = zoomed);
+  }
 
   @override
   void dispose() {
@@ -316,6 +335,7 @@ class _InteractivePlanViewState<T> extends State<InteractivePlanView<T>> {
         child: LayoutBuilder(builder: (context, constraints) {
           final viewport = Size(
               constraints.maxWidth, constraints.maxHeight);
+          _viewport = viewport;
           final draw = _fitRect(viewport, aspect);
           return Stack(children: [
             ClipRRect(
@@ -370,49 +390,6 @@ class _InteractivePlanViewState<T> extends State<InteractivePlanView<T>> {
                 ),
               ),
             ),
-            // ── zoom controls — 48dp+ tap targets, bottom-right ──
-            Positioned(
-              right: 10,
-              bottom: 10,
-              child: Column(children: [
-                _zoomBtn(
-                  icon: widget.isFullscreen
-                      ? Icons.fullscreen_exit
-                      : Icons.screen_rotation,
-                  label: widget.isFullscreen
-                      ? 'Exit full screen'
-                      : 'Rotate to landscape',
-                  text: widget.isFullscreen ? 'Exit' : 'Rotate',
-                  onTap: _onFullscreenPressed,
-                ),
-                const SizedBox(height: 8),
-                _zoomBtn(
-                  icon: Icons.add,
-                  label: 'Zoom in',
-                  onTap: () => _zoomBy(1.4, viewport),
-                ),
-                const SizedBox(height: 8),
-                _zoomBtn(
-                  icon: Icons.remove,
-                  label: 'Zoom out',
-                  onTap: () => _zoomBy(1 / 1.4, viewport),
-                ),
-                const SizedBox(height: 8),
-                _zoomBtn(
-                  icon: Icons.fit_screen,
-                  label: 'Reset view',
-                  text: 'Reset',
-                  onTap: () => setState(
-                      () => _controller.value = Matrix4.identity()),
-                ),
-              ]),
-            ),
-            // ── compact colour legend, bottom-left overlay ──
-            const Positioned(
-              left: 10,
-              bottom: 10,
-              child: _LegendStrip(),
-            ),
             // ── floating selection card (landscape mode) ──
             if (widget.floatingFooter != null)
               Positioned(
@@ -451,6 +428,21 @@ class _InteractivePlanViewState<T> extends State<InteractivePlanView<T>> {
           ]);
         }),
       ),
+      const SizedBox(height: 8),
+      // ── docked map toolbar — controls live below the drawing so they
+      // never cover zones/rooms. In landscape the top-left
+      // "← Back to Portrait" pill is the single exit, so the 4th
+      // button is omitted there. ──
+      _MapToolbar(
+        showRotate: !widget.isFullscreen,
+        onZoomOut: () => _zoomBy(1 / 1.4, _viewport),
+        onZoomIn: () => _zoomBy(1.4, _viewport),
+        onReset: () => setState(
+            () => _controller.value = Matrix4.identity()),
+        onRotate: _onFullscreenPressed,
+      ),
+      const SizedBox(height: 6),
+      const Center(child: _LegendStrip()),
       const SizedBox(height: 10),
       // ── two-step bottom card (or parent-provided footer) ──
       widget.floatingFooter != null
@@ -485,14 +477,30 @@ class _InteractivePlanViewState<T> extends State<InteractivePlanView<T>> {
   }
 
   /// Zone label — bold dark name stacked above a solid coloured pill
-  /// (`82%`, `On Hold`, `0%`), centred on the zone's label anchor.
+  /// (`82%`, `On Hold`, `0%`), centred on the zone's label anchor and
+  /// clamped inside the drawing so labels never clip off-canvas. Narrow
+  /// zones fall back to a compact chip ("WR 2") until zoomed in.
   Widget _pill(PlanZoneItem<T> z, bool selected, double w, double h) {
     final a = z.hotspot!.labelAnchor;
     final style = zoneStyleFor(z.progress);
+
+    final b = hotspotBounds(z.hotspot!, Size(w, h));
+    // Short names stay readable when they fit their zone box; only a
+    // box too cramped for the full name falls back to a compact chip.
+    final estLabelW = z.label.length * 7.5 + 14;
+    final compact = !_zoomedIn && b.width < 110 && estLabelW > b.width;
+    final label = compact ? _compactLabel(z.label) : z.label;
+    const pillW = 120.0;
+    const pillH = 46.0;
+    final left =
+        (a.dx * w - pillW / 2).clamp(0.0, (w - pillW).clamp(0.0, w));
+    final top =
+        (a.dy * h - pillH / 2).clamp(0.0, (h - pillH).clamp(0.0, h));
+
     return Positioned(
-      left: a.dx * w - 60,
-      top: a.dy * h - 22,
-      width: 120,
+      left: left,
+      top: top,
+      width: pillW,
       child: Center(
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -506,7 +514,7 @@ class _InteractivePlanViewState<T> extends State<InteractivePlanView<T>> {
                 borderRadius: BorderRadius.circular(6),
               ),
               child: Text(
-                z.label,
+                label,
                 textAlign: TextAlign.center,
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
@@ -547,44 +555,110 @@ class _InteractivePlanViewState<T> extends State<InteractivePlanView<T>> {
     );
   }
 
-  Widget _zoomBtn(
-      {required IconData icon,
-      required String label,
-      String? text,
-      required VoidCallback onTap}) {
-    return Semantics(
-      button: true,
-      label: label,
-      child: InkWell(
-        onTap: onTap,
-        child: Container(
-          constraints: const BoxConstraints(minWidth: 52, minHeight: 52),
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-          decoration: BoxDecoration(
-            color: Colors.white,
-            borderRadius: BorderRadius.circular(26),
-            border: Border.all(color: AppColors.hairline),
-            boxShadow: const [
-              BoxShadow(color: Colors.black26, blurRadius: 4)
-            ],
-          ),
-          child: ExcludeSemantics(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(icon, color: AppColors.ink, size: 24),
-                if (text != null)
-                  Text(text,
-                      style: const TextStyle(
-                          color: AppColors.ink,
-                          fontSize: 10,
-                          fontWeight: FontWeight.w800)),
-              ],
+}
+
+/// "Washroom 2" → "WR 2" · "Bedroom 1" → "BD 1" · "Living Room" → "LR".
+/// Compact chip text for zones too small to host their full name.
+String _compactLabel(String label) {
+  final words =
+      label.trim().split(RegExp(r'\s+')).where((w) => w.isNotEmpty).toList();
+  final wordsOut = <String>[];
+  final nums = <String>[];
+  for (final word in words) {
+    if (int.tryParse(word) != null) {
+      nums.add(word);
+    } else {
+      wordsOut.add(word);
+    }
+  }
+  String abbrev;
+  if (wordsOut.length >= 2) {
+    abbrev = wordsOut.map((w) => w[0].toUpperCase()).join();
+  } else if (wordsOut.length == 1) {
+    final w = wordsOut.first.toUpperCase();
+    // First letter + next consonant → WR, BD, KT…
+    final second =
+        w.substring(1).split('').firstWhere((c) => !'AEIOU'.contains(c), orElse: () => '');
+    abbrev = w[0] + second;
+  } else {
+    abbrev = label;
+  }
+  return [abbrev, ...nums].join(' ');
+}
+
+/// Fixed map toolbar strip — 48dp labelled controls docked below the
+/// drawing (never floating over zones). Order: Zoom −, Zoom +, Reset,
+/// Landscape (hidden while already in landscape).
+class _MapToolbar extends StatelessWidget {
+  const _MapToolbar({
+    required this.onZoomOut,
+    required this.onZoomIn,
+    required this.onReset,
+    required this.onRotate,
+    required this.showRotate,
+  });
+  final VoidCallback onZoomOut;
+  final VoidCallback onZoomIn;
+  final VoidCallback onReset;
+  final VoidCallback onRotate;
+  final bool showRotate;
+
+  @override
+  Widget build(BuildContext context) {
+    Widget btn(IconData icon, String text, String a11y,
+            VoidCallback onTap) =>
+        Expanded(
+          child: Semantics(
+            button: true,
+            label: a11y,
+            child: InkWell(
+              borderRadius: BorderRadius.circular(14),
+              onTap: onTap,
+              child: Container(
+                height: 52,
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(color: AppColors.hairline),
+                ),
+                child: ExcludeSemantics(
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 6),
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(icon, size: 20, color: AppColors.ink),
+                          const SizedBox(width: 5),
+                          Text(
+                            text,
+                            style: const TextStyle(
+                                fontSize: 13,
+                                fontWeight: FontWeight.w800,
+                                color: AppColors.ink),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
             ),
           ),
-        ),
-      ),
-    );
+        );
+    return Row(children: [
+      btn(Icons.remove, 'Zoom −', 'Zoom out', onZoomOut),
+      const SizedBox(width: 8),
+      btn(Icons.add, 'Zoom +', 'Zoom in', onZoomIn),
+      const SizedBox(width: 8),
+      btn(Icons.fit_screen, 'Reset', 'Reset view', onReset),
+      if (showRotate) ...[
+        const SizedBox(width: 8),
+        btn(Icons.screen_rotation, 'Landscape', 'Rotate to landscape',
+            onRotate),
+      ],
+    ]);
   }
 }
 
@@ -621,10 +695,10 @@ class _LegendStrip extends StatelessWidget {
         spacing: 10,
         runSpacing: 2,
         children: [
-          item(const Color(0xFF16A34A), 'Done'),
-          item(const Color(0xFF2563EB), 'In Progress'),
-          item(const Color(0xFFEA580C), 'On Hold'),
-          item(const Color(0xFF94A3B8), 'Not Started'),
+          item(const Color(0xFF16A34A), 'Completed'),
+          item(const Color(0xFFD97706), 'Ongoing'),
+          item(const Color(0xFFDC2626), 'On Hold'),
+          item(const Color(0xFF64748B), 'No Work'),
         ],
       ),
     );
@@ -893,7 +967,7 @@ class _ExitLandscapePill extends StatelessWidget {
   Widget build(BuildContext context) {
     return Semantics(
       button: true,
-      label: 'Exit Landscape',
+      label: 'Back to Portrait',
       child: Material(
         color: Colors.white,
         borderRadius: BorderRadius.circular(24),
@@ -908,7 +982,7 @@ class _ExitLandscapePill extends StatelessWidget {
             child: Row(mainAxisSize: MainAxisSize.min, children: [
               Icon(Icons.arrow_back, size: 22, color: AppColors.ink),
               SizedBox(width: 6),
-              Text('Exit Landscape',
+              Text('Back to Portrait',
                   style: TextStyle(
                       fontSize: 14,
                       fontWeight: FontWeight.w800,

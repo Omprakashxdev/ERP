@@ -619,7 +619,7 @@ export function VisualPlanMapper(props: VisualPlanMapperProps) {
             )}
           </div>
         ) : (
-          <div className="grid grid-cols-1 gap-5 xl:grid-cols-[7fr_3fr]">
+          <div className="grid grid-cols-1 gap-5 xl:grid-cols-[13fr_7fr]">
             {/* ── left: canvas ── */}
             <div className="space-y-3">
               <div className="flex flex-wrap items-center gap-2">
@@ -872,11 +872,11 @@ export function VisualPlanMapper(props: VisualPlanMapperProps) {
                       onClick={() => setSelectedId(c.id)}
                       className="min-w-0 flex-1 text-left"
                     >
-                      <span className="block truncate text-[15px] font-semibold text-zinc-900">
+                      <span className="block truncate text-[16px] font-semibold text-zinc-900">
                         {c.label}
                       </span>
                       {c.sublabel && (
-                        <span className="block truncate text-[13px] text-zinc-500">
+                        <span className="block truncate text-[14px] text-zinc-500">
                           {c.sublabel}
                         </span>
                       )}
@@ -899,9 +899,9 @@ export function VisualPlanMapper(props: VisualPlanMapperProps) {
                     <Button
                       type="button"
                       size="sm"
-                      variant="ghost"
+                      variant="outline"
                       title={`Open ${c.label} — map its ${NEXT_NOUN[childType] ?? "details"} there`}
-                      className="h-8 shrink-0 gap-1 px-2.5 text-xs font-semibold text-blue-700 hover:bg-blue-50 hover:text-blue-800"
+                      className="h-9 shrink-0 gap-1.5 px-3 text-[14px] font-semibold"
                       onClick={() =>
                         router.push(
                           `/dashboard/progress-app/${CHILD_ROUTE[childType]}/${c.id}`
@@ -911,7 +911,7 @@ export function VisualPlanMapper(props: VisualPlanMapperProps) {
                       {NEXT_NOUN[childType]
                         ? `Map ${NEXT_NOUN[childType]}`
                         : "Open"}
-                      <ArrowRight className="h-3.5 w-3.5" />
+                      <ArrowRight className="h-4 w-4" />
                     </Button>
                     {canManage && c.hotspot && (
                       <div className="flex shrink-0 gap-1.5">
@@ -919,7 +919,7 @@ export function VisualPlanMapper(props: VisualPlanMapperProps) {
                           type="button"
                           size="sm"
                           variant="outline"
-                          className="h-8 gap-1 px-2.5 text-xs"
+                          className="h-9 gap-1 px-3 text-[14px]"
                           onClick={() => {
                             setSelectedId(c.id);
                             setMode("box");
@@ -931,7 +931,7 @@ export function VisualPlanMapper(props: VisualPlanMapperProps) {
                           type="button"
                           size="sm"
                           variant="outline"
-                          className="h-8 gap-1 px-2.5 text-xs text-red-600 hover:text-red-700"
+                          className="h-9 gap-1 px-3 text-[14px] text-red-600 hover:text-red-700"
                           onClick={() => removeZone(c)}
                           disabled={busy}
                         >
@@ -1257,13 +1257,13 @@ function ZoomBar() {
   const { zoomIn, zoomOut, resetTransform } = useControls();
   return (
     <div className="flex flex-wrap items-center gap-2">
-      <Button type="button" variant="outline" onClick={() => zoomIn()} className="h-10 gap-1.5 px-4 text-sm">
+      <Button type="button" variant="outline" onClick={() => zoomIn()} className="h-11 gap-1.5 px-4 text-[15px]">
         <ZoomIn className="h-4 w-4" /> Zoom In
       </Button>
-      <Button type="button" variant="outline" onClick={() => zoomOut()} className="h-10 gap-1.5 px-4 text-sm">
+      <Button type="button" variant="outline" onClick={() => zoomOut()} className="h-11 gap-1.5 px-4 text-[15px]">
         <ZoomOut className="h-4 w-4" /> Zoom Out
       </Button>
-      <Button type="button" variant="outline" onClick={() => resetTransform()} className="h-10 gap-1.5 px-4 text-sm">
+      <Button type="button" variant="outline" onClick={() => resetTransform()} className="h-11 gap-1.5 px-4 text-[15px]">
         <Redo2 className="h-4 w-4" /> Reset View
       </Button>
     </div>

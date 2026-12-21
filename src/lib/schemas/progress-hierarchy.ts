@@ -80,6 +80,14 @@ export const progressRoomUpdateSchema = progressRoomCreateSchema
   .partial()
   .extend({ id: cuid });
 
+export const progressFloorSyncSchema = z.object({
+  wingId: cuid,
+  floors: z.number().int().min(0).max(200),
+  basements: z.number().int().min(0).max(2),
+  ground: z.boolean().default(true),
+  terrace: z.boolean().default(false),
+});
+
 export const hierarchyIdSchema = z.object({ id: cuid });
 
 export type ProgressWingCreateInput = z.input<typeof progressWingCreateSchema>;
@@ -90,3 +98,4 @@ export type ProgressFlatCreateInput = z.input<typeof progressFlatCreateSchema>;
 export type ProgressFlatUpdateInput = z.input<typeof progressFlatUpdateSchema>;
 export type ProgressRoomCreateInput = z.input<typeof progressRoomCreateSchema>;
 export type ProgressRoomUpdateInput = z.input<typeof progressRoomUpdateSchema>;
+export type ProgressFloorSyncInput = z.input<typeof progressFloorSyncSchema>;

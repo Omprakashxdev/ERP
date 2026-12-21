@@ -13,6 +13,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { ProgressActivityStatus } from "@prisma/client";
 import { DoorOpen, ArrowLeft, ClipboardList } from "lucide-react";
+import { floorDisplayLabel } from "@/lib/progress-floor-gen";
 import { HierarchyBreadcrumbs } from "../../hierarchy-breadcrumbs";
 import {
   ProgressBar,
@@ -147,7 +148,7 @@ export default async function RoomDetailPage({ params }: RoomDetailPageProps) {
             href: `/dashboard/progress-app/wings/${wing.id}`,
           },
           {
-            label: `Floor ${floor.floorIdentifier}`,
+            label: `${floorDisplayLabel(floor.floorIdentifier, floor.displayName)}`,
             href: `/dashboard/progress-app/floors/${floor.id}`,
           },
           {
@@ -186,7 +187,7 @@ export default async function RoomDetailPage({ params }: RoomDetailPageProps) {
             </div>
             <p className="text-sm text-zinc-500">
               {room.roomType ? `${room.roomType} · ` : ""}
-              {`Flat ${flat.flatNumber} · Floor ${floor.floorIdentifier} · Wing ${wing.code} · ${site.siteName}`}
+              {`Flat ${flat.flatNumber} · ${floorDisplayLabel(floor.floorIdentifier, floor.displayName)} · Wing ${wing.code} · ${site.siteName}`}
             </p>
           </div>
         </div>

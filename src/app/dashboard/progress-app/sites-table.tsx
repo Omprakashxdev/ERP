@@ -30,12 +30,10 @@ import {
   Building2,
   ChevronLeft,
   ChevronRight,
-  Eye,
   Pencil,
   Plus,
   Archive,
   Loader2,
-  Layers,
 } from "lucide-react";
 
 interface SiteRow {
@@ -177,7 +175,7 @@ export function SitesTable({
       ) : (
         <Card className="overflow-hidden shadow-sm">
           <div className="max-h-[70vh] overflow-auto">
-            <Table className="text-xs">
+            <Table className="text-[15px]">
               <TableHeader className="sticky top-0 z-10 bg-white">
                 <TableRow className="hover:bg-transparent">
                   <TableHead className="whitespace-nowrap">Site Code</TableHead>
@@ -242,29 +240,12 @@ export function SitesTable({
                       {formatDate(site.createdAt)}
                     </TableCell>
                     <TableCell className="whitespace-nowrap text-right">
-                      <div className="flex gap-1 justify-end">
+                      <div className="flex gap-2 justify-end">
                         <Link
                           href={`/dashboard/progress-app/sites/${site.id}`}
                         >
-                          <Button
-                            variant="outline"
-                            size="sm"
-                            className="h-8 px-2.5"
-                            title="View site"
-                          >
-                            <Eye className="h-3.5 w-3.5" />
-                          </Button>
-                        </Link>
-                        <Link
-                          href={`/dashboard/progress-app/sites/${site.id}#site-structure`}
-                        >
-                          <Button
-                            variant="outline"
-                            size="sm"
-                            className="h-8 px-2.5"
-                            title="Manage Site Structure"
-                          >
-                            <Layers className="h-3.5 w-3.5" />
+                          <Button size="sm" className="h-9 px-3.5 text-[14px]">
+                            Open Site
                           </Button>
                         </Link>
                         {canManage && (
@@ -272,21 +253,21 @@ export function SitesTable({
                             <Button
                               variant="outline"
                               size="sm"
-                              className="h-8 px-2.5"
+                              className="h-9 px-3.5 text-[14px]"
                               onClick={() => setEditTarget(site)}
-                              title="Edit site"
                             >
-                              <Pencil className="h-3.5 w-3.5" />
+                              <Pencil className="mr-1.5 h-3.5 w-3.5" />
+                              Edit
                             </Button>
                             {site.status !== ProgressSiteStatus.ARCHIVED && (
                               <Button
                                 variant="ghost"
                                 size="sm"
-                                className="h-8 w-8 p-0"
+                                className="h-9 w-9 p-0"
                                 onClick={() => setArchiveTarget(site)}
                                 title="Archive site"
                               >
-                                <Archive className="h-3.5 w-3.5 text-amber-600" />
+                                <Archive className="h-4 w-4 text-amber-600" />
                               </Button>
                             )}
                           </>

@@ -14,7 +14,7 @@ import '../sites/site_providers.dart';
 import 'activity_providers.dart';
 import 'progress_cache_patch.dart';
 
-/// Large-button status picker bottom sheet — Not Started / In Progress /
+/// Large-button status picker bottom sheet — No Work / Ongoing /
 /// On Hold / Completed + optional note + Save. Uses the exact same
 /// PATCH + `revision` + offline-queue + `patchProgressCaches` contract
 /// as [ActivityDetailScreen], so the flat split-view sheet can update a

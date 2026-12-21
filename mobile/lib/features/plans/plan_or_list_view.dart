@@ -26,6 +26,7 @@ class PlanOrListView extends ConsumerStatefulWidget {
     required this.header,
     required this.listBody,
     this.planBodyBuilder,
+    this.mapAvailable,
   });
 
   /// The parent's assigned drawing, or null.
@@ -54,6 +55,11 @@ class PlanOrListView extends ConsumerStatefulWidget {
   /// split layout + inline room checklist sheet.
   final Widget Function(BuildContext context)? planBodyBuilder;
 
+  /// Force-enables the Plan segment even without an uploaded drawing —
+  /// the wing screen builds its tower procedurally from the floors
+  /// list, so Plan View is always available there.
+  final bool? mapAvailable;
+
   @override
   ConsumerState<PlanOrListView> createState() => _PlanOrListViewState();
 }
@@ -62,8 +68,9 @@ class _PlanOrListViewState extends ConsumerState<PlanOrListView> {
   bool _mapSelected = true;
 
   bool get _mapEligible =>
-      widget.plan != null &&
-      widget.zones.any((z) => z.hotspot != null);
+      widget.mapAvailable ??
+      (widget.plan != null &&
+          widget.zones.any((z) => z.hotspot != null));
 
   bool get _showMap => _mapEligible && _mapSelected;
 

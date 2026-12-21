@@ -262,7 +262,7 @@ StatusTheme statusThemeOfKind(StatusKind kind) => switch (kind) {
           fg: AppColors.amberText,
           solid: Color(0xFFD97706), // legend: work started — amber
           icon: Icons.timelapse,
-          label: 'In Progress'),
+          label: 'Ongoing'),
       StatusKind.onHold => const StatusTheme(
           bg: AppColors.redBg,
           fg: AppColors.redText,
@@ -274,7 +274,7 @@ StatusTheme statusThemeOfKind(StatusKind kind) => switch (kind) {
           fg: Color(0xFF64748B),
           solid: Color(0xFF64748B), // legend: no work — gray
           icon: Icons.radio_button_unchecked,
-          label: 'Yet to start'),
+          label: 'No Work'),
       StatusKind.neutral => const StatusTheme(
           bg: Color(0xFFF1F5F9),
           fg: Color(0xFF64748B),

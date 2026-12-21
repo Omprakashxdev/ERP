@@ -10,7 +10,6 @@ import {
   getScopeProgress,
   getChildrenProgress,
 } from "@/lib/actions/progress-activity";
-import { getVisualMapperData } from "@/lib/actions/progress-visual-plan";
 import { serialize } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -20,7 +19,8 @@ import { HierarchyBreadcrumbs } from "../../hierarchy-breadcrumbs";
 import { HierarchyChildren } from "../../hierarchy-children";
 import { ProgressSummaryCard } from "../../progress-summary-card";
 import { RollupLike } from "../../progress-bar";
-import { VisualPlanMapper } from "../../visual-plan-mapper";
+import { ApartmentTower, TowerFloor } from "../../apartment-tower";
+import { ConfigureFloors } from "./configure-floors";
 
 export const metadata = {
   title: "Wing — Progress App — SAEC ERP",
@@ -65,13 +65,12 @@ export default async function WingDetailPage({ params }: WingDetailPageProps) {
   const { wingId } = await params;
   const canManage = hasPermission(session.user.role, "progressApp", "create");
 
-  const [wingResult, floorsResult, progressResult, childProgress, mapperResult] =
+  const [wingResult, floorsResult, progressResult, childProgress] =
     await Promise.all([
       getProgressWingById(wingId),
       getProgressFloors(wingId),
       getScopeProgress({ wingId }),
       getChildrenProgress("floor", wingId),
-      getVisualMapperData({ parentType: "WING", parentId: wingId }),
     ]);
 
   if (!wingResult.success || !wingResult.data) {
@@ -91,7 +90,13 @@ export default async function WingDetailPage({ params }: WingDetailPageProps) {
     _count: { floors: number };
   };
 
-  const floors = floorsResult.success ? (floorsResult.data ?? []) : [];
+  const floors = (floorsResult.success ? floorsResult.data ?? [] : []) as {
+    id: string;
+    floorIdentifier: string;
+    displayName?: string | null;
+    isActive: boolean;
+    _count?: { flats: number };
+  }[];
   const rollup = (
     progressResult.success ? progressResult.data : null
   ) as RollupLike | null;
@@ -176,6 +181,46 @@ export default async function WingDetailPage({ params }: WingDetailPageProps) {
 
       {rollup && <ProgressSummaryCard title="Wing progress" rollup={rollup} />}
 
+      <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+        <ConfigureFloors
+          wingId={wing.id}
+          canManage={canManage}
+          existing={floors.map((f) => ({
+            floorIdentifier: f.floorIdentifier,
+            displayName: f.displayName,
+            flatsCount: f._count?.flats ?? 0,
+          }))}
+        />
+        <Card className="shadow-sm">
+          <CardHeader className="pb-2">
+            <CardTitle className="text-sm font-semibold text-zinc-700">
+              Building view — tap a floor to open it
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="p-4 pt-0">
+            {floors.length === 0 ? (
+              <p className="rounded-lg border border-dashed border-zinc-200 bg-zinc-50/60 px-4 py-10 text-center text-sm text-zinc-500">
+                No floors yet — use Configure Floors to generate this
+                building&apos;s levels.
+              </p>
+            ) : (
+              <ApartmentTower
+                floors={floors.map(
+                  (f): TowerFloor => ({
+                    key: f.id,
+                    floorIdentifier: f.floorIdentifier,
+                    displayName: f.displayName,
+                    flatsCount: f._count?.flats ?? 0,
+                    percent: progressMap[f.id]?.percent ?? null,
+                    href: `/dashboard/progress-app/floors/${f.id}`,
+                  })
+                )}
+              />
+            )}
+          </CardContent>
+        </Card>
+      </div>
+
       <HierarchyChildren
         kind="floor"
         parentId={wing.id}
@@ -183,19 +228,6 @@ export default async function WingDetailPage({ params }: WingDetailPageProps) {
         canManage={canManage}
         progressMap={progressMap}
       />
-
-      {mapperResult.success && mapperResult.data && (
-        <VisualPlanMapper
-          parentType="WING"
-          parentId={wing.id}
-          childType="FLOOR"
-          siteId={wing.site.id}
-          plan={serialize(mapperResult.data.plan) as never}
-          availablePlans={serialize(mapperResult.data.availablePlans) as never}
-          items={serialize(mapperResult.data.children) as never}
-          canManage={canManage}
-        />
-      )}
     </div>
   );
 }

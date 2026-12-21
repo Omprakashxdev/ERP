@@ -42,6 +42,21 @@ Path buildHotspotPath(HotspotModel hotspot, Size canvasSize) {
   return path;
 }
 
+/// Zone bounding box in canvas space — used to size/compact labels and
+/// keep them inside the drawing.
+Rect hotspotBounds(HotspotModel hotspot, Size canvasSize) {
+  var minX = 1.0, minY = 1.0, maxX = 0.0, maxY = 0.0;
+  for (final p in hotspot.points) {
+    if (p.dx < minX) minX = p.dx;
+    if (p.dy < minY) minY = p.dy;
+    if (p.dx > maxX) maxX = p.dx;
+    if (p.dy > maxY) maxY = p.dy;
+  }
+  if (minX > maxX || minY > maxY) return Rect.zero;
+  return Rect.fromLTRB(minX * canvasSize.width, minY * canvasSize.height,
+      maxX * canvasSize.width, maxY * canvasSize.height);
+}
+
 /// Polygon area in normalized units — used to order zones so a small
 /// room drawn inside a large bounding zone still wins the tap.
 double _normalizedArea(HotspotModel h) {

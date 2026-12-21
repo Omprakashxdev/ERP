@@ -279,10 +279,9 @@ class HierarchyFloor {
   final SiteProgress? progress;
   final HotspotModel? hotspot;
 
-  String get label =>
-      (displayName != null && displayName!.isNotEmpty)
-          ? displayName!
-          : 'Floor $floorIdentifier';
+  /// Human-friendly title — "Floor 0", "Floor -1", "Terrace" — never a
+  /// bare number or cryptic identifier (matches web floorDisplayLabel).
+  String get label => floorTitle(floorIdentifier, displayName);
 
   factory HierarchyFloor.fromJson(Map<String, dynamic> j) => HierarchyFloor(
         id: j['id'] as String,
@@ -295,6 +294,36 @@ class HierarchyFloor {
             : SiteProgress.fromJson(j['progress'] as Map<String, dynamic>),
         hotspot: hotspotFrom(j['hotspot']),
       );
+}
+
+/// Bottom-to-top sort key for floor bands — basements negative ("B2"
+/// → -2), numbered floors literal, terrace topmost.
+int floorSortKey(String floorIdentifier, String? displayName) {
+  final id = floorIdentifier.trim().toUpperCase();
+  if (id == 'T' ||
+      id == 'TERRACE' ||
+      (displayName ?? '').trim().toUpperCase() == 'TERRACE') {
+    return 1 << 30;
+  }
+  final basement = RegExp(r'^B(\d{1,2})$').firstMatch(id);
+  if (basement != null) return -int.parse(basement.group(1)!);
+  final n = int.tryParse(id);
+  if (n != null) return n;
+  return (1 << 30) - 1;
+}
+
+/// Human-friendly floor title — "Floor 0", "Floor -1", "Terrace".
+String floorTitle(String floorIdentifier, String? displayName) {
+  final id = floorIdentifier.trim().toUpperCase();
+  final name = (displayName ?? '').trim();
+  if (id == 'T' || id == 'TERRACE' || name.toUpperCase() == 'TERRACE') {
+    return 'Terrace';
+  }
+  final basement = RegExp(r'^B(\d{1,2})$').firstMatch(id);
+  if (basement != null) return 'Floor -${basement.group(1)}';
+  if (name.isNotEmpty && int.tryParse(name) == null) return name;
+  final n = int.tryParse(name.isNotEmpty ? name : floorIdentifier.trim());
+  return n != null ? 'Floor $n' : 'Floor $floorIdentifier';
 }
 
 /// GET /floors/:floorId/flats item:
@@ -383,8 +412,8 @@ String? activityStatusToApi(ActivityStatus s) => switch (s) {
     };
 
 String activityStatusLabel(ActivityStatus s) => switch (s) {
-      ActivityStatus.notStarted => 'Yet to start',
-      ActivityStatus.inProgress => 'In Progress',
+      ActivityStatus.notStarted => 'No Work',
+      ActivityStatus.inProgress => 'Ongoing',
       ActivityStatus.onHold => 'On Hold',
       ActivityStatus.completed => 'Completed',
       ActivityStatus.unknown => '—',

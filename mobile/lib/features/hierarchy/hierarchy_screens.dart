@@ -14,6 +14,7 @@ import '../../core/widgets/app_widgets.dart';
 import '../photos/photo_providers.dart';
 import '../photos/photo_widgets.dart';
 import '../sites/site_cover.dart';
+import '../plans/apartment_tower_view.dart';
 import '../plans/flat_plan_rooms_view.dart';
 import '../plans/plan_hit_test.dart';
 import '../plans/plan_or_list_view.dart';
@@ -305,6 +306,17 @@ class FloorsScreen extends ConsumerWidget {
                 ),
             ],
             onOpen: (z) => openFloor(z.value as HierarchyFloor),
+            // The Dynamic Apartment tower needs no uploaded drawing —
+            // Plan View is always enabled on the Wing screen and works
+            // fully offline from the cached floors list.
+            mapAvailable: list.isNotEmpty,
+            planBodyBuilder: (_) => Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+              child: ApartmentTowerView(
+                floors: list,
+                onOpen: openFloor,
+              ),
+            ),
             header: [
               if (ctx.crumbs.isNotEmpty)
                 HierarchyCrumbs(

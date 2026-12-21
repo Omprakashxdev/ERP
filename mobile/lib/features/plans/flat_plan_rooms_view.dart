@@ -173,11 +173,11 @@ class _FlatPlanRoomsViewState extends ConsumerState<FlatPlanRoomsView> {
             ]);
           }
           return Column(children: [
-            // ── top: flat layout (full height until a room is picked) ──
-            Expanded(flex: zone == null ? 100 : 44, child: planView),
-            // ── bottom: inline room checklist sheet ──
+            // ── top: flat layout ~45% once a room is picked ──
+            Expanded(flex: zone == null ? 100 : 45, child: planView),
+            // ── bottom: inline room checklist sheet ~55% ──
             if (sheet != null)
-              Expanded(flex: 56, child: sheet)
+              Expanded(flex: 55, child: sheet)
             else
               const SizedBox(height: 16),
           ]);
@@ -298,6 +298,20 @@ class _RoomChecklistSheet extends ConsumerWidget {
                       activity: d.activities[i],
                       selected: d.activities[i].id == selectedActivityId,
                       onTap: () => onSelectActivity(d.activities[i].id),
+                      onUpdate: !canEdit
+                          ? null
+                          : () async {
+                              final saved = await showStatusUpdateSheet(
+                                context,
+                                activity: d.activities[i],
+                                roomId: room.id,
+                                context_: context_,
+                              );
+                              if (saved) {
+                                ref.invalidate(
+                                    roomDetailProvider(room.id));
+                              }
+                            },
                     ),
                   ),
           ),
@@ -314,6 +328,7 @@ class _RoomChecklistSheet extends ConsumerWidget {
                     detail: detail.valueOrNull,
                     selectedActivityId: selectedActivityId,
                     context_: context_,
+                    onOpenRoom: onOpenRoom,
                   )
                 : const Padding(
                     padding: EdgeInsets.symmetric(vertical: 8),
@@ -343,11 +358,13 @@ class _SheetActionBar extends ConsumerWidget {
     required this.detail,
     required this.selectedActivityId,
     required this.context_,
+    required this.onOpenRoom,
   });
   final HierarchyRoom room;
   final RoomDetail? detail;
   final String? selectedActivityId;
   final HierarchyContext context_;
+  final VoidCallback onOpenRoom;
 
   RoomActivity? get _selectedActivity {
     final acts = detail?.activities ?? const <RoomActivity>[];
@@ -391,23 +408,11 @@ class _SheetActionBar extends ConsumerWidget {
         child: SizedBox(
           height: 52,
           child: FilledButton.icon(
-            onPressed: target == null
-                ? null
-                : () async {
-                    final saved = await showStatusUpdateSheet(
-                      context,
-                      activity: target,
-                      roomId: room.id,
-                      context_: context_,
-                    );
-                    if (saved) {
-                      ref.invalidate(roomDetailProvider(room.id));
-                    }
-                  },
-            icon: const Icon(Icons.fact_check_outlined, size: 20),
-            label: Text(
-              target == null ? 'Pick an activity' : 'Update Status',
-              style: const TextStyle(
+            onPressed: onOpenRoom,
+            icon: const Icon(Icons.open_in_new, size: 20),
+            label: const Text(
+              'Full Room View',
+              style: TextStyle(
                   fontSize: 15, fontWeight: FontWeight.w800),
             ),
             style: FilledButton.styleFrom(
@@ -429,10 +434,15 @@ class _SheetActivityRow extends ConsumerWidget {
     required this.activity,
     required this.selected,
     required this.onTap,
+    this.onUpdate,
   });
   final RoomActivity activity;
   final bool selected;
   final VoidCallback onTap;
+
+  /// Per-card "Update ›" — opens the status sheet straight from this
+  /// activity; null in view-only mode.
+  final VoidCallback? onUpdate;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -450,6 +460,7 @@ class _SheetActivityRow extends ConsumerWidget {
         borderRadius: BorderRadius.circular(12),
         onTap: onTap,
         child: Container(
+          constraints: const BoxConstraints(minHeight: 64),
           padding:
               const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
           decoration: BoxDecoration(
@@ -495,20 +506,26 @@ class _SheetActivityRow extends ConsumerWidget {
                     if (activity.quantityLabel != null ||
                         activity.checkItems.isNotEmpty)
                       Padding(
-                        padding: const EdgeInsets.only(top: 3),
-                        child: Text(
-                          [
+                        padding: const EdgeInsets.only(top: 4),
+                        child: Wrap(
+                          spacing: 6,
+                          runSpacing: 4,
+                          children: [
                             if (activity.quantityLabel != null)
-                              activity.quantityLabel!,
+                              _MetaPill(
+                                  icon: Icons.straighten,
+                                  text: activity.quantityLabel!),
                             if (activity.checkItems.isNotEmpty)
-                              '${activity.checkedCount}/${activity.checkItems.length} checks',
+                              _MetaPill(
+                                  icon: Icons.checklist,
+                                  text:
+                                      '${activity.checkedCount}/${activity.checkItems.length} checks'),
                             if (activity.startDate != null)
-                              'Started ${activity.startDate!.toLocal().toString().split(' ').first}',
-                          ].join('  ·  '),
-                          style: const TextStyle(
-                              fontSize: 11.5,
-                              fontWeight: FontWeight.w600,
-                              color: AppColors.muted),
+                              _MetaPill(
+                                  icon: Icons.calendar_today,
+                                  text:
+                                      'Started ${activity.startDate!.toLocal().toString().split(' ').first}'),
+                          ],
                         ),
                       ),
                     _ActivityPhotoStrip(activityId: activity.id),
@@ -526,10 +543,61 @@ class _SheetActivityRow extends ConsumerWidget {
                   ],
                 ),
               ),
+              if (onUpdate != null) ...[
+                const SizedBox(width: 6),
+                Padding(
+                  padding: const EdgeInsets.only(top: 4),
+                  child: OutlinedButton(
+                    onPressed: onUpdate,
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: AppColors.navy,
+                      side: const BorderSide(
+                          color: AppColors.navy, width: 1.2),
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 12),
+                      minimumSize: const Size(0, 44),
+                      shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(10)),
+                    ),
+                    child: const Text('Update ›',
+                        style: TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w800)),
+                  ),
+                ),
+              ],
             ],
           ),
         ),
       ),
+    );
+  }
+}
+
+/// Small labelled chip inside an activity card — "123 SQM", "2/3 checks".
+class _MetaPill extends StatelessWidget {
+  const _MetaPill({required this.icon, required this.text});
+  final IconData icon;
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+      decoration: BoxDecoration(
+        color: const Color(0xFFF1F5F9),
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: AppColors.hairline),
+      ),
+      child: Row(mainAxisSize: MainAxisSize.min, children: [
+        Icon(icon, size: 12, color: AppColors.muted),
+        const SizedBox(width: 4),
+        Text(text,
+            style: const TextStyle(
+                fontSize: 11.5,
+                fontWeight: FontWeight.w700,
+                color: AppColors.muted)),
+      ]),
     );
   }
 }
@@ -664,7 +732,7 @@ class _FlatLandscapePageState extends State<_FlatLandscapePage> {
             left: 12,
             child: Semantics(
               button: true,
-              label: 'Exit Landscape',
+              label: 'Back to Portrait',
               child: Material(
                 color: Colors.white,
                 borderRadius: BorderRadius.circular(24),
@@ -682,7 +750,7 @@ class _FlatLandscapePageState extends State<_FlatLandscapePage> {
                           Icon(Icons.arrow_back,
                               size: 22, color: AppColors.ink),
                           SizedBox(width: 6),
-                          Text('Exit Landscape',
+                          Text('Back to Portrait',
                               style: TextStyle(
                                   fontSize: 14,
                                   fontWeight: FontWeight.w800,

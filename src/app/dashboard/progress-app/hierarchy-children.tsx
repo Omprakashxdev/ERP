@@ -38,6 +38,7 @@ import {
   updateProgressRoom,
   setProgressRoomActive,
 } from "@/lib/actions/progress-hierarchy";
+import { floorDisplayLabel } from "@/lib/progress-floor-gen";
 import { toast } from "sonner";
 import {
   Plus,
@@ -238,6 +239,9 @@ export function HierarchyChildren({
   }
 
   function rowLabel(row: HierarchyRow): string {
+    if (kind === "floor" && row.floorIdentifier) {
+      return floorDisplayLabel(row.floorIdentifier, row.displayName);
+    }
     return String(row[cfg.idKey] ?? "item");
   }
 
