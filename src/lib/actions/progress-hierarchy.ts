@@ -19,8 +19,11 @@ import {
   ProgressFlatUpdateInput,
   ProgressRoomCreateInput,
   ProgressRoomUpdateInput,
+  progressFloorSyncSchema,
+  ProgressFloorSyncInput,
 } from "@/lib/schemas/progress-hierarchy";
 import { cuid } from "@/lib/schemas/shared";
+import { buildFloorSpec, diffFloorSpec } from "@/lib/progress-floor-gen";
 import {
   withPermission,
   checkRateLimit,
@@ -555,6 +558,78 @@ export async function getProgressRooms(
       orderBy: [{ displayOrder: "asc" }, { roomName: "asc" }],
     });
     return rooms;
+  });
+}
+
+export async function syncWingFloors(
+  input: ProgressFloorSyncInput
+): Promise<
+  ActionResult<{
+    created: number;
+    alreadyExisted: number;
+    preservedExtra: number;
+    preservedWithFlats: number;
+  }>
+> {
+  return withPermission(RESOURCE, "create", async (user) => {
+    const parsed = progressFloorSyncSchema.parse(input);
+    await checkRateLimit(user.id);
+
+    const wing = await prisma.progressWing.findUnique({
+      where: { id: parsed.wingId },
+      select: { id: true, siteId: true },
+    });
+    if (!wing) throw new Error("Wing not found.");
+
+    const spec = buildFloorSpec({
+      floors: parsed.floors,
+      basements: parsed.basements,
+      ground: parsed.ground,
+      terrace: parsed.terrace,
+    });
+    if (spec.length === 0) {
+      throw new Error(
+        "No floors selected — pick a floor count or enable the ground floor."
+      );
+    }
+
+    const existing = await prisma.progressFloor.findMany({
+      where: { wingId: parsed.wingId },
+      select: {
+        id: true,
+        floorIdentifier: true,
+        displayName: true,
+        _count: { select: { flats: true } },
+      },
+    });
+
+    const { toCreate, extras } = diffFloorSpec(spec, existing);
+
+    await prisma.progressFloor.createMany({
+      data: toCreate.map((s, i) => ({
+        wingId: parsed.wingId,
+        floorIdentifier: s.identifier,
+        displayName: s.displayName,
+        // Keep displayOrder aligned with physical height; offset extras
+        // (older bespoke floors) stay wherever they were.
+        displayOrder: 1000 + i,
+      })),
+    });
+
+    await audit(user.id, "sync", "ProgressFloor", parsed.wingId, {
+      input: await sanitizeForAudit(parsed as Record<string, unknown>),
+      created: toCreate.map((s) => s.identifier),
+      preservedExtra: extras.map((f) => f.floorIdentifier),
+    });
+    revalidatePath(`${BASE}/wings/${parsed.wingId}`);
+    revalidatePath(`${BASE}/sites/${wing.siteId}`);
+
+    return {
+      created: toCreate.length,
+      alreadyExisted: spec.length - toCreate.length,
+      preservedExtra: extras.length,
+      preservedWithFlats: extras.filter((f) => f._count.flats > 0).length,
+    };
   });
 }
 

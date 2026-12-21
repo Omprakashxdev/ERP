@@ -8,6 +8,7 @@ import {
 } from "@/lib/actions/progress-activity";
 import { getProgressPhotos } from "@/lib/actions/progress-photos";
 import { serialize } from "@/lib/utils";
+import { floorDisplayLabel } from "@/lib/progress-floor-gen";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -158,7 +159,7 @@ export default async function RoomDetailPage({ params }: RoomDetailPageProps) {
             href: `/dashboard/progress-app/wings/${wing.id}`,
           },
           {
-            label: `Floor ${floor.floorIdentifier}`,
+            label: `${floorDisplayLabel(floor.floorIdentifier, floor.displayName)}`,
             href: `/dashboard/progress-app/floors/${floor.id}`,
           },
           {
@@ -197,7 +198,7 @@ export default async function RoomDetailPage({ params }: RoomDetailPageProps) {
             </div>
             <p className="text-sm text-zinc-500">
               {room.roomType ? `${room.roomType} · ` : ""}
-              {`Flat ${flat.flatNumber} · Floor ${floor.floorIdentifier} · Wing ${wing.code} · ${site.siteName}`}
+              {`Flat ${flat.flatNumber} · ${floorDisplayLabel(floor.floorIdentifier, floor.displayName)} · Wing ${wing.code} · ${site.siteName}`}
             </p>
           </div>
         </div>

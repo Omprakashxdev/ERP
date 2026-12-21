@@ -16,6 +16,7 @@ import {
   getVisualMapperData,
 } from "@/lib/actions/progress-visual-plan";
 import { serialize } from "@/lib/utils";
+import { floorDisplayLabel } from "@/lib/progress-floor-gen";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -144,7 +145,7 @@ export default async function FlatDetailPage({ params }: FlatDetailPageProps) {
             href: `/dashboard/progress-app/wings/${wing.id}`,
           },
           {
-            label: `Floor ${floor.floorIdentifier}`,
+            label: `${floorDisplayLabel(floor.floorIdentifier, floor.displayName)}`,
             href: `/dashboard/progress-app/floors/${floor.id}`,
           },
           { label: `Flat ${flat.flatNumber}` },
@@ -179,7 +180,7 @@ export default async function FlatDetailPage({ params }: FlatDetailPageProps) {
             </div>
             <p className="text-sm text-zinc-500">
               {flat.flatType ? `${flat.flatType} · ` : ""}
-              {`Floor ${floor.floorIdentifier} · Wing ${wing.code} · ${site.siteName}`}
+              {`${floorDisplayLabel(floor.floorIdentifier, floor.displayName)} · Wing ${wing.code} · ${site.siteName}`}
             </p>
           </div>
         </div>

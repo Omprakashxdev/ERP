@@ -503,24 +503,24 @@ export function RoomChecklistPanel({
           return (
             <li key={a.id} className="bg-white">
               <div className="flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-3">
-                <span className="w-6 text-right text-xs tabular-nums text-zinc-400">
+                <span className="w-6 text-right text-[15px] tabular-nums text-zinc-400">
                   {a.displayOrder + 1}
                 </span>
                 <div className="min-w-0 flex-1">
-                  <p className="truncate text-sm font-medium text-zinc-900">
+                  <p className="truncate text-[15px] font-semibold text-zinc-900">
                     {a.activityNameSnapshot}
                   </p>
-                  <p className="mt-0.5 text-xs text-zinc-400">
+                  <p className="mt-0.5 text-[13px] text-zinc-400">
                     Started {fmtDate(a.startDate)} · Completed{" "}
                     {fmtDate(a.endDate)}
                   </p>
                 </div>
                 {a.quantity || a.unit ? (
-                  <span className="rounded-md bg-zinc-100 px-2 py-0.5 text-xs font-medium tabular-nums text-zinc-700">
+                  <span className="rounded-md bg-zinc-100 px-2.5 py-1 text-[14px] font-semibold tabular-nums text-zinc-700">
                     {a.quantity ?? "—"} {a.unit ?? ""}
                   </span>
                 ) : canManage ? (
-                  <span className="text-xs text-zinc-300">no qty</span>
+                  <span className="text-[13px] text-zinc-300">no qty</span>
                 ) : null}
                 <Badge
                   variant="outline"
@@ -542,7 +542,7 @@ export function RoomChecklistPanel({
                 <button
                   type="button"
                   onClick={() => toggle(a.id)}
-                  className="flex items-center gap-1 rounded-md px-2 py-1.5 text-xs font-medium text-zinc-500 hover:bg-zinc-100"
+                  className="flex items-center gap-1 rounded-md px-2.5 py-2 text-[14px] font-medium text-zinc-500 hover:bg-zinc-100"
                 >
                   {isOpen ? (
                     <ChevronDown className="h-4 w-4" />

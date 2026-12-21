@@ -15,6 +15,7 @@ import {
   getVisualMapperData,
 } from "@/lib/actions/progress-visual-plan";
 import { serialize } from "@/lib/utils";
+import { floorDisplayLabel } from "@/lib/progress-floor-gen";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -136,7 +137,7 @@ export default async function FloorDetailPage({
             label: `Wing ${wing.code}`,
             href: `/dashboard/progress-app/wings/${wing.id}`,
           },
-          { label: `Floor ${floor.floorIdentifier}` },
+          { label: `${floorDisplayLabel(floor.floorIdentifier, floor.displayName)}` },
         ]}
       />
 
@@ -153,7 +154,7 @@ export default async function FloorDetailPage({
           <div>
             <div className="flex items-center gap-2.5">
               <h1 className="text-2xl font-semibold tracking-tight text-zinc-900">
-                {floor.displayName ?? `Floor ${floor.floorIdentifier}`}
+                {floorDisplayLabel(floor.floorIdentifier, floor.displayName)}
               </h1>
               <Badge
                 variant="outline"
