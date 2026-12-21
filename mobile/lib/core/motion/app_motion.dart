@@ -144,11 +144,23 @@ CustomTransitionPage<T> slideFadePage<T>({
   );
 }
 
-/// Spatial drill-down transition for hierarchy routes. When the caller
-/// carried a tapped-zone focal point in `HierarchyContext`, the child
-/// page expands from that screen position while fading in; otherwise it
-/// uses the same transition centred on screen. Reduced-motion requests
-/// receive the child instantly.
+/// Material Shared-Axis Z drill-down transition for hierarchy routes —
+/// a true shared-depth zoom, not a cross-fade:
+///
+///   Forward  — the incoming page scales 0.93 → 1.0 while fading in
+///              over interval 0.15..1.0 on a solid white surface; the
+///              outgoing page lifts 1.0 → 1.08 toward the tapped zone's
+///              focal alignment and fades out over interval 0.0..0.45.
+///   Reverse  — the popped page settles back 1.0 → ~0.93 + fades; the
+///              parent returns 1.08 → 1.0 + fades in.
+///
+/// 240 ms forward / 220 ms reverse, easeOutCubic in / fastOutSlowIn
+/// out. When `HierarchyContext.focal` carried the tapped zone's
+/// normalized centre, the outgoing scale is anchored there so the
+/// engineer visually steps into the exact spot they touched. The
+/// animated subtree sits behind a RepaintBoundary so each frame is a
+/// cheap texture composite. Reduced-motion requests receive the child
+/// instantly.
 CustomTransitionPage<T> spatialZoomPage<T>({
   required Widget child,
   required GoRouterState state,
@@ -156,35 +168,46 @@ CustomTransitionPage<T> spatialZoomPage<T>({
   var focal = Alignment.center;
   final extra = state.extra;
   if (extra is HierarchyContext && extra.focal != null) {
-    focal = Alignment(extra.focal!.dx, extra.focal!.dy);
+    focal = Alignment(
+      extra.focal!.dx.clamp(-1.0, 1.0),
+      extra.focal!.dy.clamp(-1.0, 1.0),
+    );
   }
   return CustomTransitionPage<T>(
     key: state.pageKey,
     child: child,
-    transitionDuration: const Duration(milliseconds: 300),
+    transitionDuration: const Duration(milliseconds: 240),
     reverseTransitionDuration: const Duration(milliseconds: 220),
     transitionsBuilder: (context, animation, secondaryAnimation, child) {
       if (AppMotion.reduced(context)) return child;
-      final inCurve = CurvedAnimation(
+      final inScale = Tween(begin: 0.93, end: 1.0).animate(CurvedAnimation(
         parent: animation,
         curve: Curves.easeOutCubic,
-        reverseCurve: Curves.easeInCubic,
-      );
-      final outCurve = CurvedAnimation(
-        parent: secondaryAnimation,
-        curve: Curves.easeInCubic,
-      );
+        reverseCurve: Curves.fastOutSlowIn,
+      ));
+      final inFade = Tween(begin: 0.0, end: 1.0).animate(CurvedAnimation(
+        parent: animation,
+        curve: const Interval(0.15, 1.0, curve: Curves.easeOut),
+        reverseCurve: const Interval(0.15, 1.0, curve: Curves.easeIn),
+      ));
+      final outScale = Tween(begin: 1.0, end: 1.08).animate(CurvedAnimation(
+          parent: secondaryAnimation, curve: Curves.easeOutCubic));
+      final outFade = Tween(begin: 1.0, end: 0.0).animate(CurvedAnimation(
+          parent: secondaryAnimation,
+          curve: const Interval(0.0, 0.45, curve: Curves.easeOut)));
       return FadeTransition(
-        opacity: Tween(begin: 1.0, end: 0.88).animate(outCurve),
+        opacity: outFade,
         child: ScaleTransition(
           alignment: focal,
-          scale: Tween(begin: 0.96, end: 1.0).animate(outCurve),
+          scale: outScale,
           child: FadeTransition(
-            opacity: Tween(begin: 0.0, end: 1.0).animate(inCurve),
+            opacity: inFade,
             child: ScaleTransition(
-              alignment: focal,
-              scale: Tween(begin: 1.08, end: 1.0).animate(inCurve),
-              child: child,
+              scale: inScale,
+              child: ColoredBox(
+                color: Colors.white,
+                child: RepaintBoundary(child: child),
+              ),
             ),
           ),
         ),

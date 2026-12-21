@@ -46,6 +46,7 @@ final wingFloorsProvider = FutureProvider.autoDispose
       floors: _items(data, HierarchyFloor.fromJson),
       visualPlan: visualPlanFrom(data['visualPlan']),
     ),
+    serveCacheFirst: true,
   );
 });
 
@@ -68,6 +69,7 @@ final floorFlatsProvider = FutureProvider.autoDispose
       flats: _items(data, HierarchyFlat.fromJson),
       visualPlan: visualPlanFrom(data['visualPlan']),
     ),
+    serveCacheFirst: true,
   );
 });
 
@@ -92,17 +94,18 @@ final flatRoomsProvider = FutureProvider.autoDispose
     fetch: () => dio.get('/flats/$flatId/rooms').then((r) => r.data),
     parse: (data) => FlatRoomsBundle(
       rooms: _items(data, HierarchyRoom.fromJson),
-      canUpdate: (data['permissions']
-              as Map<String, dynamic>?)?['canUpdate'] as bool? ??
+      canUpdate: (data['permissions'] as Map<String, dynamic>?)?['canUpdate']
+              as bool? ??
           false,
       visualPlan: visualPlanFrom(data['visualPlan']),
     ),
+    serveCacheFirst: true,
   );
 });
 
 /// GET /rooms/:roomId/activities — active checklist snapshot + statuses.
-final roomDetailProvider = FutureProvider.autoDispose
-    .family<RoomDetail, String>((ref, roomId) async {
+final roomDetailProvider =
+    FutureProvider.autoDispose.family<RoomDetail, String>((ref, roomId) async {
   if (!_signedIn(ref)) {
     return const RoomDetail(
       id: '',
@@ -119,8 +122,7 @@ final roomDetailProvider = FutureProvider.autoDispose
   return cachedFetch(
     ref: ref,
     cacheKey: roomDetailKey(roomId),
-    fetch: () =>
-        dio.get('/rooms/$roomId/activities').then((r) => r.data),
+    fetch: () => dio.get('/rooms/$roomId/activities').then((r) => r.data),
     parse: (data) {
       final room = data['room'] as Map<String, dynamic>;
       final checklist = data['checklist'] as Map<String, dynamic>?;
@@ -131,18 +133,17 @@ final roomDetailProvider = FutureProvider.autoDispose
         roomType: room['roomType'] as String?,
         isActive: room['isActive'] as bool? ?? true,
         checklistName: checklist?['templateName'] as String?,
-        checklistVersion:
-            (checklist?['snapshotVersion'] as num?)?.toInt(),
+        checklistVersion: (checklist?['snapshotVersion'] as num?)?.toInt(),
         progress:
             SiteProgress.fromJson(data['progress'] as Map<String, dynamic>?),
         activities: acts
             .map((e) => RoomActivity.fromJson(e as Map<String, dynamic>))
             .toList(),
-        canUpdate:
-            (data['permissions'] as Map<String, dynamic>?)?['canUpdate']
-                    as bool? ??
-                false,
+        canUpdate: (data['permissions'] as Map<String, dynamic>?)?['canUpdate']
+                as bool? ??
+            false,
       );
     },
+    serveCacheFirst: true,
   );
 });

@@ -9,6 +9,7 @@ import '../../core/widgets/app_widgets.dart';
 import 'interactive_plan_view.dart';
 import 'plan_hit_test.dart';
 import 'plan_file_cache.dart';
+import 'plan_prefetch.dart';
 
 /// Wraps a hierarchy list screen: adds the "Map View | List View"
 /// segmented toggle and renders [InteractivePlanView] when the parent
@@ -27,6 +28,7 @@ class PlanOrListView extends ConsumerStatefulWidget {
     required this.listBody,
     this.planBodyBuilder,
     this.mapAvailable,
+    this.onInspect,
   });
 
   /// The parent's assigned drawing, or null.
@@ -59,6 +61,10 @@ class PlanOrListView extends ConsumerStatefulWidget {
   /// the wing screen builds its tower procedurally from the floors
   /// list, so Plan View is always available there.
   final bool? mapAvailable;
+
+  /// Tap-1 hook — fired on zone selection so the host can pre-warm the
+  /// child screen's providers + plan image before Tap-2 navigates.
+  final void Function(PlanZoneItem<dynamic> zone)? onInspect;
 
   @override
   ConsumerState<PlanOrListView> createState() => _PlanOrListViewState();
@@ -100,6 +106,7 @@ class _PlanOrListViewState extends ConsumerState<PlanOrListView> {
                     zones: widget.zones,
                     childNoun: widget.childNoun,
                     onOpen: widget.onOpen,
+                    onInspect: widget.onInspect,
                     onSwitchToList: () => setState(() => _mapSelected = false),
                   ))
             : widget.listBody(),
@@ -116,12 +123,14 @@ class _PlanCanvasArea extends ConsumerWidget {
     required this.childNoun,
     required this.onOpen,
     required this.onSwitchToList,
+    this.onInspect,
   });
 
   final VisualPlanModel plan;
   final List<PlanZoneItem<dynamic>> zones;
   final String childNoun;
   final void Function(PlanZoneItem<dynamic> zone) onOpen;
+  final void Function(PlanZoneItem<dynamic> zone)? onInspect;
   final VoidCallback onSwitchToList;
 
   @override
@@ -154,11 +163,12 @@ class _PlanCanvasArea extends ConsumerWidget {
               )
             : InteractivePlanView<dynamic>(
                 plan: plan,
-                image: FileImage(f),
+                image: planImageProvider(f),
                 zones: zones,
                 childNoun: childNoun,
                 onSwitchToList: onSwitchToList,
                 onOpen: (_, zone) => onOpen(zone),
+                onInspect: onInspect,
               ),
       ),
     );

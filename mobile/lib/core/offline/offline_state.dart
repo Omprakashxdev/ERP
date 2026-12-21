@@ -25,8 +25,8 @@ final cacheStoreProvider = FutureProvider<CacheStore>(
 /// outcomes: a NETWORK ApiException flips us offline; any successful
 /// cachedFetch (or explicit markOnline) flips back. Screen UI reads
 /// [netStatusProvider] for the offline banner.
-final netStatusProvider = NotifierProvider<NetStatusNotifier, NetStatus>(
-    NetStatusNotifier.new);
+final netStatusProvider =
+    NotifierProvider<NetStatusNotifier, NetStatus>(NetStatusNotifier.new);
 
 class NetStatusNotifier extends Notifier<NetStatus> {
   StreamSubscription<List<ConnectivityResult>>? _sub;
@@ -82,7 +82,10 @@ class ServeInfoNotifier extends Notifier<Map<String, ServeInfo>> {
     // Provider bodies run mid-build; defer to avoid Riverpod's
     // "modify during build" assertion.
     Future.microtask(() {
-      state = {...state, key: ServeInfo(fromCache: fromCache, cachedAt: cachedAt)};
+      state = {
+        ...state,
+        key: ServeInfo(fromCache: fromCache, cachedAt: cachedAt)
+      };
     });
   }
 }
@@ -121,28 +124,77 @@ final _inflightFetches = <String, Future<dynamic>>{};
 ///
 /// Cached assignment data is treated as stale until the next
 /// successful fetch; callers never mutate it.
+/// How long a cached snapshot can be served before it is worth a
+/// background network refresh on the next read.
+const Duration _cacheFirstFreshWindow = Duration(seconds: 30);
+
+/// Delay before a cache-first background refresh fires — keeps JSON
+/// parsing and Riverpod rebuilds off the UI thread while the 240ms
+/// route transition is still animating.
+const Duration _postTransitionRefreshDelay = Duration(milliseconds: 400);
+
 Future<T> cachedFetch<T>({
   required Ref ref,
   required String cacheKey,
   required Future<dynamic> Function() fetch,
   required T Function(dynamic data) parse,
   void Function()? onData,
+  bool serveCacheFirst = false,
 }) async {
   final auth = ref.watch(authControllerProvider);
   final userId = auth is AuthSignedIn ? auth.user.id : null;
   final store = await ref.watch(cacheStoreProvider.future);
+
+  // Cache-first mode: return the local snapshot immediately so
+  // screens never show a skeleton on warm navigation, then refresh
+  // the cache in the background once the transition has settled.
+  if (serveCacheFirst && userId != null) {
+    final cached = await store.getEntry(userId, cacheKey);
+    if (cached != null) {
+      ref
+          .read(serveInfoProvider.notifier)
+          .mark(cacheKey, fromCache: true, cachedAt: cached.cachedAt);
+      if (DateTime.now().difference(cached.cachedAt) > _cacheFirstFreshWindow) {
+        unawaited(
+            Future<void>.delayed(_postTransitionRefreshDelay).then((_) async {
+          dynamic data;
+          try {
+            data = await fetch();
+          } on DioException catch (e) {
+            final api = ApiException.fromDio(e);
+            if (api.code == 'NETWORK') {
+              try {
+                ref.read(netStatusProvider.notifier).markOffline();
+              } catch (_) {}
+            }
+            return;
+          } catch (_) {
+            return;
+          }
+          try {
+            await store.putEntry(
+                userId, cacheKey, jsonEncode(data), DateTime.now());
+            unawaited(recordServerContact(ref, userId));
+            ref
+                .read(serveInfoProvider.notifier)
+                .mark(cacheKey, fromCache: false);
+            ref.invalidateSelf();
+          } catch (_) {}
+        }));
+      }
+      return parse(jsonDecode(cached.payload));
+    }
+  }
+
   final flightKey = '$userId|$cacheKey';
   final inflight = _inflightFetches.putIfAbsent(flightKey, () => fetch());
   try {
     final data = await inflight;
     if (userId != null) {
-      await store.putEntry(
-          userId, cacheKey, jsonEncode(data), DateTime.now());
+      await store.putEntry(userId, cacheKey, jsonEncode(data), DateTime.now());
       unawaited(recordServerContact(ref, userId));
     }
-    ref
-        .read(serveInfoProvider.notifier)
-        .mark(cacheKey, fromCache: false);
+    ref.read(serveInfoProvider.notifier).mark(cacheKey, fromCache: false);
     return parse(data);
   } on DioException catch (e) {
     final api = ApiException.fromDio(e);
@@ -151,8 +203,9 @@ Future<T> cachedFetch<T>({
       if (userId != null) {
         final cached = await store.getEntry(userId, cacheKey);
         if (cached != null) {
-          ref.read(serveInfoProvider.notifier).mark(cacheKey,
-              fromCache: true, cachedAt: cached.cachedAt);
+          ref
+              .read(serveInfoProvider.notifier)
+              .mark(cacheKey, fromCache: true, cachedAt: cached.cachedAt);
           return parse(jsonDecode(cached.payload));
         }
       }

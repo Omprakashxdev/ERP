@@ -346,6 +346,108 @@ void main() {
       await tester.pump();
       expect(switched, isTrue);
     });
+
+    testWidgets('onInspect fires on tap-1 — prefetch trigger', (tester) async {
+      PlanZoneItem<String>? inspected;
+      await tester.pumpWidget(_wrap(
+        InteractivePlanView<String>(
+          plan: _plan,
+          image: MemoryImage(_png),
+          zones: [_zone('Hall', _rect(0.05, 0.05, 0.55, 0.75))],
+          childNoun: 'Room',
+          onOpen: (_, __) {},
+          onInspect: (z) => inspected = z,
+        ),
+      ));
+      await tester.pump();
+      expect(inspected, isNull);
+      final draw = _fittedRect(tester, _plan.aspectRatio);
+      await tester
+          .tapAt(draw.topLeft + Offset(0.3 * draw.width, 0.4 * draw.height));
+      await tester.pump();
+      expect(inspected?.value, 'Hall');
+    });
+
+    testWidgets('shrinking the viewport refits a zoomed plan — zero clipping',
+        (tester) async {
+      double scale() => tester
+          .widget<InteractiveViewer>(find.byType(InteractiveViewer))
+          .transformationController!
+          .value
+          .getMaxScaleOnAxis();
+      Widget app(double height) => _wrap(
+            SizedBox(
+              height: height,
+              child: InteractivePlanView<String>(
+                plan: _plan,
+                image: MemoryImage(_png),
+                zones: [_zone('Hall', _rect(0.05, 0.05, 0.55, 0.75))],
+                childNoun: 'Room',
+                onOpen: (_, __) {},
+              ),
+            ),
+          );
+      await tester.pumpWidget(app(600));
+      await tester.pump();
+
+      // Zoom in — the drawing now extends past the viewport edges.
+      await tester.tap(find.bySemanticsLabel('Zoom in'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.bySemanticsLabel('Zoom in'));
+      await tester.pumpAndSettle();
+      expect(scale(), greaterThan(1.0));
+
+      // The checklist sheet opens — the canvas shrinks to ~45%.
+      await tester.pumpWidget(app(270));
+      await tester.pumpAndSettle();
+
+      // The plan tweens back to the fully-fitted identity transform,
+      // and the fitted drawing sits strictly inside the new viewport
+      // (it may touch the tighter edge — contain fit is edge-to-edge).
+      expect(scale(), 1.0);
+      final iv = tester.getRect(find.byType(InteractiveViewer));
+      final draw = _fittedRect(tester, _plan.aspectRatio);
+      expect(draw.left, greaterThanOrEqualTo(iv.left - 0.5));
+      expect(draw.top, greaterThanOrEqualTo(iv.top - 0.5));
+      expect(draw.right, lessThanOrEqualTo(iv.right + 0.5));
+      expect(draw.bottom, lessThanOrEqualTo(iv.bottom + 0.5));
+    });
+
+    testWidgets(
+        'selecting a zone refits the plan instead of zooming past edges',
+        (tester) async {
+      double scale() => tester
+          .widget<InteractiveViewer>(find.byType(InteractiveViewer))
+          .transformationController!
+          .value
+          .getMaxScaleOnAxis();
+      int? selected;
+      await tester.pumpWidget(_wrap(
+        StatefulBuilder(
+          builder: (context, setState) => InteractivePlanView<String>(
+            plan: _plan,
+            image: MemoryImage(_png),
+            zones: [_zone('Hall', _rect(0.05, 0.05, 0.55, 0.75))],
+            childNoun: 'Room',
+            onOpen: (_, __) {},
+            selectedIndex: selected,
+            onSelected: (i) => setState(() => selected = i),
+            focusSelectedZone: true,
+          ),
+        ),
+      ));
+      await tester.pump();
+      await tester.tap(find.bySemanticsLabel('Zoom in'));
+      await tester.pumpAndSettle();
+      expect(scale(), greaterThan(1.0));
+
+      final draw = _fittedRect(tester, _plan.aspectRatio);
+      await tester
+          .tapAt(draw.topLeft + Offset(0.3 * draw.width, 0.4 * draw.height));
+      await tester.pumpAndSettle();
+      expect(selected, 0);
+      expect(scale(), 1.0);
+    });
   });
 
   group('PlanOrListView', () {

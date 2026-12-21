@@ -18,6 +18,7 @@ import '../plans/apartment_tower_view.dart';
 import '../plans/flat_plan_rooms_view.dart';
 import '../plans/plan_hit_test.dart';
 import '../plans/plan_or_list_view.dart';
+import '../plans/plan_prefetch.dart';
 import 'hierarchy_providers.dart';
 
 /// "Site › Wing A › Floor 2" — built from the HierarchyContext `extra`
@@ -272,6 +273,7 @@ class FloorsScreen extends ConsumerWidget {
         OfflineBanner(cacheKey: wingFloorsKey(wingId)),
         Expanded(
           child: floors.when(
+            skipLoadingOnRefresh: true,
             loading: () => const ListSkeleton(count: 3, cardHeight: 100),
             error: (e, _) => HierarchyError(
                 error: e,
@@ -312,6 +314,13 @@ class FloorsScreen extends ConsumerWidget {
                   child: ApartmentTowerView(
                     floors: list,
                     onOpen: (floor, [focal]) => openFloor(floor, focal),
+                    // Tap-1 on a floor band: warm the floor's flats list
+                    // + decode its plan image before Tap-2 navigates.
+                    onInspect: (floor) => warmChildBundle(
+                        context,
+                        ref,
+                        floorFlatsProvider(floor.id).future,
+                        (b) => b.visualPlan),
                   ),
                 ),
                 header: [
@@ -384,6 +393,7 @@ class FlatsScreen extends ConsumerWidget {
         OfflineBanner(cacheKey: floorFlatsKey(floorId)),
         Expanded(
           child: flats.when(
+            skipLoadingOnRefresh: true,
             loading: () => const ListSkeleton(count: 3, cardHeight: 100),
             error: (e, _) => HierarchyError(
                 error: e,
@@ -418,6 +428,11 @@ class FlatsScreen extends ConsumerWidget {
                 ],
                 onOpen: (z) =>
                     openFlat(z.value as HierarchyFlat, hotspotFocal(z.hotspot)),
+                onInspect: (z) => warmChildBundle(
+                    context,
+                    ref,
+                    flatRoomsProvider((z.value as HierarchyFlat).id).future,
+                    (b) => b.visualPlan),
                 header: [
                   if (ctx.crumbs.isNotEmpty)
                     HierarchyCrumbs(context_: ctx, current: 'Flats'),
@@ -489,6 +504,7 @@ class RoomsScreen extends ConsumerWidget {
         OfflineBanner(cacheKey: flatRoomsKey(flatId)),
         Expanded(
           child: rooms.when(
+            skipLoadingOnRefresh: true,
             loading: () => const ListSkeleton(count: 3, cardHeight: 100),
             error: (e, _) => HierarchyError(
                 error: e,

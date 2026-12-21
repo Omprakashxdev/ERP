@@ -198,6 +198,7 @@ class InteractivePlanView<T> extends StatefulWidget {
     this.onFullscreen,
     this.isFullscreen = false,
     this.focusSelectedZone = false,
+    this.onInspect,
   });
 
   final VisualPlanModel plan;
@@ -230,9 +231,15 @@ class InteractivePlanView<T> extends StatefulWidget {
   /// button to an "exit" affordance.
   final bool isFullscreen;
 
-  /// Smoothly recenters and zooms to the selected zone — used by the
-  /// flat split view so the chosen room stays visible in the top half.
+  /// Refits the whole drawing into the current viewport when a zone is
+  /// selected — the chosen room stays highlighted and fully framed
+  /// instead of zooming past the edges of a shrunken canvas.
   final bool focusSelectedZone;
+
+  /// Tap-1 hook — fired the moment a zone is selected, before the
+  /// "Open …" second step, so callers can pre-warm the child screen's
+  /// providers and pre-decode its plan drawing.
+  final void Function(PlanZoneItem<T> zone)? onInspect;
 
   @override
   State<InteractivePlanView<T>> createState() => _InteractivePlanViewState<T>();
@@ -243,8 +250,9 @@ class _InteractivePlanViewState<T> extends State<InteractivePlanView<T>>
   final TransformationController _controller = TransformationController();
   int? _selected;
   Size _viewport = Size.zero;
-  Rect _drawRect = Rect.zero;
   bool _zoomedIn = false;
+  bool _refitScheduled = false;
+  Matrix4? _animTarget;
   late final AnimationController _matrixController = AnimationController(
     vsync: this,
     duration: AppMotion.med,
@@ -320,10 +328,16 @@ class _InteractivePlanViewState<T> extends State<InteractivePlanView<T>>
   void _animateMatrix(Matrix4 target, {Duration duration = AppMotion.med}) {
     if (AppMotion.reduced(context)) {
       _matrixController.stop();
+      _animTarget = null;
       _controller.value = target;
       return;
     }
+    // A matching tween already in flight (e.g. repeated refits while a
+    // sheet is still animating the canvas size) is left running —
+    // restarting it every frame would stutter.
+    if (_animTarget == target && _matrixController.isAnimating) return;
     _matrixController.stop();
+    _animTarget = target;
     _matrixAnimation?.removeListener(_applyMatrix);
     _matrixAnimation = Matrix4Tween(begin: _controller.value, end: target)
         .animate(CurvedAnimation(
@@ -332,7 +346,9 @@ class _InteractivePlanViewState<T> extends State<InteractivePlanView<T>>
     ));
     _matrixAnimation!.addListener(_applyMatrix);
     _matrixController.duration = duration;
-    _matrixController.forward(from: 0);
+    _matrixController.forward(from: 0).whenComplete(() {
+      _animTarget = null;
+    });
   }
 
   void _applyMatrix() {
@@ -354,28 +370,28 @@ class _InteractivePlanViewState<T> extends State<InteractivePlanView<T>>
     _animateMatrix(target);
   }
 
-  /// Zoom the selected zone into the centre of the visible canvas at a
-  /// readable label scale. The transformation works in viewport space,
-  /// so `_fitRect` supplies the drawing's current offset and size.
+  /// Selection refits the whole drawing into the visible canvas —
+  /// "contain" fit is always identity, so easing back to it guarantees
+  /// the tapped room, its badge and every sibling zone stay inside the
+  /// (possibly sheet-shrunken) viewport instead of zooming past edges.
   void _focusZone(int index) {
     if (index < 0 || index >= widget.zones.length) return;
-    final zone = widget.zones[index];
-    if (zone.hotspot == null ||
-        _viewport == Size.zero ||
-        _drawRect == Rect.zero) {
-      return;
-    }
-    final bounds = hotspotBounds(zone.hotspot!, _drawRect.size);
-    if (bounds == Rect.zero) return;
-    final zoneCenter = bounds.center + _drawRect.topLeft;
-    final current = _controller.value.getMaxScaleOnAxis();
-    final targetScale = current < _fullLabelScale ? _fullLabelScale : current;
-    final target = Matrix4.identity()
-      ..translateByDouble(_viewport.center(Offset.zero).dx,
-          _viewport.center(Offset.zero).dy, 0, 1)
-      ..scaleByDouble(targetScale, targetScale, 1, 1)
-      ..translateByDouble(-zoneCenter.dx, -zoneCenter.dy, 0, 1);
-    _animateMatrix(target, duration: const Duration(milliseconds: 260));
+    _animateMatrix(Matrix4.identity());
+  }
+
+  /// Checklist sheets and rotations resize the canvas mid-session —
+  /// refit the drawing to the new viewport so nothing stays clipped or
+  /// off-centre. One refit per frame max; the tween itself is deduped
+  /// inside [_animateMatrix], so a mid-animation resize still converges
+  /// to identity instead of restarting.
+  void _scheduleViewportRefit() {
+    if (_refitScheduled) return;
+    _refitScheduled = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _refitScheduled = false;
+      if (!mounted || _controller.value == Matrix4.identity()) return;
+      _animateMatrix(Matrix4.identity());
+    });
   }
 
   void _onTapUp(TapUpDetails d, Size canvas) {
@@ -388,6 +404,7 @@ class _InteractivePlanViewState<T> extends State<InteractivePlanView<T>>
     } else {
       setState(() => _selected = idx);
     }
+    widget.onInspect?.call(widget.zones[idx]);
   }
 
   @override
@@ -404,9 +421,14 @@ class _InteractivePlanViewState<T> extends State<InteractivePlanView<T>>
       Expanded(
         child: LayoutBuilder(builder: (context, constraints) {
           final viewport = Size(constraints.maxWidth, constraints.maxHeight);
+          final previousViewport = _viewport;
           _viewport = viewport;
+          if (previousViewport != Size.zero &&
+              ((previousViewport.width - viewport.width).abs() > 2 ||
+                  (previousViewport.height - viewport.height).abs() > 2)) {
+            _scheduleViewportRefit();
+          }
           final draw = _fitRect(viewport, aspect);
-          _drawRect = draw;
           return Stack(children: [
             ClipRRect(
               borderRadius: BorderRadius.circular(14),
@@ -430,23 +452,29 @@ class _InteractivePlanViewState<T> extends State<InteractivePlanView<T>>
                         child: SizedBox(
                           width: draw.width,
                           height: draw.height,
-                          child: Stack(children: [
-                            Positioned.fill(
-                              child:
-                                  Image(image: widget.image, fit: BoxFit.fill),
-                            ),
-                            Positioned.fill(
-                              child: CustomPaint(
-                                painter: _HotspotPainter(
-                                  zones: widget.zones,
-                                  selectedIndex: selIdx,
+                          child: RepaintBoundary(
+                            child: Stack(children: [
+                              Positioned.fill(
+                                child: Image(
+                                  image: widget.image,
+                                  fit: BoxFit.fill,
+                                  gaplessPlayback: true,
+                                  filterQuality: FilterQuality.medium,
                                 ),
                               ),
-                            ),
-                            // Pill labels — always above fills, never
-                            // distorted by the image aspect ratio.
-                            ..._pills(draw.width, draw.height, selIdx),
-                          ]),
+                              Positioned.fill(
+                                child: CustomPaint(
+                                  painter: _HotspotPainter(
+                                    zones: widget.zones,
+                                    selectedIndex: selIdx,
+                                  ),
+                                ),
+                              ),
+                              // Pill labels — always above fills, never
+                              // distorted by the image aspect ratio.
+                              ..._pills(draw.width, draw.height, selIdx),
+                            ]),
+                          ),
                         ),
                       ),
                     ),
@@ -1056,6 +1084,8 @@ class _FullscreenPlanPageState<T> extends State<_FullscreenPlanPage<T>> {
               onSwitchToList: view.onSwitchToList,
               selectedIndex: view.selectedIndex,
               onSelected: view.onSelected,
+              focusSelectedZone: view.focusSelectedZone,
+              onInspect: view.onInspect,
               isFullscreen: true,
               onFullscreen: () => Navigator.of(context).pop(),
               // Opening a child exits landscape first — the deeper

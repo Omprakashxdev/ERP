@@ -20,6 +20,7 @@ import '../photos/photo_widgets.dart';
 import 'interactive_plan_view.dart';
 import 'plan_file_cache.dart';
 import 'plan_hit_test.dart';
+import 'plan_prefetch.dart';
 
 /// Screen 4 of the reference: split Flat Layout (top) + inline Room
 /// Checklist sheet (bottom). Tapping a room zone opens its checklist
@@ -98,7 +99,7 @@ class _FlatPlanRoomsViewState extends ConsumerState<FlatPlanRoomsView> {
               MediaQuery.orientationOf(context) == Orientation.landscape;
           final planView = InteractivePlanView<dynamic>(
             plan: widget.plan,
-            image: FileImage(f),
+            image: planImageProvider(f),
             zones: widget.zones,
             childNoun: 'Room',
             selectedIndex: _selected,
@@ -106,6 +107,14 @@ class _FlatPlanRoomsViewState extends ConsumerState<FlatPlanRoomsView> {
               _selected = i;
               _selectedActivityId = null;
             }),
+            // Warm the room's checklist provider the instant the zone is
+            // touched so the bottom sheet opens with cached data.
+            onInspect: (z) {
+              final room = z.value as HierarchyRoom?;
+              if (room != null) {
+                ref.read(roomDetailProvider(room.id).future).ignore();
+              }
+            },
             onOpen: (_, z) => widget.onOpenRoom(z),
             isFullscreen: widget.inFullscreen,
             focusSelectedZone: true,

@@ -21,8 +21,7 @@ final assignedSitesProvider =
     ref: ref,
     cacheKey: 'sites',
     fetch: () => dio
-        .get('/sites', queryParameters: {'pageSize': 100})
-        .then((r) => r.data),
+        .get('/sites', queryParameters: {'pageSize': 100}).then((r) => r.data),
     parse: (data) => ((data['items'] as List?) ?? const [])
         .map((e) => AssignedSite.fromJson(e as Map<String, dynamic>))
         .toList(),
@@ -37,8 +36,8 @@ typedef CoverRef = ({String siteId, String coverKey});
 
 /// GET /sites/:id/cover — authenticated cover bytes; null when the file
 /// is unavailable (icon fallback is rendered).
-final siteCoverBytesProvider = FutureProvider.autoDispose
-    .family<Uint8List?, CoverRef>((ref, arg) async {
+final siteCoverBytesProvider =
+    FutureProvider.autoDispose.family<Uint8List?, CoverRef>((ref, arg) async {
   if (ref.watch(authControllerProvider) is! AuthSignedIn) return null;
   final dio = ref.watch(dioProvider);
   try {
@@ -86,12 +85,14 @@ final siteDetailProvider = FutureProvider.autoDispose
     cacheKey: siteDetailKey(siteId),
     fetch: () => dio.get('/sites/$siteId').then((r) => r.data),
     parse: (data) => data as Map<String, dynamic>,
+    serveCacheFirst: true,
   );
   final wings = await cachedFetch(
     ref: ref,
     cacheKey: siteWingsKey(siteId),
     fetch: () => dio.get('/sites/$siteId/wings').then((r) => r.data),
     parse: (data) => data as Map<String, dynamic>,
+    serveCacheFirst: true,
   );
   final site = SiteDetail.fromJson(
     detail['site'] as Map<String, dynamic>,
@@ -100,16 +101,14 @@ final siteDetailProvider = FutureProvider.autoDispose
   final items = (wings['items'] as List?) ?? const [];
   return SiteDetailBundle(
     site: site,
-    wings:
-        items.map((e) => Wing.fromJson(e as Map<String, dynamic>)).toList(),
-    canUpdate:
-        (detail['permissions'] as Map<String, dynamic>?)?['canUpdate']
-                as bool? ??
-            false,
+    wings: items.map((e) => Wing.fromJson(e as Map<String, dynamic>)).toList(),
+    canUpdate: (detail['permissions'] as Map<String, dynamic>?)?['canUpdate']
+            as bool? ??
+        false,
     // Wings list carries the site's plan at top level (zones live on
     // each wing item). Fall back to the detail payload's own field.
-    visualPlan:
-        visualPlanFrom(wings['visualPlan']) ??
-            visualPlanFrom((detail['site'] as Map<String, dynamic>?)?['visualPlan']),
+    visualPlan: visualPlanFrom(wings['visualPlan']) ??
+        visualPlanFrom(
+            (detail['site'] as Map<String, dynamic>?)?['visualPlan']),
   );
 });

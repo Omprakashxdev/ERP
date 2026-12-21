@@ -17,10 +17,15 @@ class ApartmentTowerView extends StatefulWidget {
     super.key,
     required this.floors,
     required this.onOpen,
+    this.onInspect,
   });
 
   final List<HierarchyFloor> floors;
   final void Function(HierarchyFloor floor, [Offset? focal]) onOpen;
+
+  /// Tap-1 hook — fired on band selection so the host can pre-warm the
+  /// floor's flats provider + plan image before the card is opened.
+  final void Function(HierarchyFloor floor)? onInspect;
 
   static const double _minBandHeight = 58;
 
@@ -121,7 +126,10 @@ class _ApartmentTowerViewState extends State<ApartmentTowerView> {
           floor: ordered[i],
           selected: i == _selected,
           isTop: i == 0,
-          onTap: () => setState(() => _selected = i),
+          onTap: () {
+            setState(() => _selected = i);
+            widget.onInspect?.call(ordered[i]);
+          },
         ),
         if (i == ordered.length - 1 && firstBasement == -1 ||
             firstBasement > 0 && i == firstBasement - 1)

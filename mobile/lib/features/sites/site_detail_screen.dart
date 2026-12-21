@@ -12,8 +12,10 @@ import '../../core/theme/app_theme.dart';
 import '../../core/widgets/app_widgets.dart';
 import '../photos/photo_providers.dart';
 import '../photos/photo_widgets.dart';
+import '../hierarchy/hierarchy_providers.dart';
 import '../plans/plan_hit_test.dart';
 import '../plans/plan_or_list_view.dart';
+import '../plans/plan_prefetch.dart';
 import 'site_cover.dart';
 import 'site_providers.dart';
 
@@ -40,6 +42,7 @@ class SiteDetailScreen extends ConsumerWidget {
         OfflineBanner(cacheKey: siteDetailKey(siteId)),
         Expanded(
           child: detail.when(
+            skipLoadingOnRefresh: true,
             loading: () => const ListSkeleton(count: 3, cardHeight: 100),
             error: (e, _) => Center(
               child: Text(
@@ -82,6 +85,13 @@ class SiteDetailScreen extends ConsumerWidget {
                     ),
                 ],
                 onOpen: (z) => openWing(z.value as Wing, z),
+                // Tap-1 on a wing zone: warm the wing's floors list so
+                // the tower renders instantly on Tap-2.
+                onInspect: (z) => warmChildBundle(
+                    context,
+                    ref,
+                    wingFloorsProvider((z.value as Wing).id).future,
+                    (b) => b.visualPlan),
                 header: const [],
                 listBody: () => RefreshIndicator(
                   onRefresh: () async {
