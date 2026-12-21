@@ -6,8 +6,7 @@ import { hasPermissionWithOverrides } from "@/lib/authz";
 import {
   getProgressSiteById,
   getProgressAppProjects,
-  getSiteSetupCounts,
-  SiteSetupCounts,
+  getSiteSetupLifecycle,
 } from "@/lib/actions/progress-site";
 import { getProgressWings } from "@/lib/actions/progress-hierarchy";
 import {
@@ -30,7 +29,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Building2, MapPin, ArrowLeft, Layers, Map } from "lucide-react";
 import { SiteDetailActions } from "./site-detail-actions";
-import { SiteSetupCard } from "./site-setup-card";
+import { SetupLifecycleCoach } from "@/components/progress-app/setup-lifecycle-coach";
 import { HierarchyChildren } from "../../hierarchy-children";
 import { ProgressSummaryCard } from "../../progress-summary-card";
 import { RollupLike } from "../../progress-bar";
@@ -124,7 +123,7 @@ export default async function SiteDetailPage({ params }: SiteDetailPageProps) {
     mapperResult,
   ] = await Promise.all([
     getProgressSiteById(id),
-    getSiteSetupCounts(id),
+    getSiteSetupLifecycle(id),
     canManage ? getProgressAppProjects() : Promise.resolve(null),
     getProgressWings(id),
     getScopeProgress({ siteId: id }),
@@ -164,9 +163,7 @@ export default async function SiteDetailPage({ params }: SiteDetailPageProps) {
   const projects =
     projectsResult && projectsResult.success ? (projectsResult.data ?? []) : [];
   const wings = wingsResult.success ? (wingsResult.data ?? []) : [];
-  const setupCounts = (
-    setupResult.success ? setupResult.data : null
-  ) as SiteSetupCounts | null;
+  const lifecycle = setupResult.success ? setupResult.data : null;
   const rollup = (
     progressResult.success ? progressResult.data : null
   ) as RollupLike | null;
@@ -180,7 +177,7 @@ export default async function SiteDetailPage({ params }: SiteDetailPageProps) {
       : null;
 
   return (
-    <div className="mx-auto max-w-7xl space-y-6">
+    <div className="mx-auto max-w-7xl space-y-6 motion-safe:animate-in motion-safe:fade-in motion-safe:slide-in-from-bottom-2 motion-safe:duration-200">
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex items-center gap-3">
           <Link href="/dashboard/progress-app">
@@ -239,12 +236,8 @@ export default async function SiteDetailPage({ params }: SiteDetailPageProps) {
         </div>
       </div>
 
-      {setupCounts && (
-        <SiteSetupCard
-          siteId={site.id}
-          counts={setupCounts}
-          canManage={canManage}
-        />
+      {lifecycle && (
+        <SetupLifecycleCoach lifecycle={lifecycle} canManage={canManage} />
       )}
 
       {site.description && (
@@ -326,6 +319,7 @@ export default async function SiteDetailPage({ params }: SiteDetailPageProps) {
       </div>
 
       {mapperResult.success && mapperResult.data && (
+        <div id="zone-mapper" className="scroll-mt-6">
         <VisualPlanMapper
           parentType="SITE"
           parentId={site.id}
@@ -336,6 +330,7 @@ export default async function SiteDetailPage({ params }: SiteDetailPageProps) {
           items={serialize(mapperResult.data.children) as never}
           canManage={canManage}
         />
+        </div>
       )}
 
       <div id="site-assignments">

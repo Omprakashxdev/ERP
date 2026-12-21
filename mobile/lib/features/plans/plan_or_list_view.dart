@@ -69,8 +69,7 @@ class _PlanOrListViewState extends ConsumerState<PlanOrListView> {
 
   bool get _mapEligible =>
       widget.mapAvailable ??
-      (widget.plan != null &&
-          widget.zones.any((z) => z.hotspot != null));
+      (widget.plan != null && widget.zones.any((z) => z.hotspot != null));
 
   bool get _showMap => _mapEligible && _mapSelected;
 
@@ -101,8 +100,7 @@ class _PlanOrListViewState extends ConsumerState<PlanOrListView> {
                     zones: widget.zones,
                     childNoun: widget.childNoun,
                     onOpen: widget.onOpen,
-                    onSwitchToList: () =>
-                        setState(() => _mapSelected = false),
+                    onSwitchToList: () => setState(() => _mapSelected = false),
                   ))
             : widget.listBody(),
       ),
@@ -130,7 +128,7 @@ class _PlanCanvasArea extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final file = ref.watch(planImageFileProvider(plan));
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+      padding: const EdgeInsets.fromLTRB(10, 0, 10, 10),
       child: file.when(
         loading: () => const Center(
           child: Column(
@@ -152,8 +150,7 @@ class _PlanCanvasArea extends ConsumerWidget {
             ? _PlanUnavailable(
                 planName: plan.name,
                 onUseList: onSwitchToList,
-                onRetry: () =>
-                    ref.invalidate(planImageFileProvider(plan)),
+                onRetry: () => ref.invalidate(planImageFileProvider(plan)),
               )
             : InteractivePlanView<dynamic>(
                 plan: plan,
@@ -190,8 +187,7 @@ class _PlanUnavailable extends StatelessWidget {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              const Icon(Icons.map_outlined,
-                  size: 48, color: AppColors.faint),
+              const Icon(Icons.map_outlined, size: 48, color: AppColors.faint),
               const SizedBox(height: 12),
               Text(
                 'Drawing not downloaded yet — will load when online',
@@ -204,8 +200,7 @@ class _PlanUnavailable extends StatelessWidget {
               const SizedBox(height: 4),
               Text(planName,
                   textAlign: TextAlign.center,
-                  style: const TextStyle(
-                      fontSize: 12, color: AppColors.muted)),
+                  style: const TextStyle(fontSize: 12, color: AppColors.muted)),
               const SizedBox(height: 16),
               SizedBox(
                 width: double.infinity,
@@ -214,8 +209,8 @@ class _PlanUnavailable extends StatelessWidget {
                   onPressed: onUseList,
                   icon: const Icon(Icons.format_list_bulleted),
                   label: const Text('Use List View',
-                      style: TextStyle(
-                          fontSize: 16, fontWeight: FontWeight.w800)),
+                      style:
+                          TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
                 ),
               ),
               const SizedBox(height: 8),

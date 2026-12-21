@@ -1,4 +1,6 @@
 "use server";
+import { floorDisplayLabel } from "@/lib/progress-floor-gen";
+import { flatDisplayLabel, wingDisplayLabel } from "@/lib/progress-labels";
 
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
@@ -387,7 +389,7 @@ export async function getVisualMapperData(input: {
       plan = planOf(site.visualPlan?.isActive ? site.visualPlan : null);
       children = site.wings.map((w) => ({
         id: w.id,
-        label: `Wing ${w.code}`,
+        label: wingDisplayLabel(w.code),
         sublabel: w.name !== w.code ? w.name : null,
         hotspot: hotspotJsonSafe(w.hotspot, plan?.id ?? null),
       }));
@@ -414,8 +416,8 @@ export async function getVisualMapperData(input: {
       plan = planOf(wing.visualPlan?.isActive ? wing.visualPlan : null);
       children = wing.floors.map((f) => ({
         id: f.id,
-        label: f.displayName ?? `Floor ${f.floorIdentifier}`,
-        sublabel: `Floor ${f.floorIdentifier}`,
+        label: floorDisplayLabel(f.floorIdentifier, f.displayName),
+        sublabel: floorDisplayLabel(f.floorIdentifier, null),
         hotspot: hotspotJsonSafe(f.hotspot, plan?.id ?? null),
       }));
     } else if (input.parentType === "FLOOR") {
@@ -441,7 +443,7 @@ export async function getVisualMapperData(input: {
       plan = planOf(floor.visualPlan?.isActive ? floor.visualPlan : null);
       children = floor.flats.map((f) => ({
         id: f.id,
-        label: `Flat ${f.flatNumber}`,
+        label: flatDisplayLabel(f.flatNumber),
         sublabel: f.flatType,
         hotspot: hotspotJsonSafe(f.hotspot, plan?.id ?? null),
       }));
@@ -528,8 +530,8 @@ export async function getCloneSiblings(input: {
         sourceFlatType: null,
         siblings: floors.map((f) => ({
           id: f.id,
-          label: f.displayName ?? `Floor ${f.floorIdentifier}`,
-          group: `Wing ${f.wing.code}${f.wing.name !== f.wing.code ? ` — ${f.wing.name}` : ""}`,
+          label: floorDisplayLabel(f.floorIdentifier, f.displayName),
+          group: `${wingDisplayLabel(f.wing.code)}${f.wing.name !== f.wing.code ? ` — ${f.wing.name}` : ""}`,
           hasPlan: !!f.visualPlanId,
           detail: null,
         })),
@@ -579,8 +581,8 @@ export async function getCloneSiblings(input: {
       sourceFlatType: source.flatType,
       siblings: flats.map((f) => ({
         id: f.id,
-        label: `Flat ${f.flatNumber}`,
-        group: `Wing ${f.floor.wing.code} › ${f.floor.displayName ?? `Floor ${f.floor.floorIdentifier}`}`,
+        label: flatDisplayLabel(f.flatNumber),
+        group: `${wingDisplayLabel(f.floor.wing.code)} › ${floorDisplayLabel(f.floor.floorIdentifier, f.floor.displayName)}`,
         hasPlan: !!f.visualPlanId,
         detail: f.flatType,
       })),

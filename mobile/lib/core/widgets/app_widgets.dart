@@ -140,8 +140,7 @@ class SegmentedStatusBar extends StatelessWidget {
           spacing: 16,
           runSpacing: 8,
           children: [
-            for (final s in slices)
-              _Legend(slice: s, total: t),
+            for (final s in slices) _Legend(slice: s, total: t),
           ],
         ),
       ],
@@ -156,8 +155,7 @@ class _Legend extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final pct =
-        total == 0 ? 0 : (100 * slice.count / total).round();
+    final pct = total == 0 ? 0 : (100 * slice.count / total).round();
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -180,7 +178,9 @@ class _Legend extends StatelessWidget {
           child: Text(
             '$pct% (${slice.count})',
             style: const TextStyle(
-                fontSize: 13, fontWeight: FontWeight.w700, color: AppColors.ink),
+                fontSize: 13,
+                fontWeight: FontWeight.w700,
+                color: AppColors.ink),
           ),
         ),
       ],
@@ -383,8 +383,8 @@ class StatTile extends StatelessWidget {
                   child: Text(
                     label,
                     maxLines: 1,
-                    style: const TextStyle(
-                        fontSize: 11, color: AppColors.muted),
+                    style:
+                        const TextStyle(fontSize: 11, color: AppColors.muted),
                   ),
                 ),
               ],
@@ -472,14 +472,11 @@ class PrimaryButton extends StatelessWidget {
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(14),
           ),
-          textStyle:
-              const TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
+          textStyle: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
         ),
         onPressed: loading ? null : onPressed,
         icon: AnimatedSwitcher(
-          duration: AppMotion.reduced(context)
-              ? Duration.zero
-              : AppMotion.fast,
+          duration: AppMotion.reduced(context) ? Duration.zero : AppMotion.fast,
           child: loading
               ? const SizedBox(
                   key: ValueKey('loading'),

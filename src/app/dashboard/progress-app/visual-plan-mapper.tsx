@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { TransformComponent, TransformWrapper, useControls } from "react-zoom-pan-pinch";
 import { toast } from "sonner";
+import { wingDisplayLabel } from "@/lib/progress-labels";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -293,7 +294,7 @@ export function VisualPlanMapper(props: VisualPlanMapperProps) {
         ...cs,
         {
           id: newId,
-          label: childType === "WING" ? `Wing ${name.toUpperCase()}` : name,
+          label: childType === "WING" ? wingDisplayLabel(name) : name,
           sublabel: null,
           hotspot: pendingGeom && zoneMapped ? pendingGeom : null,
         },
@@ -720,7 +721,7 @@ export function VisualPlanMapper(props: VisualPlanMapperProps) {
                   <ZoomBar />
                 </div>
                 <TransformComponent
-                  wrapperClass="!w-full !overflow-hidden rounded-xl border border-zinc-300 bg-zinc-100"
+                  wrapperClass="!w-full !overflow-hidden rounded-xl border border-zinc-300 bg-zinc-100 motion-safe:animate-in motion-safe:fade-in motion-safe:duration-200"
                   contentClass="!w-full"
                 >
                   <div
@@ -1257,13 +1258,13 @@ function ZoomBar() {
   const { zoomIn, zoomOut, resetTransform } = useControls();
   return (
     <div className="flex flex-wrap items-center gap-2">
-      <Button type="button" variant="outline" onClick={() => zoomIn()} className="h-11 gap-1.5 px-4 text-[15px]">
+      <Button type="button" variant="outline" onClick={() => zoomIn(0.35, 200, "easeOut")} className="h-11 gap-1.5 px-4 text-[15px]">
         <ZoomIn className="h-4 w-4" /> Zoom In
       </Button>
-      <Button type="button" variant="outline" onClick={() => zoomOut()} className="h-11 gap-1.5 px-4 text-[15px]">
+      <Button type="button" variant="outline" onClick={() => zoomOut(0.35, 200, "easeOut")} className="h-11 gap-1.5 px-4 text-[15px]">
         <ZoomOut className="h-4 w-4" /> Zoom Out
       </Button>
-      <Button type="button" variant="outline" onClick={() => resetTransform()} className="h-11 gap-1.5 px-4 text-[15px]">
+      <Button type="button" variant="outline" onClick={() => resetTransform(200, "easeOut")} className="h-11 gap-1.5 px-4 text-[15px]">
         <Redo2 className="h-4 w-4" /> Reset View
       </Button>
     </div>

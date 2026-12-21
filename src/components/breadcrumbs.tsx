@@ -29,6 +29,15 @@ const labelMap: Record<string, string> = {
   sites: "Sites",
 };
 
+const progressEntityLabels: Record<string, string> = {
+  sites: "Site Details",
+  wings: "Wing Details",
+  floors: "Floor Details",
+  flats: "Flat Details",
+  rooms: "Room Details",
+  templates: "Template Details",
+};
+
 const defaultModuleHrefMap: Record<string, string> = {
   "due-bills": "/dashboard/due-bills",
   "contractor-bills": "/dashboard/contractor-bills",
@@ -55,9 +64,17 @@ function BreadcrumbsContent() {
   const crumbs: { href: string; label: string; isLast: boolean }[] = [];
 
   // Build standard crumbs
+  const isProgressRoute = segments[1] === "progress-app";
   segments.forEach((seg, i) => {
     const href = "/" + segments.slice(0, i + 1).join("/");
-    const label = labelMap[seg] ?? seg.charAt(0).toUpperCase() + seg.slice(1);
+    // Progress App detail routes carry raw entity CUIDs in the URL —
+    // show a friendly label instead of the database ID.
+    const label =
+      labelMap[seg] ??
+      (isProgressRoute && i > 0
+        ? progressEntityLabels[segments[i - 1]]
+        : undefined) ??
+      seg.charAt(0).toUpperCase() + seg.slice(1);
     crumbs.push({ href, label, isLast: i === segments.length - 1 });
   });
 

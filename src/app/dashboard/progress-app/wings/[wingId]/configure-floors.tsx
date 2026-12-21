@@ -69,6 +69,7 @@ export function ConfigureFloors({
     initial.floors > 50 ? String(initial.floors) : ""
   );
   const [submitting, setSubmitting] = useState(false);
+  const [nextFloorHref, setNextFloorHref] = useState<string | null>(null);
 
   const effectiveFloors =
     customCount.trim() !== ""
@@ -116,6 +117,9 @@ export function ConfigureFloors({
         return;
       }
       const d = res.data;
+      setNextFloorHref(
+        d.nextFloorId ? `/dashboard/progress-app/floors/${d.nextFloorId}` : null
+      );
       if (d.created === 0 && d.preservedExtra === 0) {
         toast.success("All floors already exist — nothing to add.");
       } else {
@@ -264,6 +268,19 @@ export function ConfigureFloors({
             <p className="text-xs text-zinc-400">
               You need manage permissions to generate floors.
             </p>
+          )}
+
+          {nextFloorHref && (
+            <div className="motion-safe:animate-in motion-safe:fade-in flex flex-col gap-2 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-3 text-sm font-medium text-emerald-900 sm:flex-row sm:items-center sm:justify-between">
+              <span>Saved! Next step: upload a Floor Plan and map its flats.</span>
+              <Button
+                size="sm"
+                className="h-9 px-3 font-semibold"
+                onClick={() => router.push(nextFloorHref)}
+              >
+                Map Floor Plan →
+              </Button>
+            </div>
           )}
         </div>
 

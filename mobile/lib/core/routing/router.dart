@@ -63,10 +63,12 @@ final routerProvider = Provider<GoRouter>((ref) {
         ),
         branches: [
           StatefulShellBranch(routes: [
-            GoRoute(path: Routes.home, builder: (_, __) => const DashboardScreen()),
+            GoRoute(
+                path: Routes.home, builder: (_, __) => const DashboardScreen()),
           ]),
           StatefulShellBranch(routes: [
-            GoRoute(path: Routes.sites, builder: (_, __) => const SitesScreen()),
+            GoRoute(
+                path: Routes.sites, builder: (_, __) => const SitesScreen()),
           ]),
           StatefulShellBranch(routes: [
             GoRoute(
@@ -83,14 +85,14 @@ final routerProvider = Provider<GoRouter>((ref) {
       // the same slide+fade push (mirrored on back).
       GoRoute(
         path: '/sites/:siteId',
-        pageBuilder: (_, s) => slideFadePage(
+        pageBuilder: (_, s) => spatialZoomPage(
           state: s,
           child: SiteDetailScreen(siteId: s.pathParameters['siteId']!),
         ),
       ),
       GoRoute(
         path: '/wings/:wingId/floors',
-        pageBuilder: (_, s) => slideFadePage(
+        pageBuilder: (_, s) => spatialZoomPage(
           state: s,
           child: FloorsScreen(
             wingId: s.pathParameters['wingId']!,
@@ -100,7 +102,7 @@ final routerProvider = Provider<GoRouter>((ref) {
       ),
       GoRoute(
         path: '/floors/:floorId/flats',
-        pageBuilder: (_, s) => slideFadePage(
+        pageBuilder: (_, s) => spatialZoomPage(
           state: s,
           child: FlatsScreen(
             floorId: s.pathParameters['floorId']!,
@@ -110,7 +112,7 @@ final routerProvider = Provider<GoRouter>((ref) {
       ),
       GoRoute(
         path: '/flats/:flatId/rooms',
-        pageBuilder: (_, s) => slideFadePage(
+        pageBuilder: (_, s) => spatialZoomPage(
           state: s,
           child: RoomsScreen(
             flatId: s.pathParameters['flatId']!,
@@ -120,7 +122,7 @@ final routerProvider = Provider<GoRouter>((ref) {
       ),
       GoRoute(
         path: '/rooms/:roomId/activities',
-        pageBuilder: (_, s) => slideFadePage(
+        pageBuilder: (_, s) => spatialZoomPage(
           state: s,
           child: RoomDetailScreen(
             roomId: s.pathParameters['roomId']!,
@@ -146,8 +148,16 @@ class AppShell extends StatelessWidget {
 
   static const _items = [
     (icon: Icons.home_outlined, activeIcon: Icons.home, label: 'Home'),
-    (icon: Icons.apartment_outlined, activeIcon: Icons.apartment, label: 'Sites'),
-    (icon: Icons.assignment_outlined, activeIcon: Icons.assignment, label: 'Reports'),
+    (
+      icon: Icons.apartment_outlined,
+      activeIcon: Icons.apartment,
+      label: 'Sites'
+    ),
+    (
+      icon: Icons.assignment_outlined,
+      activeIcon: Icons.assignment,
+      label: 'Reports'
+    ),
     (icon: Icons.more_horiz, activeIcon: Icons.more_horiz, label: 'More'),
   ];
 

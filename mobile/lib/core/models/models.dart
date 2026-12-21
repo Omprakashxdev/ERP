@@ -1,5 +1,7 @@
 // Plain models matching the Brick 4 mobile API contracts.
 // Every field maps to a real ERP column — no client-side invention.
+import 'dart:ui' show Offset;
+
 import 'plan_models.dart';
 
 class MobileUser {
@@ -15,8 +17,9 @@ class MobileUser {
   final String? name;
   final String role;
 
-  String get displayName =>
-      (name != null && name!.trim().isNotEmpty) ? name! : email.split('@').first;
+  String get displayName => (name != null && name!.trim().isNotEmpty)
+      ? name!
+      : email.split('@').first;
 
   String get initials {
     final parts = displayName.trim().split(RegExp(r'\s+'));
@@ -148,6 +151,7 @@ class AssignedSite {
   final String? city;
   final String? state;
   final String? coverImagePath;
+
   /// Authenticated relative endpoint — fetch with bearer token, never
   /// via plain Image.network.
   final String? coverUrl;
@@ -638,7 +642,8 @@ class ProgressPhoto {
 
 /// Parent-context passed via go_router `extra` so detail pages can render
 /// breadcrumbs without extra API calls. All fields optional — deep links
-/// simply render fewer crumbs.
+/// simply render fewer crumbs. [focal] optionally carries the normalized
+/// screen position of the tapped zone so the next page can zoom from it.
 class HierarchyContext {
   const HierarchyContext({
     this.siteId,
@@ -651,6 +656,7 @@ class HierarchyContext {
     this.flatName,
     this.roomName,
     this.canUpdate = false,
+    this.focal,
   });
 
   final String? siteId;
@@ -663,6 +669,7 @@ class HierarchyContext {
   final String? flatName;
   final String? roomName;
   final bool canUpdate;
+  final Offset? focal;
 
   List<String> get crumbs => [
         if (siteName != null && siteName!.isNotEmpty) siteName!,
@@ -722,4 +729,17 @@ class HierarchyContext {
       flatName: flatName,
       roomName: name,
       canUpdate: canUpdate);
+
+  HierarchyContext withFocal(Offset? value) => HierarchyContext(
+      siteId: siteId,
+      siteName: siteName,
+      wingId: wingId,
+      wingName: wingName,
+      floorId: floorId,
+      floorName: floorName,
+      flatId: flatId,
+      flatName: flatName,
+      roomName: roomName,
+      canUpdate: canUpdate,
+      focal: value);
 }

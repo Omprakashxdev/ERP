@@ -51,8 +51,7 @@ class FlatPlanRoomsView extends ConsumerStatefulWidget {
   final bool inFullscreen;
 
   @override
-  ConsumerState<FlatPlanRoomsView> createState() =>
-      _FlatPlanRoomsViewState();
+  ConsumerState<FlatPlanRoomsView> createState() => _FlatPlanRoomsViewState();
 }
 
 class _FlatPlanRoomsViewState extends ConsumerState<FlatPlanRoomsView> {
@@ -70,7 +69,7 @@ class _FlatPlanRoomsViewState extends ConsumerState<FlatPlanRoomsView> {
   Widget build(BuildContext context) {
     final file = ref.watch(planImageFileProvider(widget.plan));
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 0, 16, 0),
+      padding: const EdgeInsets.fromLTRB(10, 0, 10, 0),
       child: file.when(
         loading: () => const Center(
           child: Column(
@@ -95,18 +94,21 @@ class _FlatPlanRoomsViewState extends ConsumerState<FlatPlanRoomsView> {
             );
           }
           final zone = _zone;
-          final landscape = MediaQuery.orientationOf(context) ==
-              Orientation.landscape;
+          final landscape =
+              MediaQuery.orientationOf(context) == Orientation.landscape;
           final planView = InteractivePlanView<dynamic>(
             plan: widget.plan,
             image: FileImage(f),
             zones: widget.zones,
             childNoun: 'Room',
             selectedIndex: _selected,
-            onSelected: (i) =>
-                setState(() { _selected = i; _selectedActivityId = null; }),
+            onSelected: (i) => setState(() {
+              _selected = i;
+              _selectedActivityId = null;
+            }),
             onOpen: (_, z) => widget.onOpenRoom(z),
             isFullscreen: widget.inFullscreen,
+            focusSelectedZone: true,
             onFullscreen: widget.inFullscreen
                 ? () => Navigator.of(context).maybePop()
                 : () => Navigator.of(context).push(
@@ -130,8 +132,7 @@ class _FlatPlanRoomsViewState extends ConsumerState<FlatPlanRoomsView> {
                     decoration: BoxDecoration(
                       color: Colors.white,
                       borderRadius: BorderRadius.circular(14),
-                      border:
-                          Border.all(color: AppColors.hairline),
+                      border: Border.all(color: AppColors.hairline),
                     ),
                     child: const Text(
                       'Tap a room on the layout to see its checklist',
@@ -156,31 +157,55 @@ class _FlatPlanRoomsViewState extends ConsumerState<FlatPlanRoomsView> {
                   selectedActivityId: _selectedActivityId,
                   onSelectActivity: (id) =>
                       setState(() => _selectedActivityId = id),
-                  onClose: () =>
-                      setState(() { _selected = null; _selectedActivityId = null; }),
+                  onClose: () => setState(() {
+                    _selected = null;
+                    _selectedActivityId = null;
+                  }),
                   onOpenRoom: () => widget.onOpenRoom(zone),
                   sideBySide: landscape,
                 );
           // ── landscape: flat layout left (~55%) | checklist right (~45%) ──
           if (landscape) {
             return Row(children: [
-              Expanded(
-                  flex: sheet == null ? 100 : 55, child: planView),
+              Expanded(flex: sheet == null ? 100 : 55, child: planView),
               if (sheet != null) ...[
                 const SizedBox(width: 10),
                 Expanded(flex: 45, child: sheet),
               ],
             ]);
           }
-          return Column(children: [
-            // ── top: flat layout ~45% once a room is picked ──
-            Expanded(flex: zone == null ? 100 : 45, child: planView),
-            // ── bottom: inline room checklist sheet ~55% ──
-            if (sheet != null)
-              Expanded(flex: 55, child: sheet)
-            else
-              const SizedBox(height: 16),
-          ]);
+          // ── portrait: flat layout top ~45%, sheet bottom ~55% ──
+          // Animating the flex weights lets the layout shrink and the
+          // checklist rise in one 260ms spatial step instead of a hard cut.
+          return AnimatedFraction(
+            value: zone == null ? 100 : 45,
+            builder: (context, planFlex) {
+              final sheetFlex = (100 - planFlex).round();
+              return Column(children: [
+                Flexible(flex: planFlex.round(), child: planView),
+                if (sheetFlex > 0)
+                  Flexible(
+                    flex: sheetFlex,
+                    child: AnimatedSwitcher(
+                      duration: AppMotion.reduced(context)
+                          ? Duration.zero
+                          : const Duration(milliseconds: 260),
+                      transitionBuilder: (child, animation) => SlideTransition(
+                        position: Tween(
+                          begin: const Offset(0, 0.14),
+                          end: Offset.zero,
+                        ).animate(CurvedAnimation(
+                          parent: animation,
+                          curve: Curves.easeOutCubic,
+                        )),
+                        child: FadeTransition(opacity: animation, child: child),
+                      ),
+                      child: sheet ?? const SizedBox.shrink(),
+                    ),
+                  ),
+              ]);
+            },
+          );
         },
       ),
     );
@@ -224,8 +249,8 @@ class _RoomChecklistSheet extends ConsumerWidget {
 
     return Container(
       margin: sideBySide
-          ? const EdgeInsets.symmetric(vertical: 8)
-          : const EdgeInsets.only(top: 10),
+          ? const EdgeInsets.all(8)
+          : const EdgeInsets.only(top: 10, bottom: 8),
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: sideBySide
@@ -308,8 +333,7 @@ class _RoomChecklistSheet extends ConsumerWidget {
                                 context_: context_,
                               );
                               if (saved) {
-                                ref.invalidate(
-                                    roomDetailProvider(room.id));
+                                ref.invalidate(roomDetailProvider(room.id));
                               }
                             },
                     ),
@@ -339,8 +363,8 @@ class _RoomChecklistSheet extends ConsumerWidget {
                       Expanded(
                         child: Text(
                           'View-only access — you can review but not update.',
-                          style: TextStyle(
-                              fontSize: 13, color: AppColors.muted),
+                          style:
+                              TextStyle(fontSize: 13, color: AppColors.muted),
                         ),
                       ),
                     ]),
@@ -391,8 +415,7 @@ class _SheetActionBar extends ConsumerWidget {
             icon: const Icon(Icons.add_a_photo_outlined, size: 20),
             label: Text(
               target != null ? '+ Photo Evidence' : '+ Room Photo',
-              style: const TextStyle(
-                  fontSize: 14, fontWeight: FontWeight.w800),
+              style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w800),
             ),
             style: OutlinedButton.styleFrom(
               foregroundColor: AppColors.navy,
@@ -412,8 +435,7 @@ class _SheetActionBar extends ConsumerWidget {
             icon: const Icon(Icons.open_in_new, size: 20),
             label: const Text(
               'Full Room View',
-              style: TextStyle(
-                  fontSize: 15, fontWeight: FontWeight.w800),
+              style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800),
             ),
             style: FilledButton.styleFrom(
               backgroundColor: AppColors.navy,
@@ -461,8 +483,7 @@ class _SheetActivityRow extends ConsumerWidget {
         onTap: onTap,
         child: Container(
           constraints: const BoxConstraints(minHeight: 64),
-          padding:
-              const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(12),
             border: Border.all(
@@ -487,8 +508,7 @@ class _SheetActivityRow extends ConsumerWidget {
                             fontWeight: FontWeight.w800,
                             color: AppColors.ink)),
                     Text(
-                      activityStatusLabel(activity.status)
-                          .toUpperCase(),
+                      activityStatusLabel(activity.status).toUpperCase(),
                       style: TextStyle(
                           fontSize: 11.5,
                           fontWeight: FontWeight.w800,
@@ -551,18 +571,15 @@ class _SheetActivityRow extends ConsumerWidget {
                     onPressed: onUpdate,
                     style: OutlinedButton.styleFrom(
                       foregroundColor: AppColors.navy,
-                      side: const BorderSide(
-                          color: AppColors.navy, width: 1.2),
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: 12),
+                      side: const BorderSide(color: AppColors.navy, width: 1.2),
+                      padding: const EdgeInsets.symmetric(horizontal: 12),
                       minimumSize: const Size(0, 44),
                       shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(10)),
                     ),
                     child: const Text('Update ›',
                         style: TextStyle(
-                            fontSize: 13,
-                            fontWeight: FontWeight.w800)),
+                            fontSize: 13, fontWeight: FontWeight.w800)),
                   ),
                 ),
               ],
@@ -623,8 +640,7 @@ class _ActivityPhotoStrip extends ConsumerWidget {
           scrollDirection: Axis.horizontal,
           itemCount: items.length > 3 ? 3 : items.length,
           separatorBuilder: (_, __) => const SizedBox(width: 6),
-          itemBuilder: (_, i) =>
-              _ActivityThumb(photoId: items[i].id),
+          itemBuilder: (_, i) => _ActivityThumb(photoId: items[i].id),
         ),
       ),
     );
@@ -652,8 +668,8 @@ class _ActivityThumb extends ConsumerWidget {
                   child: CircularProgressIndicator(strokeWidth: 2))),
           error: (_, __) => const Icon(Icons.broken_image_outlined,
               size: 18, color: AppColors.faint),
-          data: (b) => Image.memory(b,
-              fit: BoxFit.cover, gaplessPlayback: true),
+          data: (b) =>
+              Image.memory(b, fit: BoxFit.cover, gaplessPlayback: true),
         ),
       ),
     );
@@ -697,8 +713,7 @@ class _FlatLandscapePageState extends State<_FlatLandscapePage> {
 
   @override
   void dispose() {
-    SystemChrome.setPreferredOrientations(
-        const [DeviceOrientation.portraitUp]);
+    SystemChrome.setPreferredOrientations(const [DeviceOrientation.portraitUp]);
     SystemChrome.setEnabledSystemUIMode(SystemUiMode.manual,
         overlays: SystemUiOverlay.values);
     super.dispose();
@@ -742,20 +757,16 @@ class _FlatLandscapePageState extends State<_FlatLandscapePage> {
                   borderRadius: BorderRadius.circular(24),
                   onTap: () => Navigator.of(context).pop(),
                   child: const Padding(
-                    padding: EdgeInsets.symmetric(
-                        horizontal: 14, vertical: 11),
-                    child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(Icons.arrow_back,
-                              size: 22, color: AppColors.ink),
-                          SizedBox(width: 6),
-                          Text('Back to Portrait',
-                              style: TextStyle(
-                                  fontSize: 14,
-                                  fontWeight: FontWeight.w800,
-                                  color: AppColors.ink)),
-                        ]),
+                    padding: EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+                    child: Row(mainAxisSize: MainAxisSize.min, children: [
+                      Icon(Icons.arrow_back, size: 22, color: AppColors.ink),
+                      SizedBox(width: 6),
+                      Text('Back to Portrait',
+                          style: TextStyle(
+                              fontSize: 14,
+                              fontWeight: FontWeight.w800,
+                              color: AppColors.ink)),
+                    ]),
                   ),
                 ),
               ),

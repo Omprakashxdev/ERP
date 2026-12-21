@@ -57,6 +57,17 @@ Rect hotspotBounds(HotspotModel hotspot, Size canvasSize) {
       maxX * canvasSize.width, maxY * canvasSize.height);
 }
 
+/// Normalized zone center expressed in `Alignment` coordinates (-1..1),
+/// carried through navigation so the child page can expand from the
+/// exact place the engineer tapped.
+Offset? hotspotFocal(HotspotModel? hotspot) {
+  if (hotspot == null) return null;
+  final c = hotspotBounds(hotspot, const Size(1, 1)).center;
+  if (!c.isFinite) return null;
+  return Offset(
+      (c.dx * 2 - 1).clamp(-1.0, 1.0), (c.dy * 2 - 1).clamp(-1.0, 1.0));
+}
+
 /// Polygon area in normalized units — used to order zones so a small
 /// room drawn inside a large bounding zone still wins the tap.
 double _normalizedArea(HotspotModel h) {
@@ -83,8 +94,7 @@ T? findHitZone<T>(
     ..sort((a, b) =>
         _normalizedArea(a.hotspot!).compareTo(_normalizedArea(b.hotspot!)));
   for (final z in mapped) {
-    if (buildHotspotPath(z.hotspot!, canvasSize)
-        .contains(localPosition)) {
+    if (buildHotspotPath(z.hotspot!, canvasSize).contains(localPosition)) {
       return z.value;
     }
   }

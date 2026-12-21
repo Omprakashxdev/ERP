@@ -18,27 +18,88 @@ import 'package:saec_progress/core/offline/sync_providers.dart';
 
 /// Valid 1x1 transparent PNG.
 final _png = Uint8List.fromList(const [
-  0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00, 0x00, 0x00, 0x0D,
-  0x49, 0x48, 0x44, 0x52, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01,
-  0x08, 0x06, 0x00, 0x00, 0x00, 0x1F, 0x15, 0xC4, 0x89, 0x00, 0x00, 0x00,
-  0x0A, 0x49, 0x44, 0x41, 0x54, 0x78, 0x9C, 0x63, 0x00, 0x01, 0x00, 0x00,
-  0x05, 0x00, 0x01, 0x0D, 0x0A, 0x2D, 0xB4, 0x00, 0x00, 0x00, 0x00, 0x49,
-  0x45, 0x4E, 0x44, 0xAE, 0x42, 0x60, 0x82,
+  0x89,
+  0x50,
+  0x4E,
+  0x47,
+  0x0D,
+  0x0A,
+  0x1A,
+  0x0A,
+  0x00,
+  0x00,
+  0x00,
+  0x0D,
+  0x49,
+  0x48,
+  0x44,
+  0x52,
+  0x00,
+  0x00,
+  0x00,
+  0x01,
+  0x00,
+  0x00,
+  0x00,
+  0x01,
+  0x08,
+  0x06,
+  0x00,
+  0x00,
+  0x00,
+  0x1F,
+  0x15,
+  0xC4,
+  0x89,
+  0x00,
+  0x00,
+  0x00,
+  0x0A,
+  0x49,
+  0x44,
+  0x41,
+  0x54,
+  0x78,
+  0x9C,
+  0x63,
+  0x00,
+  0x01,
+  0x00,
+  0x00,
+  0x05,
+  0x00,
+  0x01,
+  0x0D,
+  0x0A,
+  0x2D,
+  0xB4,
+  0x00,
+  0x00,
+  0x00,
+  0x00,
+  0x49,
+  0x45,
+  0x4E,
+  0x44,
+  0xAE,
+  0x42,
+  0x60,
+  0x82,
 ]);
 
 const _plan = VisualPlanModel(
   id: 'plan1',
   name: 'Flat Layout',
   level: 'FLAT',
-  contentHash: 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
+  contentHash:
+      'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
   width: 200,
   height: 100,
   mimeType: 'image/png',
   contentUrl: '/api/mobile/v1/plans/plan1/content',
 );
 
-HotspotModel _rect(double x1, double y1, double x2, double y2) =>
-    HotspotModel(
+HotspotModel _rect(double x1, double y1, double x2, double y2) => HotspotModel(
       shape: HotspotShape.rect,
       points: [
         Offset(x1, y1),
@@ -60,8 +121,8 @@ const _progress = SiteProgress(
   configuredRooms: 1,
   unconfiguredRooms: 0,
   percent: 40,
-  statusCounts: StatusCounts(
-      notStarted: 3, inProgress: 0, onHold: 0, completed: 2),
+  statusCounts:
+      StatusCounts(notStarted: 3, inProgress: 0, onHold: 0, completed: 2),
 );
 
 Widget _wrap(Widget child, {List<Override> overrides = const []}) =>
@@ -99,14 +160,12 @@ void main() {
         ),
       ));
       await tester.pump();
-      expect(
-          find.text('Tap any Room on the drawing to inspect it'),
+      expect(find.text('Tap any Room on the drawing to inspect it'),
           findsOneWidget);
       expect(find.textContaining('Open '), findsNothing);
     });
 
-    testWidgets(
-        'two-step tap: zone tap shows card; only the CTA opens',
+    testWidgets('two-step tap: zone tap shows card; only the CTA opens',
         (tester) async {
       var opened = 0;
       await tester.pumpWidget(_wrap(
@@ -114,8 +173,7 @@ void main() {
           plan: _plan,
           image: MemoryImage(_png),
           zones: [
-            _zone('Kitchen', _rect(0.05, 0.05, 0.55, 0.75),
-                p: _progress),
+            _zone('Kitchen', _rect(0.05, 0.05, 0.55, 0.75), p: _progress),
           ],
           childNoun: 'Room',
           onOpen: (_, __) => opened++,
@@ -126,8 +184,8 @@ void main() {
       // Tap the centre of the zone: the drawing (aspect 2) is centred
       // inside the viewer viewport — compute its fitted rect.
       final draw = _fittedRect(tester, _plan.aspectRatio);
-      await tester.tapAt(draw.topLeft +
-          Offset(0.3 * draw.width, 0.4 * draw.height));
+      await tester
+          .tapAt(draw.topLeft + Offset(0.3 * draw.width, 0.4 * draw.height));
       await tester.pump();
       expect(opened, 0); // never jumps on a single tap
       // Floating selection card: title + progress + action hint —
@@ -140,8 +198,7 @@ void main() {
       expect(opened, 1);
     });
 
-    testWidgets(
-        'opens fitted whole; zoom clamps to [1.0, 4.0]; reset re-fits',
+    testWidgets('opens fitted whole; zoom clamps to [1.0, 4.0]; reset re-fits',
         (tester) async {
       await tester.pumpWidget(_wrap(
         InteractivePlanView<String>(
@@ -167,20 +224,20 @@ void main() {
       // Zoom in past the cap — clamps at 4.0.
       for (var i = 0; i < 8; i++) {
         await tester.tap(find.bySemanticsLabel('Zoom in'));
-        await tester.pump();
+        await tester.pumpAndSettle();
       }
       expect(scale(), 4.0);
 
       // Zoom out past the cap — clamps at 1.0 (fit-width allowed).
       for (var i = 0; i < 12; i++) {
         await tester.tap(find.bySemanticsLabel('Zoom out'));
-        await tester.pump();
+        await tester.pumpAndSettle();
       }
       expect(scale(), 1.0);
 
       // Reset returns to the fitted identity transform.
       await tester.tap(find.bySemanticsLabel('Reset view'));
-      await tester.pump();
+      await tester.pumpAndSettle();
       expect(scale(), 1.0);
     });
 
@@ -240,8 +297,7 @@ void main() {
       expect(draw.bottom, closeTo(iv.bottom, 0.5));
     });
 
-    testWidgets(
-        'rotate button opens landscape page; exit restores',
+    testWidgets('rotate button opens landscape page; exit restores',
         (tester) async {
       await tester.pumpWidget(_wrap(
         InteractivePlanView<String>(
@@ -268,8 +324,7 @@ void main() {
       expect(find.byType(InteractiveViewer), findsOneWidget);
     });
 
-    testWidgets('unmapped children show the safety chip',
-        (tester) async {
+    testWidgets('unmapped children show the safety chip', (tester) async {
       var switched = false;
       await tester.pumpWidget(_wrap(
         InteractivePlanView<String>(
@@ -286,10 +341,8 @@ void main() {
         ),
       ));
       await tester.pump();
-      expect(
-          find.text('2 items not on map — view in List'), findsOneWidget);
-      await tester
-          .tap(find.text('2 items not on map — view in List'));
+      expect(find.text('2 items not on map — view in List'), findsOneWidget);
+      await tester.tap(find.text('2 items not on map — view in List'));
       await tester.pump();
       expect(switched, isTrue);
     });
@@ -309,8 +362,7 @@ void main() {
           listBody: () => const Text('LIST BODY'),
         );
 
-    testWidgets(
-        'defaults to Map View when plan + hotspots exist',
+    testWidgets('defaults to Map View when plan + hotspots exist',
         (tester) async {
       // Real file IO must run on the real event loop — it never
       // completes inside the widget test's FakeAsync zone.
@@ -322,11 +374,9 @@ void main() {
       });
       await tester.pumpWidget(_wrap(
         build(
-            plan: _plan,
-            zones: [_zone('Kitchen', _rect(0.1, 0.1, 0.5, 0.5))]),
+            plan: _plan, zones: [_zone('Kitchen', _rect(0.1, 0.1, 0.5, 0.5))]),
         overrides: [
-          planImageFileProvider
-              .overrideWith((ref, plan) async => f),
+          planImageFileProvider.overrideWith((ref, plan) async => f),
         ],
       ));
       // The InteractiveViewer enters the tree as soon as the file
@@ -340,9 +390,7 @@ void main() {
 
     testWidgets('falls back to List View when no plan', (tester) async {
       await tester.pumpWidget(_wrap(
-        build(
-            plan: null,
-            zones: [_zone('Kitchen', _rect(0.1, 0.1, 0.5, 0.5))]),
+        build(plan: null, zones: [_zone('Kitchen', _rect(0.1, 0.1, 0.5, 0.5))]),
       ));
       await tester.pump();
       expect(find.text('LIST BODY'), findsOneWidget);
@@ -359,24 +407,19 @@ void main() {
       expect(find.byType(InteractiveViewer), findsNothing);
     });
 
-    testWidgets(
-        'fetch error shows friendly banner + Use List View button',
+    testWidgets('fetch error shows friendly banner + Use List View button',
         (tester) async {
       await tester.pumpWidget(_wrap(
         build(
-            plan: _plan,
-            zones: [_zone('Kitchen', _rect(0.1, 0.1, 0.5, 0.5))]),
+            plan: _plan, zones: [_zone('Kitchen', _rect(0.1, 0.1, 0.5, 0.5))]),
         overrides: [
-          planImageFileProvider.overrideWith(
-              (ref, plan) async => Future<File?>.error(
-                  const ApiException('NETWORK', 'offline'))),
+          planImageFileProvider.overrideWith((ref, plan) async =>
+              Future<File?>.error(const ApiException('NETWORK', 'offline'))),
         ],
       ));
       await tester.pump();
       await tester.pump();
-      expect(
-          find.text(
-              'Drawing not downloaded yet — will load when online'),
+      expect(find.text('Drawing not downloaded yet — will load when online'),
           findsOneWidget);
       expect(find.text('Use List View'), findsOneWidget);
 
@@ -459,20 +502,18 @@ void main() {
 
       // No sheet until a room is tapped.
       expect(find.textContaining('Activities'), findsNothing);
-      expect(
-          find.text('Tap a room on the layout to see its checklist'),
+      expect(find.text('Tap a room on the layout to see its checklist'),
           findsOneWidget);
 
       // Tap the room zone centre (drawing centred in the viewport).
       final draw = _fittedRect(tester, _plan.aspectRatio);
-      await tester.tapAt(draw.topLeft +
-          Offset(0.3 * draw.width, 0.4 * draw.height));
+      await tester
+          .tapAt(draw.topLeft + Offset(0.3 * draw.width, 0.4 * draw.height));
       await tester.pump();
       await tester.pump();
 
       // Sheet opens with header + activity cards.
-      expect(
-          find.textContaining('Kitchen Activities'), findsOneWidget);
+      expect(find.textContaining('Kitchen Activities'), findsOneWidget);
       expect(find.textContaining('Wall Plastering'), findsOneWidget);
       // Sticky bottom bar: + Add Photo + Full Room View (unclipped).
       expect(find.text('Full Room View'), findsOneWidget);
@@ -487,13 +528,11 @@ void main() {
       // Close button collapses back to the full-height layout.
       await tester.tap(find.byTooltip('Close checklist'));
       await tester.pump();
-      expect(
-          find.text('Tap a room on the layout to see its checklist'),
+      expect(find.text('Tap a room on the layout to see its checklist'),
           findsOneWidget);
     });
 
-    testWidgets(
-        'landscape surface → side-by-side layout + checklist',
+    testWidgets('landscape surface → side-by-side layout + checklist',
         (tester) async {
       tester.view.physicalSize = const Size(900, 420);
       tester.view.devicePixelRatio = 1.0;
@@ -534,14 +573,93 @@ void main() {
 
       // Tap the room zone — the checklist docks beside the plan.
       final draw = _fittedRect(tester, _plan.aspectRatio);
-      await tester.tapAt(draw.topLeft +
-          Offset(0.3 * draw.width, 0.4 * draw.height));
+      await tester
+          .tapAt(draw.topLeft + Offset(0.3 * draw.width, 0.4 * draw.height));
       await tester.pump();
       await tester.pump();
 
-      expect(
-          find.textContaining('Kitchen Activities'), findsOneWidget);
+      expect(find.textContaining('Kitchen Activities'), findsOneWidget);
       expect(find.byType(InteractiveViewer), findsOneWidget);
+    });
+
+    testWidgets('sticky action bar + last activity stay inside the viewport',
+        (tester) async {
+      late File f;
+      await tester.runAsync(() async {
+        final dir = await Directory.systemTemp.createTemp('flatclip');
+        f = File('${dir.path}/${'d' * 64}.bin');
+        await f.writeAsBytes(_png);
+      });
+      await tester.pumpWidget(_wrap(
+        FlatPlanRoomsView(
+          plan: _plan,
+          zones: [
+            PlanZoneItem<dynamic>(
+                value: room,
+                label: room.roomName,
+                hotspot: _rect(0.05, 0.05, 0.55, 0.75),
+                progress: _progress),
+          ],
+          flatId: 'flat1',
+          canUpdate: true,
+          context_: const HierarchyContext(),
+          onOpenRoom: (_) {},
+        ),
+        overrides: [
+          planImageFileProvider.overrideWith((ref, plan) async => f),
+          roomDetailProvider.overrideWith((ref, id) async => detail),
+          photosProvider.overrideWith((ref, key) async => []),
+          activityOpsProvider.overrideWith((ref, id) async => []),
+        ],
+      ));
+      await tester.pump();
+      await tester.pump();
+
+      final draw = _fittedRect(tester, _plan.aspectRatio);
+      await tester
+          .tapAt(draw.topLeft + Offset(0.3 * draw.width, 0.4 * draw.height));
+      await tester.pump();
+      await tester.pump();
+
+      final screenH =
+          tester.view.physicalSize.height / tester.view.devicePixelRatio;
+      final bar = tester.getRect(find.text('Full Room View'));
+      expect(bar.bottom, lessThanOrEqualTo(screenH));
+      // The activity list scrolls inside an Expanded — the pinned bar
+      // never shares its space.
+      expect(find.byType(ListView), findsWidgets);
+    });
+  });
+
+  group('InteractivePlanView label readability', () {
+    testWidgets(
+        'full names render whenever they fit; cramped zones get '
+        'readable short forms', (tester) async {
+      await tester.pumpWidget(_wrap(
+        InteractivePlanView<String>(
+          plan: _plan,
+          image: MemoryImage(_png),
+          zones: [
+            PlanZoneItem<String>(
+                value: 'w',
+                label: 'Wing 2',
+                hotspot: _rect(0.05, 0.05, 0.9, 0.35)),
+            PlanZoneItem<String>(
+                value: 'b',
+                label: 'Bathroom 2',
+                hotspot: _rect(0.05, 0.5, 0.14, 0.55)),
+          ],
+          childNoun: 'Room',
+          onOpen: (_, __) {},
+        ),
+      ));
+      await tester.pump();
+
+      // "Wing 2" never collapses to a cryptic code when it has room.
+      expect(find.text('Wing 2'), findsOneWidget);
+      // The narrow bathroom gets a readable short form instead.
+      expect(find.text('Bath 2'), findsOneWidget);
+      expect(find.text('Bathroom 2'), findsNothing);
     });
   });
 }

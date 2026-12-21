@@ -3,8 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:saec_progress/core/models/models.dart';
 import 'package:saec_progress/features/plans/apartment_tower_view.dart';
 
-HierarchyFloor _floor(String id,
-        {String? name, int flats = 4, double? pct}) =>
+HierarchyFloor _floor(String id, {String? name, int flats = 4, double? pct}) =>
     HierarchyFloor(
       id: 'id-$id',
       floorIdentifier: id,
@@ -28,12 +27,12 @@ HierarchyFloor _floor(String id,
     );
 
 Widget _wrap(List<HierarchyFloor> floors,
-        {void Function(HierarchyFloor)? onOpen}) =>
+        {void Function(HierarchyFloor, [Offset?])? onOpen}) =>
     MaterialApp(
       home: Scaffold(
         body: ApartmentTowerView(
           floors: floors,
-          onOpen: onOpen ?? (_) {},
+          onOpen: onOpen ?? (_, [__]) {},
         ),
       ),
     );
@@ -44,7 +43,7 @@ void main() {
     HierarchyFloor? opened;
     await tester.pumpWidget(_wrap(
       [_floor('0'), _floor('1', pct: 46), _floor('2', pct: 100)],
-      onOpen: (f) => opened = f,
+      onOpen: (f, [_]) => opened = f,
     ));
     await tester.pump();
 
@@ -87,8 +86,7 @@ void main() {
   });
 
   testWidgets('basements sit below the ground line', (tester) async {
-    await tester.pumpWidget(_wrap(
-        [_floor('B1'), _floor('0'), _floor('1')]));
+    await tester.pumpWidget(_wrap([_floor('B1'), _floor('0'), _floor('1')]));
     await tester.pump();
     final ground = tester.getTopLeft(find.text('GROUND LEVEL'));
     final b1 = tester.getTopLeft(find.text('Floor -1'));

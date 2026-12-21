@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../core/models/models.dart';
+import '../../core/motion/app_motion.dart';
 import '../../core/models/plan_models.dart';
 import '../../core/theme/app_theme.dart';
 import 'plan_hit_test.dart';
@@ -105,8 +106,8 @@ class MapListToggle extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    Widget seg(String label, IconData icon, bool selected, bool enabled,
-        bool value) {
+    Widget seg(
+        String label, IconData icon, bool selected, bool enabled, bool value) {
       return Expanded(
         child: Semantics(
           button: true,
@@ -170,8 +171,7 @@ class MapListToggle extends StatelessWidget {
       child: Row(children: [
         seg('Plan View', Icons.map_outlined, mapSelected, mapEnabled, true),
         const SizedBox(width: 4),
-        seg('List View', Icons.format_list_bulleted, !mapSelected, true,
-            false),
+        seg('List View', Icons.format_list_bulleted, !mapSelected, true, false),
       ]),
     );
   }
@@ -197,6 +197,7 @@ class InteractivePlanView<T> extends StatefulWidget {
     this.floatingFooter,
     this.onFullscreen,
     this.isFullscreen = false,
+    this.focusSelectedZone = false,
   });
 
   final VisualPlanModel plan;
@@ -229,16 +230,26 @@ class InteractivePlanView<T> extends StatefulWidget {
   /// button to an "exit" affordance.
   final bool isFullscreen;
 
+  /// Smoothly recenters and zooms to the selected zone — used by the
+  /// flat split view so the chosen room stays visible in the top half.
+  final bool focusSelectedZone;
+
   @override
-  State<InteractivePlanView<T>> createState() =>
-      _InteractivePlanViewState<T>();
+  State<InteractivePlanView<T>> createState() => _InteractivePlanViewState<T>();
 }
 
-class _InteractivePlanViewState<T> extends State<InteractivePlanView<T>> {
+class _InteractivePlanViewState<T> extends State<InteractivePlanView<T>>
+    with SingleTickerProviderStateMixin {
   final TransformationController _controller = TransformationController();
   int? _selected;
   Size _viewport = Size.zero;
+  Rect _drawRect = Rect.zero;
   bool _zoomedIn = false;
+  late final AnimationController _matrixController = AnimationController(
+    vsync: this,
+    duration: AppMotion.med,
+  );
+  Animation<Matrix4>? _matrixAnimation;
 
   static const _minScale = 1.0;
   static const _maxScale = 4.0;
@@ -254,13 +265,25 @@ class _InteractivePlanViewState<T> extends State<InteractivePlanView<T>> {
   }
 
   void _onTransform() {
-    final zoomed =
-        _controller.value.getMaxScaleOnAxis() >= _fullLabelScale;
+    final zoomed = _controller.value.getMaxScaleOnAxis() >= _fullLabelScale;
     if (zoomed != _zoomedIn) setState(() => _zoomedIn = zoomed);
   }
 
   @override
+  void didUpdateWidget(covariant InteractivePlanView<T> oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.focusSelectedZone &&
+        widget.selectedIndex != oldWidget.selectedIndex &&
+        widget.selectedIndex != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _focusZone(widget.selectedIndex!);
+      });
+    }
+  }
+
+  @override
   void dispose() {
+    _matrixController.dispose();
     _controller.dispose();
     super.dispose();
   }
@@ -292,8 +315,30 @@ class _InteractivePlanViewState<T> extends State<InteractivePlanView<T>> {
     ));
   }
 
-  int get _unmappedCount =>
-      widget.zones.where((z) => z.hotspot == null).length;
+  int get _unmappedCount => widget.zones.where((z) => z.hotspot == null).length;
+
+  void _animateMatrix(Matrix4 target, {Duration duration = AppMotion.med}) {
+    if (AppMotion.reduced(context)) {
+      _matrixController.stop();
+      _controller.value = target;
+      return;
+    }
+    _matrixController.stop();
+    _matrixAnimation?.removeListener(_applyMatrix);
+    _matrixAnimation = Matrix4Tween(begin: _controller.value, end: target)
+        .animate(CurvedAnimation(
+      parent: _matrixController,
+      curve: Curves.easeOutCubic,
+    ));
+    _matrixAnimation!.addListener(_applyMatrix);
+    _matrixController.duration = duration;
+    _matrixController.forward(from: 0);
+  }
+
+  void _applyMatrix() {
+    final animation = _matrixAnimation;
+    if (animation != null) _controller.value = animation.value;
+  }
 
   void _zoomBy(double factor, Size viewport) {
     final current = _controller.value.getMaxScaleOnAxis();
@@ -301,11 +346,36 @@ class _InteractivePlanViewState<T> extends State<InteractivePlanView<T>> {
     if (next == current) return;
     final c = viewport.center(Offset.zero);
     final ratio = next / current;
-    _controller.value = Matrix4.identity()
+    final target = Matrix4.identity()
       ..translateByDouble(c.dx, c.dy, 0, 1)
       ..scaleByDouble(ratio, ratio, 1, 1)
       ..translateByDouble(-c.dx, -c.dy, 0, 1)
       ..multiply(_controller.value);
+    _animateMatrix(target);
+  }
+
+  /// Zoom the selected zone into the centre of the visible canvas at a
+  /// readable label scale. The transformation works in viewport space,
+  /// so `_fitRect` supplies the drawing's current offset and size.
+  void _focusZone(int index) {
+    if (index < 0 || index >= widget.zones.length) return;
+    final zone = widget.zones[index];
+    if (zone.hotspot == null ||
+        _viewport == Size.zero ||
+        _drawRect == Rect.zero) {
+      return;
+    }
+    final bounds = hotspotBounds(zone.hotspot!, _drawRect.size);
+    if (bounds == Rect.zero) return;
+    final zoneCenter = bounds.center + _drawRect.topLeft;
+    final current = _controller.value.getMaxScaleOnAxis();
+    final targetScale = current < _fullLabelScale ? _fullLabelScale : current;
+    final target = Matrix4.identity()
+      ..translateByDouble(_viewport.center(Offset.zero).dx,
+          _viewport.center(Offset.zero).dy, 0, 1)
+      ..scaleByDouble(targetScale, targetScale, 1, 1)
+      ..translateByDouble(-zoneCenter.dx, -zoneCenter.dy, 0, 1);
+    _animateMatrix(target, duration: const Duration(milliseconds: 260));
   }
 
   void _onTapUp(TapUpDetails d, Size canvas) {
@@ -333,10 +403,10 @@ class _InteractivePlanViewState<T> extends State<InteractivePlanView<T>> {
       // ── canvas ──
       Expanded(
         child: LayoutBuilder(builder: (context, constraints) {
-          final viewport = Size(
-              constraints.maxWidth, constraints.maxHeight);
+          final viewport = Size(constraints.maxWidth, constraints.maxHeight);
           _viewport = viewport;
           final draw = _fitRect(viewport, aspect);
+          _drawRect = draw;
           return Stack(children: [
             ClipRRect(
               borderRadius: BorderRadius.circular(14),
@@ -362,9 +432,8 @@ class _InteractivePlanViewState<T> extends State<InteractivePlanView<T>> {
                           height: draw.height,
                           child: Stack(children: [
                             Positioned.fill(
-                              child: Image(
-                                  image: widget.image,
-                                  fit: BoxFit.fill),
+                              child:
+                                  Image(image: widget.image, fit: BoxFit.fill),
                             ),
                             Positioned.fill(
                               child: CustomPaint(
@@ -376,12 +445,7 @@ class _InteractivePlanViewState<T> extends State<InteractivePlanView<T>> {
                             ),
                             // Pill labels — always above fills, never
                             // distorted by the image aspect ratio.
-                            for (var i = 0;
-                                i < widget.zones.length;
-                                i++)
-                              if (widget.zones[i].hotspot != null)
-                                _pill(widget.zones[i], i == selIdx,
-                                    draw.width, draw.height),
+                            ..._pills(draw.width, draw.height, selIdx),
                           ]),
                         ),
                       ),
@@ -408,8 +472,8 @@ class _InteractivePlanViewState<T> extends State<InteractivePlanView<T>> {
                 child: InkWell(
                   onTap: widget.onSwitchToList,
                   child: Container(
-                    padding: const EdgeInsets.symmetric(
-                        horizontal: 12, vertical: 8),
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
                     decoration: BoxDecoration(
                       color: Colors.white,
                       borderRadius: BorderRadius.circular(20),
@@ -437,8 +501,7 @@ class _InteractivePlanViewState<T> extends State<InteractivePlanView<T>> {
         showRotate: !widget.isFullscreen,
         onZoomOut: () => _zoomBy(1 / 1.4, _viewport),
         onZoomIn: () => _zoomBy(1.4, _viewport),
-        onReset: () => setState(
-            () => _controller.value = Matrix4.identity()),
+        onReset: () => _animateMatrix(Matrix4.identity()),
         onRotate: _onFullscreenPressed,
       ),
       const SizedBox(height: 6),
@@ -448,67 +511,105 @@ class _InteractivePlanViewState<T> extends State<InteractivePlanView<T>> {
       widget.floatingFooter != null
           ? const SizedBox.shrink()
           : widget.selectionFooter != null
-          ? widget.selectionFooter!(selected)
-          : selected == null
-              ? Container(
-                  width: double.infinity,
-                  padding: const EdgeInsets.symmetric(
-                      horizontal: 16, vertical: 14),
-                  decoration: BoxDecoration(
-                    color: Colors.white,
-                    borderRadius: BorderRadius.circular(14),
-                    border: Border.all(color: AppColors.hairline),
-                  ),
-                  child: Text(
-                    'Tap any ${widget.childNoun} on the drawing to inspect it',
-                    textAlign: TextAlign.center,
-                    style: const TextStyle(
-                        fontSize: 14,
-                        fontWeight: FontWeight.w600,
-                        color: AppColors.muted),
-                  ),
-                )
-              : _ZoneCard(
-                  zone: selected,
-                  childNoun: widget.childNoun,
-                  onOpen: () => widget.onOpen(selected.value, selected),
-                ),
+              ? widget.selectionFooter!(selected)
+              : selected == null
+                  ? Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 16, vertical: 14),
+                      decoration: BoxDecoration(
+                        color: Colors.white,
+                        borderRadius: BorderRadius.circular(14),
+                        border: Border.all(color: AppColors.hairline),
+                      ),
+                      child: Text(
+                        'Tap any ${widget.childNoun} on the drawing to inspect it',
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w600,
+                            color: AppColors.muted),
+                      ),
+                    )
+                  : _ZoneCard(
+                      zone: selected,
+                      childNoun: widget.childNoun,
+                      onOpen: () => widget.onOpen(selected.value, selected),
+                    ),
     ]);
   }
 
-  /// Zone label — bold dark name stacked above a solid coloured pill
-  /// (`82%`, `On Hold`, `0%`), centred on the zone's label anchor and
-  /// clamped inside the drawing so labels never clip off-canvas. Narrow
-  /// zones fall back to a compact chip ("WR 2") until zoomed in.
-  Widget _pill(PlanZoneItem<T> z, bool selected, double w, double h) {
-    final a = z.hotspot!.labelAnchor;
-    final style = zoneStyleFor(z.progress);
-
-    final b = hotspotBounds(z.hotspot!, Size(w, h));
-    // Short names stay readable when they fit their zone box; only a
-    // box too cramped for the full name falls back to a compact chip.
-    final estLabelW = z.label.length * 7.5 + 14;
-    final compact = !_zoomedIn && b.width < 110 && estLabelW > b.width;
-    final label = compact ? _compactLabel(z.label) : z.label;
-    const pillW = 120.0;
+  /// Zone labels — bold dark names stacked above solid status pills.
+  /// Full names are kept whenever they fit their own zone box; only a
+  /// genuinely cramped box falls back to a short readable chip. Nearby
+  /// badges are nudged in bounded steps so labels like Hall/WR do not
+  /// cover each other when zoomed out.
+  List<Widget> _pills(double w, double h, int? selectedIndex) {
     const pillH = 46.0;
-    final left =
-        (a.dx * w - pillW / 2).clamp(0.0, (w - pillW).clamp(0.0, w));
-    final top =
-        (a.dy * h - pillH / 2).clamp(0.0, (h - pillH).clamp(0.0, h));
+    final placements = <_PillPlacement>[];
+    for (var i = 0; i < widget.zones.length; i++) {
+      final z = widget.zones[i];
+      if (z.hotspot == null) continue;
+      final b = hotspotBounds(z.hotspot!, Size(w, h));
+      final compact = !_zoomedIn && _estimatedLabelWidth(z.label) > b.width;
+      final label = compact ? _compactLabel(z.label) : z.label;
+      final pillW = (26 + _estimatedLabelWidth(label)).clamp(58.0, 120.0);
+      final a = z.hotspot!.labelAnchor;
+      final base = Rect.fromLTWH(
+        (a.dx * w - pillW / 2).clamp(0.0, (w - pillW).clamp(0.0, w)),
+        (a.dy * h - pillH / 2).clamp(0.0, (h - pillH).clamp(0.0, h)),
+        pillW,
+        pillH,
+      );
+      placements.add(_PillPlacement(
+        index: i,
+        rect: _nonOverlappingRect(base, placements, Size(w, h)),
+        compact: compact,
+      ));
+    }
+    return [
+      for (final p in placements)
+        _pill(
+            widget.zones[p.index], p.index == selectedIndex, p.rect, p.compact),
+    ];
+  }
 
+  double _estimatedLabelWidth(String label) => label.length * 7.5 + 14;
+
+  Rect _nonOverlappingRect(Rect base, List<_PillPlacement> placed, Size draw) {
+    bool fits(Rect r) =>
+        r.left >= 0 &&
+        r.top >= 0 &&
+        r.right <= draw.width &&
+        r.bottom <= draw.height &&
+        placed.every((p) => !p.rect.inflate(3).overlaps(r));
+    final candidates = <Rect>[base];
+    for (var i = 1; i <= 4; i++) {
+      candidates.add(base.translate(0, i * 30.0));
+      candidates.add(base.translate(0, -i * 30.0));
+      candidates.add(base.translate(i * 36.0, 0));
+      candidates.add(base.translate(-i * 36.0, 0));
+    }
+    for (final candidate in candidates) {
+      if (fits(candidate)) return candidate;
+    }
+    return base;
+  }
+
+  Widget _pill(PlanZoneItem<T> z, bool selected, Rect rect, bool compact) {
+    final style = zoneStyleFor(z.progress);
+    final label = compact ? _compactLabel(z.label) : z.label;
     return Positioned(
-      left: left,
-      top: top,
-      width: pillW,
+      left: rect.left,
+      top: rect.top,
+      width: rect.width,
       child: Center(
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
             Container(
-              constraints: const BoxConstraints(maxWidth: 118),
-              padding: const EdgeInsets.symmetric(
-                  horizontal: 6, vertical: 1.5),
+              constraints: BoxConstraints(maxWidth: rect.width - 2),
+              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1.5),
               decoration: BoxDecoration(
                 color: Colors.white.withValues(alpha: 0.92),
                 borderRadius: BorderRadius.circular(6),
@@ -527,8 +628,7 @@ class _InteractivePlanViewState<T> extends State<InteractivePlanView<T>> {
             ),
             const SizedBox(height: 2),
             Container(
-              padding: const EdgeInsets.symmetric(
-                  horizontal: 8, vertical: 2.5),
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2.5),
               decoration: BoxDecoration(
                 color: style.solid,
                 borderRadius: BorderRadius.circular(10),
@@ -554,12 +654,46 @@ class _InteractivePlanViewState<T> extends State<InteractivePlanView<T>> {
       ),
     );
   }
-
 }
 
-/// "Washroom 2" → "WR 2" · "Bedroom 1" → "BD 1" · "Living Room" → "LR".
+class _PillPlacement {
+  const _PillPlacement({
+    required this.index,
+    required this.rect,
+    required this.compact,
+  });
+  final int index;
+  final Rect rect;
+  final bool compact;
+}
+
 /// Compact chip text for zones too small to host their full name.
+/// Readable words stay readable where possible ("Bath 1"); obscure
+/// initials are only the fallback for very cramped boxes.
 String _compactLabel(String label) {
+  const readable = {
+    'bath': 'Bath',
+    'bathroom': 'Bath',
+    'bed': 'Bed',
+    'bedroom': 'Bed',
+    'corridor': 'Corr',
+    'dining': 'Din',
+    'entrance': 'Ent',
+    'flat': 'Flat',
+    'hall': 'Hall',
+    'kitchen': 'Kit',
+    'living': 'Liv',
+    'lobby': 'Lobby',
+    'master': 'Mas',
+    'office': 'Off',
+    'powder': 'Pwd',
+    'room': 'RM',
+    'study': 'Stu',
+    'toilet': 'WC',
+    'utility': 'Util',
+    'washroom': 'WR',
+    'wing': 'Wing',
+  };
   final words =
       label.trim().split(RegExp(r'\s+')).where((w) => w.isNotEmpty).toList();
   final wordsOut = <String>[];
@@ -572,14 +706,15 @@ String _compactLabel(String label) {
     }
   }
   String abbrev;
-  if (wordsOut.length >= 2) {
-    abbrev = wordsOut.map((w) => w[0].toUpperCase()).join();
-  } else if (wordsOut.length == 1) {
-    final w = wordsOut.first.toUpperCase();
-    // First letter + next consonant → WR, BD, KT…
-    final second =
-        w.substring(1).split('').firstWhere((c) => !'AEIOU'.contains(c), orElse: () => '');
-    abbrev = w[0] + second;
+  if (wordsOut.length == 1) {
+    final w = wordsOut.first;
+    abbrev =
+        readable[w.toLowerCase()] ?? (w.length <= 4 ? w : w.substring(0, 4));
+    abbrev = abbrev[0].toUpperCase() + abbrev.substring(1);
+  } else if (wordsOut.length > 1) {
+    abbrev = readable[wordsOut.first.toLowerCase()] ??
+        wordsOut.map((w) => w[0].toUpperCase()).join();
+    abbrev = abbrev[0].toUpperCase() + abbrev.substring(1);
   } else {
     abbrev = label;
   }
@@ -605,8 +740,7 @@ class _MapToolbar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    Widget btn(IconData icon, String text, String a11y,
-            VoidCallback onTap) =>
+    Widget btn(IconData icon, String text, String a11y, VoidCallback onTap) =>
         Expanded(
           child: Semantics(
             button: true,
@@ -765,8 +899,7 @@ class _ZoneCard<T> extends StatelessWidget {
           child: Container(
             width: double.infinity,
             constraints: const BoxConstraints(minHeight: 64),
-            padding:
-                const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(16),
               border: Border.all(color: style.stroke, width: 1.4),
@@ -781,8 +914,7 @@ class _ZoneCard<T> extends StatelessWidget {
                   borderRadius: BorderRadius.circular(12),
                   border: Border.all(color: style.stroke, width: 1.2),
                 ),
-                child: Icon(_iconFor(childNoun),
-                    size: 26, color: style.solid),
+                child: Icon(_iconFor(childNoun), size: 26, color: style.solid),
               ),
               const SizedBox(width: 12),
               // ── title · progress · action hint ──
@@ -811,8 +943,7 @@ class _ZoneCard<T> extends StatelessWidget {
                   ],
                 ),
               ),
-              const Icon(Icons.chevron_right,
-                  size: 30, color: AppColors.ink),
+              const Icon(Icons.chevron_right, size: 30, color: AppColors.ink),
             ]),
           ),
         ),
@@ -884,12 +1015,10 @@ class _FullscreenPlanPage<T> extends StatefulWidget {
   final InteractivePlanView<T> view;
 
   @override
-  State<_FullscreenPlanPage<T>> createState() =>
-      _FullscreenPlanPageState<T>();
+  State<_FullscreenPlanPage<T>> createState() => _FullscreenPlanPageState<T>();
 }
 
-class _FullscreenPlanPageState<T>
-    extends State<_FullscreenPlanPage<T>> {
+class _FullscreenPlanPageState<T> extends State<_FullscreenPlanPage<T>> {
   @override
   void initState() {
     super.initState();
@@ -904,8 +1033,7 @@ class _FullscreenPlanPageState<T>
   void dispose() {
     // Safety guard: the app can never get stuck in landscape, even if
     // the route is popped by the system back button or a parent.
-    SystemChrome.setPreferredOrientations(
-        const [DeviceOrientation.portraitUp]);
+    SystemChrome.setPreferredOrientations(const [DeviceOrientation.portraitUp]);
     SystemChrome.setEnabledSystemUIMode(SystemUiMode.manual,
         overlays: SystemUiOverlay.values);
     super.dispose();
@@ -977,8 +1105,7 @@ class _ExitLandscapePill extends StatelessWidget {
           borderRadius: BorderRadius.circular(24),
           onTap: () => Navigator.of(context).pop(),
           child: const Padding(
-            padding:
-                EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+            padding: EdgeInsets.symmetric(horizontal: 14, vertical: 11),
             child: Row(mainAxisSize: MainAxisSize.min, children: [
               Icon(Icons.arrow_back, size: 22, color: AppColors.ink),
               SizedBox(width: 6),

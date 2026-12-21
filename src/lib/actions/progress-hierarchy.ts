@@ -569,6 +569,7 @@ export async function syncWingFloors(
     alreadyExisted: number;
     preservedExtra: number;
     preservedWithFlats: number;
+    nextFloorId: string | null;
   }>
 > {
   return withPermission(RESOURCE, "create", async (user) => {
@@ -621,6 +622,18 @@ export async function syncWingFloors(
       created: toCreate.map((s) => s.identifier),
       preservedExtra: extras.map((f) => f.floorIdentifier),
     });
+    const refreshed = await prisma.progressFloor.findMany({
+      where: { wingId: parsed.wingId },
+      select: { id: true, floorIdentifier: true },
+    });
+    const byIdentifier = new Map(
+      refreshed.map((f) => [f.floorIdentifier.toUpperCase(), f.id])
+    );
+    const nextFloorId =
+      spec
+        .map((s) => byIdentifier.get(s.identifier.toUpperCase()))
+        .find((id) => id != null) ?? null;
+
     revalidatePath(`${BASE}/wings/${parsed.wingId}`);
     revalidatePath(`${BASE}/sites/${wing.siteId}`);
 
@@ -629,6 +642,7 @@ export async function syncWingFloors(
       alreadyExisted: spec.length - toCreate.length,
       preservedExtra: extras.length,
       preservedWithFlats: extras.filter((f) => f._count.flats > 0).length,
+      nextFloorId,
     };
   });
 }

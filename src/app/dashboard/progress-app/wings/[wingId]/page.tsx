@@ -6,6 +6,7 @@ import {
   getProgressWingById,
   getProgressFloors,
 } from "@/lib/actions/progress-hierarchy";
+import { getSiteSetupLifecycle } from "@/lib/actions/progress-site";
 import {
   getScopeProgress,
   getChildrenProgress,
@@ -15,6 +16,8 @@ import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Building, ArrowLeft } from "lucide-react";
+import { wingDisplayLabel, flatDisplayLabel } from "@/lib/progress-labels";
+import { SetupNextStepBar } from "@/components/progress-app/setup-lifecycle-coach";
 import { HierarchyBreadcrumbs } from "../../hierarchy-breadcrumbs";
 import { HierarchyChildren } from "../../hierarchy-children";
 import { ProgressSummaryCard } from "../../progress-summary-card";
@@ -114,16 +117,18 @@ export default async function WingDetailPage({ params }: WingDetailPageProps) {
   const progressMap = (
     childProgress.success ? childProgress.data : {}
   ) as Record<string, RollupLike>;
+  const lifecycleResult = await getSiteSetupLifecycle(wing.site.id);
+  const lifecycle = lifecycleResult.success ? lifecycleResult.data : null;
 
   return (
-    <div className="mx-auto max-w-7xl space-y-6">
+    <div className="mx-auto max-w-7xl space-y-6 motion-safe:animate-in motion-safe:fade-in motion-safe:slide-in-from-bottom-2 motion-safe:duration-200">
       <HierarchyBreadcrumbs
         items={[
           {
             label: wing.site.siteName,
             href: `/dashboard/progress-app/sites/${wing.site.id}`,
           },
-          { label: `Wing ${wing.code}` },
+          { label: `${wingDisplayLabel(wing.code)}` },
         ]}
       />
 

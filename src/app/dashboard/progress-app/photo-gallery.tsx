@@ -1,4 +1,5 @@
 import { Camera } from "lucide-react";
+import { flatDisplayLabel } from "@/lib/progress-labels";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 
@@ -36,7 +37,7 @@ function targetLabel(p: GalleryPhoto): string {
     case "ROOM":
       return p.room?.roomName ?? "Room";
     case "FLAT":
-      return p.flat?.flatNumber ? `Flat ${p.flat.flatNumber}` : "Flat";
+      return p.flat?.flatNumber ? flatDisplayLabel(p.flat.flatNumber) : "Flat";
     default:
       return "Site";
   }

@@ -6,6 +6,7 @@ import {
   getProgressFloorById,
   getProgressFlats,
 } from "@/lib/actions/progress-hierarchy";
+import { getSiteSetupLifecycle } from "@/lib/actions/progress-site";
 import {
   getScopeProgress,
   getChildrenProgress,
@@ -16,6 +17,8 @@ import {
 } from "@/lib/actions/progress-visual-plan";
 import { serialize } from "@/lib/utils";
 import { floorDisplayLabel } from "@/lib/progress-floor-gen";
+import { wingDisplayLabel, flatDisplayLabel } from "@/lib/progress-labels";
+import { SetupNextStepBar } from "@/components/progress-app/setup-lifecycle-coach";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -124,9 +127,11 @@ export default async function FloorDetailPage({
   ) as Record<string, RollupLike>;
   const { wing } = floor;
   const { site } = wing;
+  const lifecycleResult = await getSiteSetupLifecycle(site.id);
+  const lifecycle = lifecycleResult.success ? lifecycleResult.data : null;
 
   return (
-    <div className="mx-auto max-w-7xl space-y-6">
+    <div className="mx-auto max-w-7xl space-y-6 motion-safe:animate-in motion-safe:fade-in motion-safe:slide-in-from-bottom-2 motion-safe:duration-200">
       <HierarchyBreadcrumbs
         items={[
           {
@@ -134,7 +139,7 @@ export default async function FloorDetailPage({
             href: `/dashboard/progress-app/sites/${site.id}`,
           },
           {
-            label: `Wing ${wing.code}`,
+            label: `${wingDisplayLabel(wing.code)}`,
             href: `/dashboard/progress-app/wings/${wing.id}`,
           },
           { label: `${floorDisplayLabel(floor.floorIdentifier, floor.displayName)}` },
@@ -169,7 +174,7 @@ export default async function FloorDetailPage({
             </div>
             <p className="text-sm text-zinc-500">
               <span className="font-mono">{floor.floorIdentifier}</span>
-              {` · Wing ${wing.code} · ${site.siteName}`}
+              {` · ${wingDisplayLabel(wing.code)} · ${site.siteName}`}
             </p>
           </div>
         </div>

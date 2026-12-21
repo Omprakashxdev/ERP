@@ -20,7 +20,7 @@ class ApartmentTowerView extends StatefulWidget {
   });
 
   final List<HierarchyFloor> floors;
-  final void Function(HierarchyFloor floor) onOpen;
+  final void Function(HierarchyFloor floor, [Offset? focal]) onOpen;
 
   static const double _minBandHeight = 58;
 
@@ -39,21 +39,19 @@ class _ApartmentTowerViewState extends State<ApartmentTowerView> {
             .compareTo(floorSortKey(a.floorIdentifier, a.displayName)));
     if (ordered.isEmpty) return const SizedBox.shrink();
 
-    final firstBasement = ordered.indexWhere(
-        (f) => floorSortKey(f.floorIdentifier, f.displayName) < 0);
-    final selected =
-        _selected != null && _selected! < ordered.length
-            ? ordered[_selected!]
-            : null;
+    final firstBasement = ordered
+        .indexWhere((f) => floorSortKey(f.floorIdentifier, f.displayName) < 0);
+    final selected = _selected != null && _selected! < ordered.length
+        ? ordered[_selected!]
+        : null;
 
     return Column(children: [
       Expanded(
         child: LayoutBuilder(builder: (context, constraints) {
           final content = _tower(ordered, firstBasement);
-          final needsScroll = ordered.length *
-                  ApartmentTowerView._minBandHeight +
-              60 >
-              constraints.maxHeight;
+          final needsScroll =
+              ordered.length * ApartmentTowerView._minBandHeight + 60 >
+                  constraints.maxHeight;
           return Container(
             decoration: BoxDecoration(
               color: Colors.white,
@@ -71,8 +69,7 @@ class _ApartmentTowerViewState extends State<ApartmentTowerView> {
                     child: content)
                 : Center(
                     child: Padding(
-                      padding:
-                          const EdgeInsets.symmetric(vertical: 10),
+                      padding: const EdgeInsets.symmetric(vertical: 10),
                       child: content,
                     ),
                   ),
@@ -85,8 +82,7 @@ class _ApartmentTowerViewState extends State<ApartmentTowerView> {
       selected == null
           ? Container(
               width: double.infinity,
-              padding: const EdgeInsets.symmetric(
-                  horizontal: 16, vertical: 14),
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
               decoration: BoxDecoration(
                 color: Colors.white,
                 borderRadius: BorderRadius.circular(14),
@@ -103,7 +99,8 @@ class _ApartmentTowerViewState extends State<ApartmentTowerView> {
             )
           : _FloorCard(
               floor: selected,
-              onOpen: () => widget.onOpen(selected),
+              onOpen: () => widget.onOpen(selected,
+                  Offset(0, ((_selected! + 0.5) / ordered.length) * 2 - 1)),
             ),
     ]);
   }
@@ -200,8 +197,7 @@ class _FloorBand extends StatelessWidget {
             ),
             const SizedBox(width: 8),
             Container(
-              padding: const EdgeInsets.symmetric(
-                  horizontal: 10, vertical: 4),
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
               decoration: BoxDecoration(
                 color: style.solid,
                 borderRadius: BorderRadius.circular(12),
@@ -298,8 +294,7 @@ class _TowerLegend extends StatelessWidget {
             Container(
                 width: 8,
                 height: 8,
-                decoration:
-                    BoxDecoration(color: c, shape: BoxShape.circle)),
+                decoration: BoxDecoration(color: c, shape: BoxShape.circle)),
             const SizedBox(width: 4),
             Text(label,
                 style: const TextStyle(
@@ -358,8 +353,7 @@ class _FloorCard extends StatelessWidget {
           child: Container(
             width: double.infinity,
             constraints: const BoxConstraints(minHeight: 64),
-            padding:
-                const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(16),
               border: Border.all(color: style.stroke, width: 1.4),
@@ -373,8 +367,8 @@ class _FloorCard extends StatelessWidget {
                   borderRadius: BorderRadius.circular(12),
                   border: Border.all(color: style.stroke, width: 1.2),
                 ),
-                child: Icon(Icons.layers_outlined,
-                    size: 26, color: style.solid),
+                child:
+                    Icon(Icons.layers_outlined, size: 26, color: style.solid),
               ),
               const SizedBox(width: 12),
               Expanded(
@@ -402,8 +396,7 @@ class _FloorCard extends StatelessWidget {
                   ],
                 ),
               ),
-              const Icon(Icons.chevron_right,
-                  size: 30, color: AppColors.ink),
+              const Icon(Icons.chevron_right, size: 30, color: AppColors.ink),
             ]),
           ),
         ),

@@ -4,6 +4,7 @@ import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
+import '../models/models.dart';
 import '../theme/app_theme.dart';
 
 /// Central motion contract for the app.
@@ -80,8 +81,7 @@ class _BranchFadeStackState extends State<BranchFadeStack>
       animation: _ctrl,
       builder: (context, _) {
         final animating = _ctrl.isAnimating;
-        final outOpacity =
-            animating ? 1.0 - _ctrl.value.clamp(0.0, 1.0) : 0.0;
+        final outOpacity = animating ? 1.0 - _ctrl.value.clamp(0.0, 1.0) : 0.0;
         return Stack(
           fit: StackFit.expand,
           children: [
@@ -93,8 +93,7 @@ class _BranchFadeStackState extends State<BranchFadeStack>
                   child: ExcludeFocus(
                     excluding: i != _current,
                     child: Opacity(
-                      opacity:
-                          i == _outgoing ? outOpacity : _ctrl.value,
+                      opacity: i == _outgoing ? outOpacity : _ctrl.value,
                       child: TickerMode(
                         enabled: i == _current || animating,
                         child: widget.children[i],
@@ -139,6 +138,55 @@ CustomTransitionPage<T> slideFadePage<T>({
           position: Tween(begin: const Offset(0.05, 0), end: Offset.zero)
               .animate(inCurve),
           child: FadeTransition(opacity: inCurve, child: child),
+        ),
+      );
+    },
+  );
+}
+
+/// Spatial drill-down transition for hierarchy routes. When the caller
+/// carried a tapped-zone focal point in `HierarchyContext`, the child
+/// page expands from that screen position while fading in; otherwise it
+/// uses the same transition centred on screen. Reduced-motion requests
+/// receive the child instantly.
+CustomTransitionPage<T> spatialZoomPage<T>({
+  required Widget child,
+  required GoRouterState state,
+}) {
+  var focal = Alignment.center;
+  final extra = state.extra;
+  if (extra is HierarchyContext && extra.focal != null) {
+    focal = Alignment(extra.focal!.dx, extra.focal!.dy);
+  }
+  return CustomTransitionPage<T>(
+    key: state.pageKey,
+    child: child,
+    transitionDuration: const Duration(milliseconds: 300),
+    reverseTransitionDuration: const Duration(milliseconds: 220),
+    transitionsBuilder: (context, animation, secondaryAnimation, child) {
+      if (AppMotion.reduced(context)) return child;
+      final inCurve = CurvedAnimation(
+        parent: animation,
+        curve: Curves.easeOutCubic,
+        reverseCurve: Curves.easeInCubic,
+      );
+      final outCurve = CurvedAnimation(
+        parent: secondaryAnimation,
+        curve: Curves.easeInCubic,
+      );
+      return FadeTransition(
+        opacity: Tween(begin: 1.0, end: 0.88).animate(outCurve),
+        child: ScaleTransition(
+          alignment: focal,
+          scale: Tween(begin: 0.96, end: 1.0).animate(outCurve),
+          child: FadeTransition(
+            opacity: Tween(begin: 0.0, end: 1.0).animate(inCurve),
+            child: ScaleTransition(
+              alignment: focal,
+              scale: Tween(begin: 1.08, end: 1.0).animate(inCurve),
+              child: child,
+            ),
+          ),
         ),
       );
     },
@@ -354,7 +402,8 @@ class _CoverImageState extends State<CoverImage> {
 /// Animated numeric/duration tween helper for progress fills — animates
 /// only when the value changes (no entrance replay on remount).
 class AnimatedFraction extends StatefulWidget {
-  const AnimatedFraction({super.key, required this.value, required this.builder});
+  const AnimatedFraction(
+      {super.key, required this.value, required this.builder});
   final double value;
   final Widget Function(BuildContext context, double value) builder;
 

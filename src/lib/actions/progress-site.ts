@@ -19,6 +19,12 @@ import {
   ActionResult,
 } from "./wrapper";
 import {
+  computeSiteSetupLifecycle,
+  SiteSetupLifecycleInput,
+} from "@/lib/progress-setup-lifecycle";
+import { floorDisplayLabel } from "@/lib/progress-floor-gen";
+import { flatDisplayLabel, wingDisplayLabel } from "@/lib/progress-labels";
+import {
   MAX_COVER_BYTES,
   sniffImageType,
   stripImageMetadata,
@@ -352,6 +358,129 @@ export async function getSiteSetupCounts(
       firstFlatId: firstFlat?.id ?? null,
       firstRoomId: firstRoom?.id ?? null,
     };
+  });
+}
+
+/**
+ * Guided New Site → Live App lifecycle for the setup coach. Returns a
+ * plain six-step state so the UI never has to infer which page to open
+ * next.
+ */
+export async function getSiteSetupLifecycle(siteId: string) {
+  return withPermission(RESOURCE, "read", async () => {
+    const parsedId = progressSiteUpdateSchema.shape.id.parse(siteId);
+    const [site, staffAssigned] = await Promise.all([
+      prisma.progressSite.findUnique({
+        where: { id: parsedId },
+        select: {
+          id: true,
+          visualPlan: { select: { isActive: true, level: true } },
+          wings: {
+            where: { isActive: true },
+            orderBy: { displayOrder: "asc" },
+            select: {
+              id: true,
+              code: true,
+              name: true,
+              hotspot: {
+                select: {
+                  id: true,
+                  plan: { select: { isActive: true, level: true } },
+                },
+              },
+              floors: {
+                where: { isActive: true },
+                orderBy: { displayOrder: "asc" },
+                select: {
+                  id: true,
+                  floorIdentifier: true,
+                  displayName: true,
+                  visualPlan: { select: { isActive: true } },
+                  flats: {
+                    where: { isActive: true },
+                    orderBy: { displayOrder: "asc" },
+                    select: {
+                      id: true,
+                      flatNumber: true,
+                      visualPlan: { select: { isActive: true } },
+                      hotspot: {
+                        select: {
+                          id: true,
+                          plan: { select: { isActive: true, level: true } },
+                        },
+                      },
+                      rooms: {
+                        where: { isActive: true },
+                        orderBy: { displayOrder: "asc" },
+                        select: {
+                          id: true,
+                          roomName: true,
+                          hotspot: {
+                            select: {
+                              id: true,
+                              plan: {
+                                select: { isActive: true, level: true },
+                              },
+                            },
+                          },
+                          checklists: {
+                            where: { isActive: true },
+                            select: { id: true },
+                          },
+                        },
+                      },
+                    },
+                  },
+                },
+              },
+            },
+          },
+        },
+      }),
+      prisma.progressSiteAssignment.count({
+        where: { siteId: parsedId, isActive: true, canView: true },
+      }),
+    ]);
+    if (!site) return null;
+
+    const activeOnLevel = (
+      hotspot:
+        | { plan: { isActive: boolean; level: string } | null }
+        | null,
+      level: "SITE" | "FLOOR" | "FLAT"
+    ) => Boolean(hotspot?.plan?.isActive && hotspot.plan.level === level);
+
+    const input: SiteSetupLifecycleInput = {
+      siteId: site.id,
+      hasActiveSitePlan: Boolean(
+        site.visualPlan?.isActive && site.visualPlan.level === "SITE"
+      ),
+      staffAssigned,
+      wings: site.wings.map((wing) => ({
+        id: wing.id,
+        label: wingDisplayLabel(wing.code),
+        mapped: activeOnLevel(wing.hotspot, "SITE"),
+        floors: wing.floors.map((floor) => ({
+          id: floor.id,
+          label: floorDisplayLabel(floor.floorIdentifier, floor.displayName),
+          hasPlan: Boolean(floor.visualPlan?.isActive),
+          flats: floor.flats.map((flat) => ({
+            id: flat.id,
+            label: flatDisplayLabel(flat.flatNumber),
+            hasPlan: Boolean(flat.visualPlan?.isActive),
+            mapped: activeOnLevel(flat.hotspot, "FLOOR"),
+            rooms: flat.rooms.map((room) => ({
+              id: room.id,
+              label: room.roomName,
+              mapped: activeOnLevel(room.hotspot, "FLAT"),
+              hasChecklist: room.checklists.length > 0,
+            })),
+          })),
+        })),
+      })),
+    };
+
+    return computeSiteSetupLifecycle(input);
   });
 }
 
