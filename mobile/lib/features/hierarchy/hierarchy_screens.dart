@@ -310,7 +310,7 @@ class FloorsScreen extends ConsumerWidget {
                 // fully offline from the cached floors list.
                 mapAvailable: list.isNotEmpty,
                 planBodyBuilder: (_) => Padding(
-                  padding: const EdgeInsets.fromLTRB(10, 0, 10, 10),
+                  padding: const EdgeInsets.fromLTRB(6, 0, 6, 8),
                   child: ApartmentTowerView(
                     floors: list,
                     onOpen: (floor, [focal]) => openFloor(floor, focal),

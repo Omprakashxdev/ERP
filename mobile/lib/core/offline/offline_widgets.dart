@@ -17,6 +17,10 @@ import 'sync_providers.dart';
 /// Slim offline strip: sits at the top of a screen's body whenever the
 /// server was unreachable. [cachedAt] adds "from <time>" when a cached
 /// snapshot is being displayed.
+/// Age after which an online screen still serving a cached snapshot
+/// shows the "Showing cached data" strip.
+const Duration cachedDataStaleAfter = Duration(minutes: 10);
+
 class OfflineBanner extends ConsumerWidget {
   const OfflineBanner({super.key, this.cacheKey});
 
@@ -29,10 +33,16 @@ class OfflineBanner extends ConsumerWidget {
     final net = ref.watch(netStatusProvider);
     final serves = ref.watch(serveInfoProvider);
     final info = cacheKey == null ? null : serves[cacheKey];
-    final servingCache = info?.fromCache == true ||
-        serves.values.any((s) => s.fromCache);
-    final visible = !(net == NetStatus.online && !servingCache);
+    final servingCache =
+        info?.fromCache == true || serves.values.any((s) => s.fromCache);
     final when = info?.cachedAt;
+    // Online + fresh cache-first serves are normal operation, not an
+    // outage — only surface the strip when the device is offline or the
+    // snapshot on this screen is genuinely stale.
+    final stale = info?.fromCache == true &&
+        when != null &&
+        DateTime.now().difference(when) > cachedDataStaleAfter;
+    final visible = net == NetStatus.offline || stale;
     final label = net == NetStatus.offline
         ? (servingCache
             ? 'Offline — showing cached data${when != null ? ' from ${_ago(when)}' : ''}'
@@ -91,9 +101,7 @@ class PendingSyncChip extends StatelessWidget {
         borderRadius: BorderRadius.circular(999),
       ),
       child: AnimatedSwitcher(
-        duration: AppMotion.reduced(context)
-            ? Duration.zero
-            : AppMotion.fast,
+        duration: AppMotion.reduced(context) ? Duration.zero : AppMotion.fast,
         child: Row(
           key: ValueKey(label),
           mainAxisSize: MainAxisSize.min,
@@ -128,8 +136,9 @@ class PendingOpsBanner extends ConsumerWidget {
     final lastSync = userId == null
         ? null
         : ref.watch(lastSyncedAtProvider(userId)).valueOrNull;
-    final pending =
-        ops.where((o) => o.state == OpState.pending || o.state == OpState.syncing).length;
+    final pending = ops
+        .where((o) => o.state == OpState.pending || o.state == OpState.syncing)
+        .length;
     final conflicts = ops.where((o) => o.state == OpState.conflict).length;
     final failed = ops.where((o) => o.state == OpState.failed).length;
     final photosPending = photos
@@ -139,8 +148,7 @@ class PendingOpsBanner extends ConsumerWidget {
         .length;
     final photosBlocked = photos
         .where((o) =>
-            o.state == PhotoOpState.blocked ||
-            o.state == PhotoOpState.failed)
+            o.state == PhotoOpState.blocked || o.state == PhotoOpState.failed)
         .length;
     if (pending == 0 &&
         conflicts == 0 &&
@@ -154,7 +162,8 @@ class PendingOpsBanner extends ConsumerWidget {
       if (pending > 0) '$pending update${pending == 1 ? '' : 's'} pending sync',
       if (photosPending > 0)
         '$photosPending photo${photosPending == 1 ? '' : 's'} pending upload',
-      if (conflicts > 0) '$conflicts conflict${conflicts == 1 ? '' : 's'} to review',
+      if (conflicts > 0)
+        '$conflicts conflict${conflicts == 1 ? '' : 's'} to review',
       if (failed > 0) '$failed failed',
       if (photosBlocked > 0)
         '$photosBlocked photo${photosBlocked == 1 ? '' : 's'} blocked/failed',
@@ -176,9 +185,7 @@ class PendingOpsBanner extends ConsumerWidget {
               const SizedBox(width: 8),
               Expanded(
                 child: Text(
-                  parts.isEmpty
-                      ? 'All updates synced'
-                      : parts.join(' · '),
+                  parts.isEmpty ? 'All updates synced' : parts.join(' · '),
                   style: const TextStyle(
                       fontSize: 13,
                       fontWeight: FontWeight.w700,
@@ -191,8 +198,7 @@ class PendingOpsBanner extends ConsumerWidget {
             Padding(
               padding: const EdgeInsets.only(top: 4, left: 26),
               child: Text('Last synced ${_ago(lastSync)}',
-                  style: const TextStyle(
-                      fontSize: 11, color: AppColors.muted)),
+                  style: const TextStyle(fontSize: 11, color: AppColors.muted)),
             ),
         ],
       ),
@@ -212,8 +218,7 @@ class ConflictCard extends ConsumerWidget {
     final serverStatus = activityStatusFrom(
         op.detail?['currentStatus'] as String? ??
             op.detail?['status'] as String?);
-    final serverRevision =
-        (op.detail?['currentRevision'] as num?)?.toInt();
+    final serverRevision = (op.detail?['currentRevision'] as num?)?.toInt();
     final service = ref.read(syncServiceProvider);
     return Container(
       width: double.infinity,

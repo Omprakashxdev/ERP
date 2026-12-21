@@ -44,7 +44,7 @@ class FlatPlanRoomsView extends ConsumerStatefulWidget {
   final bool canUpdate;
   final HierarchyContext context_;
 
-  /// "Full Room Screen →" — pushes the existing room detail route.
+  /// "Full Room View" — pushes the existing room detail route.
   final void Function(PlanZoneItem<dynamic> zone) onOpenRoom;
 
   /// True while hosted inside the landscape full-screen page — the
@@ -70,7 +70,7 @@ class _FlatPlanRoomsViewState extends ConsumerState<FlatPlanRoomsView> {
   Widget build(BuildContext context) {
     final file = ref.watch(planImageFileProvider(widget.plan));
     return Padding(
-      padding: const EdgeInsets.fromLTRB(10, 0, 10, 0),
+      padding: const EdgeInsets.fromLTRB(6, 0, 6, 0),
       child: file.when(
         loading: () => const Center(
           child: Column(
@@ -118,6 +118,7 @@ class _FlatPlanRoomsViewState extends ConsumerState<FlatPlanRoomsView> {
             onOpen: (_, z) => widget.onOpenRoom(z),
             isFullscreen: widget.inFullscreen,
             focusSelectedZone: true,
+            openOnSecondTap: false,
             onFullscreen: widget.inFullscreen
                 ? () => Navigator.of(context).maybePop()
                 : () => Navigator.of(context).push(
@@ -286,17 +287,6 @@ class _RoomChecklistSheet extends ConsumerWidget {
                         fontSize: 16,
                         fontWeight: FontWeight.w800,
                         color: AppColors.ink),
-                  ),
-                  InkWell(
-                    onTap: onOpenRoom,
-                    child: const Padding(
-                      padding: EdgeInsets.symmetric(vertical: 2),
-                      child: Text('Full Room Screen →',
-                          style: TextStyle(
-                              fontSize: 12.5,
-                              fontWeight: FontWeight.w700,
-                              color: AppColors.blue)),
-                    ),
                   ),
                 ],
               ),

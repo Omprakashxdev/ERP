@@ -144,23 +144,17 @@ CustomTransitionPage<T> slideFadePage<T>({
   );
 }
 
-/// Material Shared-Axis Z drill-down transition for hierarchy routes —
-/// a true shared-depth zoom, not a cross-fade:
+/// Spatial drill-down transition for hierarchy routes.
 ///
-///   Forward  — the incoming page scales 0.93 → 1.0 while fading in
-///              over interval 0.15..1.0 on a solid white surface; the
-///              outgoing page lifts 1.0 → 1.08 toward the tapped zone's
-///              focal alignment and fades out over interval 0.0..0.45.
-///   Reverse  — the popped page settles back 1.0 → ~0.93 + fades; the
-///              parent returns 1.08 → 1.0 + fades in.
-///
-/// 240 ms forward / 220 ms reverse, easeOutCubic in / fastOutSlowIn
-/// out. When `HierarchyContext.focal` carried the tapped zone's
-/// normalized centre, the outgoing scale is anchored there so the
-/// engineer visually steps into the exact spot they touched. The
-/// animated subtree sits behind a RepaintBoundary so each frame is a
-/// cheap texture composite. Reduced-motion requests receive the child
-/// instantly.
+/// The outgoing page is never faded — it stays fully opaque underneath
+/// and only lifts gently (1.0 → 1.04) toward the tapped zone's focal
+/// point. The incoming page zooms 0.94 → 1.0 from that same focal
+/// point while fading in 0 → 1 on its own solid white surface. At every
+/// frame of the 220 ms tween (and of the mirrored pop) an opaque page
+/// covers the screen, so the dark Navigator backdrop can never flash
+/// through mid-transition. The animated subtree sits behind a
+/// RepaintBoundary so each frame is a cheap texture composite.
+/// Reduced-motion requests receive the child instantly.
 CustomTransitionPage<T> spatialZoomPage<T>({
   required Widget child,
   required GoRouterState state,
@@ -173,41 +167,36 @@ CustomTransitionPage<T> spatialZoomPage<T>({
       extra.focal!.dy.clamp(-1.0, 1.0),
     );
   }
+  const duration = Duration(milliseconds: 220);
   return CustomTransitionPage<T>(
     key: state.pageKey,
     child: child,
-    transitionDuration: const Duration(milliseconds: 240),
-    reverseTransitionDuration: const Duration(milliseconds: 220),
+    opaque: true,
+    transitionDuration: duration,
+    reverseTransitionDuration: duration,
     transitionsBuilder: (context, animation, secondaryAnimation, child) {
       if (AppMotion.reduced(context)) return child;
-      final inScale = Tween(begin: 0.93, end: 1.0).animate(CurvedAnimation(
+      final incoming = CurvedAnimation(
         parent: animation,
         curve: Curves.easeOutCubic,
-        reverseCurve: Curves.fastOutSlowIn,
-      ));
-      final inFade = Tween(begin: 0.0, end: 1.0).animate(CurvedAnimation(
-        parent: animation,
-        curve: const Interval(0.15, 1.0, curve: Curves.easeOut),
-        reverseCurve: const Interval(0.15, 1.0, curve: Curves.easeIn),
-      ));
-      final outScale = Tween(begin: 1.0, end: 1.08).animate(CurvedAnimation(
-          parent: secondaryAnimation, curve: Curves.easeOutCubic));
-      final outFade = Tween(begin: 1.0, end: 0.0).animate(CurvedAnimation(
-          parent: secondaryAnimation,
-          curve: const Interval(0.0, 0.45, curve: Curves.easeOut)));
-      return FadeTransition(
-        opacity: outFade,
-        child: ScaleTransition(
-          alignment: focal,
-          scale: outScale,
-          child: FadeTransition(
-            opacity: inFade,
-            child: ScaleTransition(
-              scale: inScale,
-              child: ColoredBox(
-                color: Colors.white,
-                child: RepaintBoundary(child: child),
-              ),
+        reverseCurve: Curves.easeInCubic,
+      );
+      final outgoing = CurvedAnimation(
+        parent: secondaryAnimation,
+        curve: Curves.easeOutCubic,
+        reverseCurve: Curves.easeInCubic,
+      );
+      return ScaleTransition(
+        alignment: focal,
+        scale: Tween(begin: 1.0, end: 1.04).animate(outgoing),
+        child: FadeTransition(
+          opacity: incoming,
+          child: ScaleTransition(
+            alignment: focal,
+            scale: Tween(begin: 0.94, end: 1.0).animate(incoming),
+            child: ColoredBox(
+              color: Colors.white,
+              child: RepaintBoundary(child: child),
             ),
           ),
         ),

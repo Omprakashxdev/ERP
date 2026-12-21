@@ -65,6 +65,25 @@ void main() {
     expect(opened?.floorIdentifier, '1');
   });
 
+  testWidgets('tapping the highlighted band again opens it', (tester) async {
+    HierarchyFloor? opened;
+    await tester.pumpWidget(_wrap(
+      [_floor('0'), _floor('1', pct: 46)],
+      onOpen: (f, [_]) => opened = f,
+    ));
+    await tester.pump();
+
+    final band = find.text('Floor 01').first;
+    await tester.tap(band);
+    await tester.pump();
+    expect(opened, isNull); // first tap only highlights
+    expect(find.text('Open'), findsOneWidget); // card shows the Open pill
+
+    await tester.tap(band);
+    await tester.pump();
+    expect(opened?.id, 'id-1');
+  });
+
   testWidgets('25-floor wing scrolls instead of squashing bands',
       (tester) async {
     final floors = [

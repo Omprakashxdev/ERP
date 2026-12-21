@@ -137,7 +137,7 @@ class _PlanCanvasArea extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final file = ref.watch(planImageFileProvider(plan));
     return Padding(
-      padding: const EdgeInsets.fromLTRB(10, 0, 10, 10),
+      padding: const EdgeInsets.fromLTRB(6, 0, 6, 8),
       child: file.when(
         loading: () => const Center(
           child: Column(

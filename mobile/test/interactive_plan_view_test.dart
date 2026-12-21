@@ -347,6 +347,86 @@ void main() {
       expect(switched, isTrue);
     });
 
+    testWidgets('canvas hard-clips zoomed content to its own bounds',
+        (tester) async {
+      await tester.pumpWidget(_wrap(
+        InteractivePlanView<String>(
+          plan: _plan,
+          image: MemoryImage(_png),
+          zones: [_zone('Hall', _rect(0.05, 0.05, 0.55, 0.75))],
+          childNoun: 'Room',
+          onOpen: (_, __) {},
+        ),
+      ));
+      await tester.pump();
+
+      final viewer =
+          tester.widget<InteractiveViewer>(find.byType(InteractiveViewer));
+      expect(viewer.clipBehavior, Clip.hardEdge);
+      final clip = find.ancestor(
+          of: find.byType(InteractiveViewer), matching: find.byType(ClipRect));
+      expect(clip, findsWidgets);
+      expect(tester.widget<ClipRect>(clip.first).clipBehavior, Clip.hardEdge);
+      // The clip spans exactly the canvas — nothing paints outside it.
+      expect(tester.getRect(clip.first),
+          tester.getRect(find.byType(InteractiveViewer)));
+    });
+
+    testWidgets('tapping the already-selected zone again opens it',
+        (tester) async {
+      final opened = <String>[];
+      await tester.pumpWidget(_wrap(
+        InteractivePlanView<String>(
+          plan: _plan,
+          image: MemoryImage(_png),
+          zones: [_zone('Hall', _rect(0.05, 0.05, 0.55, 0.75))],
+          childNoun: 'Flat',
+          onOpen: (v, __) => opened.add(v),
+        ),
+      ));
+      await tester.pump();
+      final draw = _fittedRect(tester, _plan.aspectRatio);
+      final hall = draw.topLeft + Offset(0.3 * draw.width, 0.4 * draw.height);
+
+      await tester.tapAt(hall);
+      await tester.pump();
+      expect(opened, isEmpty); // tap 1 only selects
+      expect(find.text('Open'), findsOneWidget); // card's Open pill
+
+      await tester.tapAt(hall);
+      await tester.pump();
+      expect(opened, ['Hall']); // tap 2 on the same zone navigates
+    });
+
+    testWidgets('openOnSecondTap: false keeps the zone selected instead',
+        (tester) async {
+      final opened = <String>[];
+      int? selected;
+      await tester.pumpWidget(_wrap(
+        StatefulBuilder(
+          builder: (context, setState) => InteractivePlanView<String>(
+            plan: _plan,
+            image: MemoryImage(_png),
+            zones: [_zone('Hall', _rect(0.05, 0.05, 0.55, 0.75))],
+            childNoun: 'Room',
+            onOpen: (v, __) => opened.add(v),
+            selectedIndex: selected,
+            onSelected: (i) => setState(() => selected = i),
+            openOnSecondTap: false,
+          ),
+        ),
+      ));
+      await tester.pump();
+      final draw = _fittedRect(tester, _plan.aspectRatio);
+      final hall = draw.topLeft + Offset(0.3 * draw.width, 0.4 * draw.height);
+      await tester.tapAt(hall);
+      await tester.pumpAndSettle();
+      await tester.tapAt(hall);
+      await tester.pumpAndSettle();
+      expect(selected, 0);
+      expect(opened, isEmpty);
+    });
+
     testWidgets('onInspect fires on tap-1 — prefetch trigger', (tester) async {
       PlanZoneItem<String>? inspected;
       await tester.pumpWidget(_wrap(

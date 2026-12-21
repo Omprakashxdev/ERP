@@ -199,6 +199,7 @@ class InteractivePlanView<T> extends StatefulWidget {
     this.isFullscreen = false,
     this.focusSelectedZone = false,
     this.onInspect,
+    this.openOnSecondTap = true,
   });
 
   final VisualPlanModel plan;
@@ -240,6 +241,11 @@ class InteractivePlanView<T> extends StatefulWidget {
   /// "Open …" second step, so callers can pre-warm the child screen's
   /// providers and pre-decode its plan drawing.
   final void Function(PlanZoneItem<T> zone)? onInspect;
+
+  /// Tapping the already-selected zone a second time opens it — the
+  /// same action as the bottom card. Off on the flat split view, where
+  /// a room tap only toggles its inline checklist sheet.
+  final bool openOnSecondTap;
 
   @override
   State<InteractivePlanView<T>> createState() => _InteractivePlanViewState<T>();
@@ -399,6 +405,11 @@ class _InteractivePlanViewState<T> extends State<InteractivePlanView<T>>
     if (hit == null) return;
     final idx = widget.zones.indexWhere((z) => z.value == hit);
     if (idx < 0) return;
+    if (widget.openOnSecondTap && idx == (widget.selectedIndex ?? _selected)) {
+      final zone = widget.zones[idx];
+      widget.onOpen(zone.value, zone);
+      return;
+    }
     if (widget.onSelected != null) {
       widget.onSelected!(idx);
     } else {
@@ -429,51 +440,57 @@ class _InteractivePlanViewState<T> extends State<InteractivePlanView<T>>
             _scheduleViewportRefit();
           }
           final draw = _fitRect(viewport, aspect);
-          return Stack(children: [
-            ClipRRect(
-              borderRadius: BorderRadius.circular(14),
-              child: Container(
-                color: Colors.white,
-                child: InteractiveViewer(
-                  transformationController: _controller,
-                  minScale: _minScale,
-                  maxScale: _maxScale,
-                  clipBehavior: Clip.hardEdge,
-                  // The child IS the whole viewport — the drawing sits
-                  // centred inside it at its fitted rect, so zooming and
-                  // panning can use every pixel of the screen.
-                  child: SizedBox(
-                    width: viewport.width,
-                    height: viewport.height,
-                    child: Center(
-                      child: GestureDetector(
-                        behavior: HitTestBehavior.opaque,
-                        onTapUp: (d) => _onTapUp(d, draw.size),
-                        child: SizedBox(
-                          width: draw.width,
-                          height: draw.height,
-                          child: RepaintBoundary(
-                            child: Stack(children: [
-                              Positioned.fill(
-                                child: Image(
-                                  image: widget.image,
-                                  fit: BoxFit.fill,
-                                  gaplessPlayback: true,
-                                  filterQuality: FilterQuality.medium,
-                                ),
-                              ),
-                              Positioned.fill(
-                                child: CustomPaint(
-                                  painter: _HotspotPainter(
-                                    zones: widget.zones,
-                                    selectedIndex: selIdx,
+          // Hard clip at the canvas bounds — pinch/zoom/pan content and
+          // overlay chips can never paint over the Plan/List toggle,
+          // toolbar or checklist sheet.
+          return ClipRect(
+            clipBehavior: Clip.hardEdge,
+            child: Stack(children: [
+              ClipRRect(
+                borderRadius: BorderRadius.circular(14),
+                child: Container(
+                  color: Colors.white,
+                  child: InteractiveViewer(
+                    transformationController: _controller,
+                    minScale: _minScale,
+                    maxScale: _maxScale,
+                    clipBehavior: Clip.hardEdge,
+                    // The child IS the whole viewport — the drawing sits
+                    // centred inside it at its fitted rect, so zooming and
+                    // panning can use every pixel of the screen.
+                    child: SizedBox(
+                      width: viewport.width,
+                      height: viewport.height,
+                      child: Center(
+                        child: GestureDetector(
+                          behavior: HitTestBehavior.opaque,
+                          onTapUp: (d) => _onTapUp(d, draw.size),
+                          child: SizedBox(
+                            width: draw.width,
+                            height: draw.height,
+                            child: RepaintBoundary(
+                              child: Stack(children: [
+                                Positioned.fill(
+                                  child: Image(
+                                    image: widget.image,
+                                    fit: BoxFit.fill,
+                                    gaplessPlayback: true,
+                                    filterQuality: FilterQuality.medium,
                                   ),
                                 ),
-                              ),
-                              // Pill labels — always above fills, never
-                              // distorted by the image aspect ratio.
-                              ..._pills(draw.width, draw.height, selIdx),
-                            ]),
+                                Positioned.fill(
+                                  child: CustomPaint(
+                                    painter: _HotspotPainter(
+                                      zones: widget.zones,
+                                      selectedIndex: selIdx,
+                                    ),
+                                  ),
+                                ),
+                                // Pill labels — always above fills, never
+                                // distorted by the image aspect ratio.
+                                ..._pills(draw.width, draw.height, selIdx),
+                              ]),
+                            ),
                           ),
                         ),
                       ),
@@ -481,43 +498,43 @@ class _InteractivePlanViewState<T> extends State<InteractivePlanView<T>>
                   ),
                 ),
               ),
-            ),
-            // ── floating selection card (landscape mode) ──
-            if (widget.floatingFooter != null)
-              Positioned(
-                top: 10,
-                right: 72,
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 320),
-                  child: widget.floatingFooter!(selected),
+              // ── floating selection card (landscape mode) ──
+              if (widget.floatingFooter != null)
+                Positioned(
+                  top: 10,
+                  right: 72,
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 320),
+                    child: widget.floatingFooter!(selected),
+                  ),
                 ),
-              ),
-            // ── unmapped-children safety chip ──
-            if (_unmappedCount > 0 && widget.onSwitchToList != null)
-              Positioned(
-                left: 10,
-                top: 10,
-                child: InkWell(
-                  onTap: widget.onSwitchToList,
-                  child: Container(
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                    decoration: BoxDecoration(
-                      color: Colors.white,
-                      borderRadius: BorderRadius.circular(20),
-                      border: Border.all(color: AppColors.amber),
-                    ),
-                    child: Text(
-                      '$_unmappedCount item${_unmappedCount == 1 ? '' : 's'} not on map — view in List',
-                      style: const TextStyle(
-                          fontSize: 13,
-                          fontWeight: FontWeight.w700,
-                          color: AppColors.amberText),
+              // ── unmapped-children safety chip ──
+              if (_unmappedCount > 0 && widget.onSwitchToList != null)
+                Positioned(
+                  left: 10,
+                  top: 10,
+                  child: InkWell(
+                    onTap: widget.onSwitchToList,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 12, vertical: 8),
+                      decoration: BoxDecoration(
+                        color: Colors.white,
+                        borderRadius: BorderRadius.circular(20),
+                        border: Border.all(color: AppColors.amber),
+                      ),
+                      child: Text(
+                        '$_unmappedCount item${_unmappedCount == 1 ? '' : 's'} not on map — view in List',
+                        style: const TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w700,
+                            color: AppColors.amberText),
+                      ),
                     ),
                   ),
                 ),
-              ),
-          ]);
+            ]),
+          );
         }),
       ),
       const SizedBox(height: 8),
@@ -971,13 +988,37 @@ class _ZoneCard<T> extends StatelessWidget {
                   ],
                 ),
               ),
-              const Icon(Icons.chevron_right, size: 30, color: AppColors.ink),
+              const SizedBox(width: 8),
+              const OpenPill(),
             ]),
           ),
         ),
       ),
     );
   }
+}
+
+/// Crisp right-aligned "Open ›" pill — makes the selection card's
+/// action unmistakable for senior users.
+class OpenPill extends StatelessWidget {
+  const OpenPill({super.key});
+
+  @override
+  Widget build(BuildContext context) => Container(
+        padding: const EdgeInsets.fromLTRB(14, 9, 10, 9),
+        decoration: BoxDecoration(
+          color: AppColors.ink,
+          borderRadius: BorderRadius.circular(999),
+        ),
+        child: const Row(mainAxisSize: MainAxisSize.min, children: [
+          Text('Open',
+              style: TextStyle(
+                  fontSize: 15,
+                  fontWeight: FontWeight.w800,
+                  color: Colors.white)),
+          Icon(Icons.chevron_right, size: 20, color: Colors.white),
+        ]),
+      );
 }
 
 /// Zone fill painter — polygons at canvas scale, selected zone last
@@ -1086,6 +1127,7 @@ class _FullscreenPlanPageState<T> extends State<_FullscreenPlanPage<T>> {
               onSelected: view.onSelected,
               focusSelectedZone: view.focusSelectedZone,
               onInspect: view.onInspect,
+              openOnSecondTap: view.openOnSecondTap,
               isFullscreen: true,
               onFullscreen: () => Navigator.of(context).pop(),
               // Opening a child exits landscape first — the deeper

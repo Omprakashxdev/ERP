@@ -104,11 +104,13 @@ class _ApartmentTowerViewState extends State<ApartmentTowerView> {
             )
           : _FloorCard(
               floor: selected,
-              onOpen: () => widget.onOpen(selected,
-                  Offset(0, ((_selected! + 0.5) / ordered.length) * 2 - 1)),
+              onOpen: () => _open(ordered, _selected!),
             ),
     ]);
   }
+
+  void _open(List<HierarchyFloor> ordered, int i) => widget.onOpen(
+      ordered[i], Offset(0, ((i + 0.5) / ordered.length) * 2 - 1));
 
   Widget _tower(List<HierarchyFloor> ordered, int firstBasement) {
     return Column(mainAxisSize: MainAxisSize.min, children: [
@@ -126,7 +128,10 @@ class _ApartmentTowerViewState extends State<ApartmentTowerView> {
           floor: ordered[i],
           selected: i == _selected,
           isTop: i == 0,
+          // Second tap on the highlighted band opens it — same as the
+          // card below.
           onTap: () {
+            if (i == _selected) return _open(ordered, i);
             setState(() => _selected = i);
             widget.onInspect?.call(ordered[i]);
           },
@@ -404,7 +409,8 @@ class _FloorCard extends StatelessWidget {
                   ],
                 ),
               ),
-              const Icon(Icons.chevron_right, size: 30, color: AppColors.ink),
+              const SizedBox(width: 8),
+              const OpenPill(),
             ]),
           ),
         ),
