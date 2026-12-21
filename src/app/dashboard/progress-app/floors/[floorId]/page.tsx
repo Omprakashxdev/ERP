@@ -2,6 +2,7 @@ import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { auth } from "@/lib/auth";
 import { hasPermissionWithOverrides } from "@/lib/authz";
+import { isProgressClientViewer } from "@/lib/progress-access";
 import {
   getProgressFloorById,
   getProgressFlats,
@@ -26,6 +27,7 @@ import { Layers, ArrowLeft } from "lucide-react";
 import { HierarchyBreadcrumbs } from "../../hierarchy-breadcrumbs";
 import { HierarchyChildren } from "../../hierarchy-children";
 import { ProgressSummaryCard } from "../../progress-summary-card";
+import { QuantityRollupCard } from "@/components/progress-app/quantity-rollup-card";
 import { RollupLike } from "../../progress-bar";
 import { VisualPlanMapper } from "../../visual-plan-mapper";
 
@@ -83,7 +85,10 @@ export default async function FloorDetailPage({
   }
 
   const { floorId } = await params;
-  const canManage = await hasPermissionWithOverrides(session.user.role, "progressApp", "create", session.user.id);
+  // Client View-Only users never see edit / create / upload controls.
+  const canManage =
+    !(await isProgressClientViewer(session.user)) &&
+    (await hasPermissionWithOverrides(session.user.role, "progressApp", "create", session.user.id));
 
   const [floorResult, flatsResult, progressResult, childProgress, mapperResult, siblingsResult] =
     await Promise.all([
@@ -145,6 +150,8 @@ export default async function FloorDetailPage({
           { label: `${floorDisplayLabel(floor.floorIdentifier, floor.displayName)}` },
         ]}
       />
+
+      {canManage && lifecycle && <SetupNextStepBar lifecycle={lifecycle} />}
 
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex items-center gap-3">
@@ -208,6 +215,12 @@ export default async function FloorDetailPage({
       {rollup && (
         <ProgressSummaryCard title="Floor progress" rollup={rollup} />
       )}
+
+      <QuantityRollupCard
+        scope={{ floorId: floor.id }}
+        views={["flat", "room"]}
+        title={`${wing.code} floor ${floor.floorIdentifier}`}
+      />
 
       <HierarchyChildren
         kind="flat"

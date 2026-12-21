@@ -3,6 +3,11 @@ import { ZodError, z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { verifyAccessToken } from "@/lib/mobile/tokens";
 import { rateLimitMobile, rateLimitByIp } from "@/lib/rate-limit";
+import {
+  normalizeAccessRole,
+  VIEW_ONLY_MESSAGE,
+  type AccessRole,
+} from "@/lib/progress-edit-lock";
 
 /**
  * Shared guards + response contract for /api/mobile/v1 routes.
@@ -113,26 +118,36 @@ export async function rateLimitLogin(req: NextRequest): Promise<NextResponse | n
  * Site-scope enforcement. Returns the assignment or a 403/404 response.
  * write=true requires canUpdate; reads require canView (default).
  * A revoked or absent assignment denies access regardless of ERP role.
+ * A CLIENT assignment is always view-only — even if a stored row says
+ * canUpdate, writes are rejected with VIEW_ONLY.
  */
 export async function requireSiteScope(
   userId: string,
   siteId: string,
   opts: { write?: boolean } = {}
 ): Promise<
-  | { ok: true; assignment: { canView: boolean; canUpdate: boolean } }
+  | {
+      ok: true;
+      assignment: { canView: boolean; canUpdate: boolean; accessRole: AccessRole };
+    }
   | { ok: false; res: NextResponse }
 > {
   const assignment = await prisma.progressSiteAssignment.findUnique({
     where: { siteId_userId: { siteId, userId } },
-    select: { canView: true, canUpdate: true, isActive: true },
+    select: { canView: true, canUpdate: true, isActive: true, accessRole: true },
   });
   if (!assignment || !assignment.isActive) {
     // 404 rather than 403 — an unassigned user must not learn that the
     // site id exists.
     return { ok: false, res: apiError(404, "NOT_FOUND", "Site not found.") };
   }
+  const accessRole = normalizeAccessRole(assignment.accessRole);
+  const canUpdate = accessRole !== "CLIENT" && assignment.canUpdate;
   if (opts.write) {
-    if (!assignment.canUpdate) {
+    if (accessRole === "CLIENT") {
+      return { ok: false, res: apiError(403, "VIEW_ONLY", VIEW_ONLY_MESSAGE) };
+    }
+    if (!canUpdate) {
       return {
         ok: false,
         res: apiError(403, "FORBIDDEN", "You do not have update permission on this site."),
@@ -141,7 +156,10 @@ export async function requireSiteScope(
   } else if (!assignment.canView) {
     return { ok: false, res: apiError(404, "NOT_FOUND", "Site not found.") };
   }
-  return { ok: true, assignment: { canView: assignment.canView, canUpdate: assignment.canUpdate } };
+  return {
+    ok: true,
+    assignment: { canView: assignment.canView, canUpdate, accessRole },
+  };
 }
 
 /** Resolve a hierarchy node to its owning siteId (null if unknown). */

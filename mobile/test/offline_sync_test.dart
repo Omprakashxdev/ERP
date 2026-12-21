@@ -39,11 +39,10 @@ PendingOp _op({
 void main() {
   setUpAll(sqfliteFfiInit);
 
-  Future<CacheStore> newStore() async =>
-      CacheStore(await CacheDb.open(
-          factory: databaseFactoryFfi,
-          path: '$inMemoryDatabasePath/${DateTime.now().microsecondsSinceEpoch}'
-              '${Random().nextInt(1 << 20)}'));
+  Future<CacheStore> newStore() async => CacheStore(await CacheDb.open(
+      factory: databaseFactoryFfi,
+      path: '$inMemoryDatabasePath/${DateTime.now().microsecondsSinceEpoch}'
+          '${Random().nextInt(1 << 20)}'));
 
   // sqflite_common_ffi only honours ':memory:' exactly; a unique in-memory
   // name per store keeps tests isolated without touching the disk.
@@ -65,8 +64,7 @@ void main() {
       expect((await s.outstandingOps('u1')), hasLength(1));
     });
 
-    test('enqueue persists state + attribution transactionally',
-        () async {
+    test('enqueue persists state + attribution transactionally', () async {
       final s = await newStore();
       final op = _op(note: 'half done', siteId: 's1');
       await s.enqueue(op);
@@ -79,25 +77,22 @@ void main() {
       expect(back.expectedRevision, 1);
     });
 
-    test('interrupted SYNCING ops revert to PENDING on restart',
-        () async {
+    test('interrupted SYNCING ops revert to PENDING on restart', () async {
       final s = await newStore();
       await s.enqueue(_op());
       await s.updateOp(_op().copy(state: OpState.syncing));
       await s.resetInterrupted('u1');
-      expect((await s.outstandingOps('u1')).single.state,
-          OpState.pending);
+      expect((await s.outstandingOps('u1')).single.state, OpState.pending);
     });
 
-    test('replaceOp swaps the rejected op for a fresh eventId '
+    test(
+        'replaceOp swaps the rejected op for a fresh eventId '
         'atomically', () async {
       final s = await newStore();
       final orig = _op().copy(state: OpState.conflict);
       await s.enqueue(orig);
       final next = orig.copy(
-          eventId: 'ev-retry',
-          state: OpState.pending,
-          expectedRevision: 7);
+          eventId: 'ev-retry', state: OpState.pending, expectedRevision: 7);
       await s.replaceOp(orig.eventId, next);
       final ops = await s.outstandingOps('u1');
       expect(ops, hasLength(1));
@@ -131,7 +126,8 @@ void main() {
       expect(await s.outstandingOps('u1'), isEmpty);
     });
 
-    test('network failure keeps op PENDING with backoff, same eventId '
+    test(
+        'network failure keeps op PENDING with backoff, same eventId '
         'on retry — no duplicate history possible', () async {
       final s = await newStore();
       await s.enqueue(_op());
@@ -163,14 +159,15 @@ void main() {
       await engine.syncNow('u1');
       expect(submitted, hasLength(1));
       // Force the deferred op due and confirm the same eventId retries.
-      await s.updateOp(after.copy(nextAttemptAt:
-          DateTime.now().subtract(const Duration(seconds: 1))));
+      await s.updateOp(after.copy(
+          nextAttemptAt: DateTime.now().subtract(const Duration(seconds: 1))));
       await engine.syncNow('u1');
       expect(submitted, ['ev-1', 'ev-1']);
       expect(await s.outstandingOps('u1'), isEmpty);
     });
 
-    test('409 parks the op as CONFLICT with server state preserved; '
+    test(
+        '409 parks the op as CONFLICT with server state preserved; '
         'later same-activity ops are parked too', () async {
       final s = await newStore();
       await s.enqueue(_op(eventId: 'e1', createdAt: DateTime(2026, 1, 1)));
@@ -181,7 +178,8 @@ void main() {
       final engine = SyncEngine(
         store: s,
         submit: (op) async => throw ApiException(
-          'STALE', 'changed by someone else',
+          'STALE',
+          'changed by someone else',
           status: 409,
           details: {'currentStatus': 'COMPLETED', 'currentRevision': 7},
         ),
@@ -197,7 +195,8 @@ void main() {
       expect(second.state, OpState.conflict);
     });
 
-    test('403 fails the op and the rest of that site\'s queue '
+    test(
+        '403 fails the op and the rest of that site\'s queue '
         '(permission revocation)', () async {
       final s = await newStore();
       await s.enqueue(_op(eventId: 'e1', siteId: 's1'));
@@ -217,8 +216,7 @@ void main() {
         submit: (op) async {
           calls++;
           if (op.activityId == 'act-1') {
-            throw const ApiException('FORBIDDEN', 'not assigned',
-                status: 403);
+            throw const ApiException('FORBIDDEN', 'not assigned', status: 403);
           }
           return const StatusUpdateResult(
               status: ActivityStatus.inProgress,
@@ -228,24 +226,19 @@ void main() {
       );
       await engine.syncNow('u1');
       final ops = await s.outstandingOps('u1');
-      expect(ops.where((o) => o.eventId == 'e1').single.state,
-          OpState.failed);
+      expect(ops.where((o) => o.eventId == 'e1').single.state, OpState.failed);
       // Same-site follower was blocked without an extra submission…
-      expect(ops.where((o) => o.eventId == 'e2').single.state,
-          OpState.failed);
+      expect(ops.where((o) => o.eventId == 'e2').single.state, OpState.failed);
       // …while another site's op still went through (SYNCED rows are
       // resolved — absent from the outstanding set).
       expect(calls, 2);
       expect(ops.any((o) => o.eventId == 'e3'), isFalse);
     });
 
-    test('ordered chain: follower rebases to the confirmed revision',
-        () async {
+    test('ordered chain: follower rebases to the confirmed revision', () async {
       final s = await newStore();
       await s.enqueue(_op(
-          eventId: 'e1',
-          expectedRevision: 3,
-          createdAt: DateTime(2026, 1, 1)));
+          eventId: 'e1', expectedRevision: 3, createdAt: DateTime(2026, 1, 1)));
       await s.enqueue(_op(
           eventId: 'e2',
           expectedRevision: 3,
@@ -257,9 +250,7 @@ void main() {
         submit: (op) async {
           seen.add(op.expectedRevision);
           return StatusUpdateResult(
-              status: op.status,
-              revision: 4,
-              alreadyApplied: false);
+              status: op.status, revision: 4, alreadyApplied: false);
         },
       );
       await engine.syncNow('u1');
@@ -269,7 +260,8 @@ void main() {
       expect(await s.outstandingOps('u1'), isEmpty);
     });
 
-    test('alreadyApplied replay counts as success without double '
+    test(
+        'alreadyApplied replay counts as success without double '
         'submission', () async {
       final s = await newStore();
       await s.enqueue(_op());
@@ -284,8 +276,7 @@ void main() {
       expect(report.synced, 1);
     });
 
-    test('permanent 4xx fails without retry; retry cap is honoured',
-        () async {
+    test('permanent 4xx fails without retry; retry cap is honoured', () async {
       final s = await newStore();
       await s.enqueue(_op());
       var calls = 0;
@@ -293,22 +284,44 @@ void main() {
         store: s,
         submit: (op) async {
           calls++;
-          throw const ApiException('VALIDATION', 'bad payload',
-              status: 422);
+          throw const ApiException('VALIDATION', 'bad payload', status: 422);
         },
       );
       await engine.syncNow('u1');
       expect(calls, 1);
-      expect((await s.outstandingOps('u1')).single.state,
-          OpState.failed);
+      expect((await s.outstandingOps('u1')).single.state, OpState.failed);
 
       // Attempts at the cap fail closed without another submission.
       await s.deleteOp('ev-1');
       await s.enqueue(_op(attempts: 8));
       await engine.syncNow('u1');
       expect(calls, 1);
-      expect((await s.outstandingOps('u1')).single.state,
-          OpState.failed);
+      expect((await s.outstandingOps('u1')).single.state, OpState.failed);
+    });
+
+    test(
+        '423 EDIT_WINDOW_EXPIRED fails once with a plain message — '
+        'never retried', () async {
+      final s = await newStore();
+      await s.enqueue(_op());
+      var calls = 0;
+      final engine = SyncEngine(
+        store: s,
+        submit: (op) async {
+          calls++;
+          throw const ApiException('EDIT_WINDOW_EXPIRED',
+              'Edit window closed (allowed until next day 11:59 PM).',
+              status: 423);
+        },
+      );
+      await engine.syncNow('u1');
+      await engine.syncNow('u1');
+      expect(calls, 1);
+      final op = (await s.outstandingOps('u1')).single;
+      expect(op.state, OpState.failed);
+      expect(op.lastError, editWindowExpiredSyncMessage);
+      expect(
+          op.lastError, 'Locked past next-day deadline — ask Project Manager');
     });
   });
 }

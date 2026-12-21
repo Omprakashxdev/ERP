@@ -67,7 +67,8 @@ model User {
   progressSitesCreated ProgressSite[]
   progressActivityTemplates ProgressActivityTemplate[]
   progressRoomChecklistsAssigned ProgressRoomChecklist[]
-  progressRoomActivitiesUpdated ProgressRoomActivity[]
+  progressRoomActivitiesUpdated ProgressRoomActivity[] @relation("ActivityUpdatedBy")
+  progressRoomActivitiesFieldUpdated ProgressRoomActivity[] @relation("ActivityFieldUpdatedBy")
   progressActivityHistory ProgressActivityHistory[]
   progressSiteAssignments ProgressSiteAssignment[] @relation("SiteAssignmentUser")
   progressSiteAssignmentsGranted ProgressSiteAssignment[] @relation("SiteAssignmentsGranted")
@@ -1680,6 +1681,10 @@ model ProgressSite {
   longitude      Float?
   locationNotes  String?
   status         ProgressSiteStatus @default(PLANNED)
+  // FLOW.xlsx classification — validated in app code (null = legacy,
+  // displayed as Building (BLD)).
+  workType       String? // BLD | WS | UGD | GARDEN | ROAD
+  serviceType    String? // DPR | SUPERVISION | TPI | PMC
   coverImagePath String?
   visualPlanId   String?
   projectId      String?
@@ -1876,13 +1881,21 @@ model ProgressRoomActivity {
   status               ProgressActivityStatus @default(NOT_STARTED)
   revision             Int                    @default(0) // optimistic concurrency token
   updatedById          String?
+  // Next-day edit lock (FLOW.xlsx): last field-staff (Site Engineer)
+  // status/check-item update, and the start of the current edit window —
+  // stamped when the item enters COMPLETED or ON_HOLD, cleared when it is
+  // reopened. Admin/PM edits never move the field stamps.
+  lastFieldUpdatedAt   DateTime?
+  lastFieldUpdatedById String?
+  editWindowAnchorAt   DateTime?
   isActive             Boolean                @default(true)
   createdAt            DateTime               @default(now())
   updatedAt            DateTime               @updatedAt
 
   roomChecklist      ProgressRoomChecklist         @relation(fields: [roomChecklistId], references: [id], onDelete: Restrict)
   sourceTemplateItem ProgressActivityTemplateItem? @relation(fields: [sourceTemplateItemId], references: [id], onDelete: SetNull)
-  updatedBy          User?                         @relation(fields: [updatedById], references: [id], onDelete: SetNull)
+  updatedBy          User?                         @relation("ActivityUpdatedBy", fields: [updatedById], references: [id], onDelete: SetNull)
+  lastFieldUpdatedBy User?                         @relation("ActivityFieldUpdatedBy", fields: [lastFieldUpdatedById], references: [id], onDelete: SetNull)
   history            ProgressActivityHistory[]
   photos             ProgressPhoto[]
   checkItems         ProgressActivityCheckItem[]
@@ -1923,6 +1936,9 @@ model ProgressSiteAssignment {
   userId          String
   canView         Boolean   @default(true)
   canUpdate       Boolean   @default(false)
+  // PROJECT_MANAGER | SITE_ENGINEER | CLIENT — CLIENT is always
+  // canView=true, canUpdate=false (enforced in actions + API).
+  accessRole      String    @default("SITE_ENGINEER")
   isActive        Boolean   @default(true)
   assignedById    String
   assignedAt      DateTime  @default(now())

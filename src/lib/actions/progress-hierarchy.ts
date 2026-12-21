@@ -31,6 +31,7 @@ import {
   sanitizeForAudit,
   ActionResult,
 } from "./wrapper";
+import { withProgressPermission } from "./progress-guard";
 
 const RESOURCE = "progressApp";
 const BASE = "/dashboard/progress-app";
@@ -40,7 +41,7 @@ const BASE = "/dashboard/progress-app";
 export async function createProgressWing(
   input: ProgressWingCreateInput
 ): Promise<ActionResult<{ id: string }>> {
-  return withPermission(RESOURCE, "create", async (user) => {
+  return withProgressPermission("create", async (user) => {
     const parsed = progressWingCreateSchema.parse(input);
     await checkRateLimit(user.id);
 
@@ -76,7 +77,7 @@ export async function createProgressWing(
 export async function updateProgressWing(
   input: ProgressWingUpdateInput
 ): Promise<ActionResult<{ id: string }>> {
-  return withPermission(RESOURCE, "update", async (user) => {
+  return withProgressPermission("update", async (user) => {
     const parsed = progressWingUpdateSchema.parse(input);
     const { id, ...data } = parsed;
     await checkRateLimit(user.id);
@@ -106,7 +107,7 @@ export async function setProgressWingActive(
   id: string,
   isActive: boolean
 ): Promise<ActionResult<{ id: string }>> {
-  return withPermission(RESOURCE, "update", async (user) => {
+  return withProgressPermission("update", async (user) => {
     const parsedId = cuid.parse(id);
     const parsedActive = z_isActive(isActive);
     await checkRateLimit(user.id);
@@ -168,7 +169,7 @@ export async function getProgressWingById(
 export async function createProgressFloor(
   input: ProgressFloorCreateInput
 ): Promise<ActionResult<{ id: string }>> {
-  return withPermission(RESOURCE, "create", async (user) => {
+  return withProgressPermission("create", async (user) => {
     const parsed = progressFloorCreateSchema.parse(input);
     await checkRateLimit(user.id);
 
@@ -205,7 +206,7 @@ export async function createProgressFloor(
 export async function updateProgressFloor(
   input: ProgressFloorUpdateInput
 ): Promise<ActionResult<{ id: string }>> {
-  return withPermission(RESOURCE, "update", async (user) => {
+  return withProgressPermission("update", async (user) => {
     const parsed = progressFloorUpdateSchema.parse(input);
     const { id, ...data } = parsed;
     await checkRateLimit(user.id);
@@ -235,7 +236,7 @@ export async function setProgressFloorActive(
   id: string,
   isActive: boolean
 ): Promise<ActionResult<{ id: string }>> {
-  return withPermission(RESOURCE, "update", async (user) => {
+  return withProgressPermission("update", async (user) => {
     const parsedId = cuid.parse(id);
     const parsedActive = z_isActive(isActive);
     await checkRateLimit(user.id);
@@ -304,7 +305,7 @@ export async function getProgressFloorById(
 export async function createProgressFlat(
   input: ProgressFlatCreateInput
 ): Promise<ActionResult<{ id: string }>> {
-  return withPermission(RESOURCE, "create", async (user) => {
+  return withProgressPermission("create", async (user) => {
     const parsed = progressFlatCreateSchema.parse(input);
     await checkRateLimit(user.id);
 
@@ -341,7 +342,7 @@ export async function createProgressFlat(
 export async function updateProgressFlat(
   input: ProgressFlatUpdateInput
 ): Promise<ActionResult<{ id: string }>> {
-  return withPermission(RESOURCE, "update", async (user) => {
+  return withProgressPermission("update", async (user) => {
     const parsed = progressFlatUpdateSchema.parse(input);
     const { id, ...data } = parsed;
     await checkRateLimit(user.id);
@@ -371,7 +372,7 @@ export async function setProgressFlatActive(
   id: string,
   isActive: boolean
 ): Promise<ActionResult<{ id: string }>> {
-  return withPermission(RESOURCE, "update", async (user) => {
+  return withProgressPermission("update", async (user) => {
     const parsedId = cuid.parse(id);
     const parsedActive = z_isActive(isActive);
     await checkRateLimit(user.id);
@@ -449,7 +450,7 @@ export async function getProgressFlatById(
 export async function createProgressRoom(
   input: ProgressRoomCreateInput
 ): Promise<ActionResult<{ id: string }>> {
-  return withPermission(RESOURCE, "create", async (user) => {
+  return withProgressPermission("create", async (user) => {
     const parsed = progressRoomCreateSchema.parse(input);
     await checkRateLimit(user.id);
 
@@ -489,7 +490,7 @@ export async function createProgressRoom(
 export async function updateProgressRoom(
   input: ProgressRoomUpdateInput
 ): Promise<ActionResult<{ id: string }>> {
-  return withPermission(RESOURCE, "update", async (user) => {
+  return withProgressPermission("update", async (user) => {
     const parsed = progressRoomUpdateSchema.parse(input);
     const { id, ...data } = parsed;
     await checkRateLimit(user.id);
@@ -519,7 +520,7 @@ export async function setProgressRoomActive(
   id: string,
   isActive: boolean
 ): Promise<ActionResult<{ id: string }>> {
-  return withPermission(RESOURCE, "update", async (user) => {
+  return withProgressPermission("update", async (user) => {
     const parsedId = cuid.parse(id);
     const parsedActive = z_isActive(isActive);
     await checkRateLimit(user.id);
@@ -572,7 +573,7 @@ export async function syncWingFloors(
     nextFloorId: string | null;
   }>
 > {
-  return withPermission(RESOURCE, "create", async (user) => {
+  return withProgressPermission("create", async (user) => {
     const parsed = progressFloorSyncSchema.parse(input);
     await checkRateLimit(user.id);
 

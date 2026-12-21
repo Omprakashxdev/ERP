@@ -2,6 +2,7 @@ import { z } from "zod";
 import { ProgressSiteStatus } from "@prisma/client";
 import { cleanedString, optionalCuid } from "./shared";
 import { sanitizeInput } from "@/lib/sanitize";
+import { SERVICE_TYPES, WORK_TYPES } from "@/lib/progress-site-meta";
 
 export const siteCodeSchema = z
   .string()
@@ -40,6 +41,10 @@ const longitudeSchema = z.preprocess(
     .optional()
 );
 
+// FLOW.xlsx classification — "" from an unset dropdown means "not set".
+const workTypeSchema = z.preprocess(emptyToNull, z.enum(WORK_TYPES).nullable().optional());
+const serviceTypeSchema = z.preprocess(emptyToNull, z.enum(SERVICE_TYPES).nullable().optional());
+
 export const progressSiteCreateSchema = z.object({
   siteCode: siteCodeSchema,
   siteName: cleanedString(200),
@@ -53,6 +58,8 @@ export const progressSiteCreateSchema = z.object({
   status: z.nativeEnum(ProgressSiteStatus).default(ProgressSiteStatus.PLANNED),
   coverImagePath: cleanedString(500).optional().nullable(),
   projectId: optionalCuid,
+  workType: workTypeSchema,
+  serviceType: serviceTypeSchema,
 });
 
 // siteCode is immutable after creation — it is the stable identifier that
@@ -66,6 +73,8 @@ export const progressSiteFilterSchema = z.object({
   search: z.string().optional(),
   status: z.nativeEnum(ProgressSiteStatus).optional(),
   includeArchived: z.boolean().optional(),
+  workType: z.enum(WORK_TYPES).optional(),
+  serviceType: z.enum(SERVICE_TYPES).optional(),
 });
 
 export type ProgressSiteCreateInput = z.input<typeof progressSiteCreateSchema>;

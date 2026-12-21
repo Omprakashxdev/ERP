@@ -2,6 +2,7 @@ import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { auth } from "@/lib/auth";
 import { hasPermissionWithOverrides } from "@/lib/authz";
+import { isProgressClientViewer } from "@/lib/progress-access";
 import { getProgressTemplateById } from "@/lib/actions/progress-activity";
 import { serialize } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
@@ -73,7 +74,10 @@ export default async function TemplateDetailPage({
   }
 
   const { id } = await params;
-  const canManage = await hasPermissionWithOverrides(session.user.role, "progressApp", "create", session.user.id);
+  // Client View-Only users never see edit / create / upload controls.
+  const canManage =
+    !(await isProgressClientViewer(session.user)) &&
+    (await hasPermissionWithOverrides(session.user.role, "progressApp", "create", session.user.id));
 
   const result = await getProgressTemplateById(id);
   if (!result.success || !result.data) {

@@ -14,6 +14,12 @@ import {
 } from "@/components/ui/select";
 import { ProgressSiteFilterInput } from "@/lib/schemas/progress-site";
 import { Search, X } from "lucide-react";
+import {
+  SERVICE_TYPES,
+  SERVICE_TYPE_LABELS,
+  WORK_TYPES,
+  WORK_TYPE_LABELS,
+} from "@/lib/progress-site-meta";
 
 interface SiteFiltersProps {
   initialFilter: ProgressSiteFilterInput;
@@ -31,11 +37,15 @@ export function SiteFilters({ initialFilter }: SiteFiltersProps) {
   const router = useRouter();
   const [search, setSearch] = useState(initialFilter.search ?? "");
   const [status, setStatus] = useState(initialFilter.status ?? "");
+  const [workType, setWorkType] = useState<string>(initialFilter.workType ?? "");
+  const [serviceType, setServiceType] = useState<string>(initialFilter.serviceType ?? "");
 
   function buildQueryString(): string {
     const params = new URLSearchParams();
     if (search.trim()) params.set("search", search.trim());
     if (status) params.set("status", status);
+    if (workType) params.set("workType", workType);
+    if (serviceType) params.set("serviceType", serviceType);
     return params.toString() ? `?${params.toString()}` : "";
   }
 
@@ -47,6 +57,8 @@ export function SiteFilters({ initialFilter }: SiteFiltersProps) {
   function handleClear() {
     setSearch("");
     setStatus("");
+    setWorkType("");
+    setServiceType("");
     router.push("/dashboard/progress-app");
   }
 
@@ -87,6 +99,44 @@ export function SiteFilters({ initialFilter }: SiteFiltersProps) {
             {Object.values(ProgressSiteStatus).map((s) => (
               <SelectItem key={s} value={s}>
                 {STATUS_LABELS[s]}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </div>
+
+      <div className="flex min-w-44 flex-col gap-1.5">
+        <label className="text-xs font-medium text-zinc-600" htmlFor="site-work-type">
+          Type of Work
+        </label>
+        <Select value={workType} onValueChange={(v) => setWorkType(v ?? "")}>
+          <SelectTrigger id="site-work-type" className="w-full min-w-44" size="sm">
+            <SelectValue placeholder="All types of work" />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="">All types of work</SelectItem>
+            {WORK_TYPES.map((t) => (
+              <SelectItem key={t} value={t}>
+                {WORK_TYPE_LABELS[t]}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </div>
+
+      <div className="flex min-w-44 flex-col gap-1.5">
+        <label className="text-xs font-medium text-zinc-600" htmlFor="site-service-type">
+          Type of Services
+        </label>
+        <Select value={serviceType} onValueChange={(v) => setServiceType(v ?? "")}>
+          <SelectTrigger id="site-service-type" className="w-full min-w-44" size="sm">
+            <SelectValue placeholder="All services" />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="">All services</SelectItem>
+            {SERVICE_TYPES.map((t) => (
+              <SelectItem key={t} value={t}>
+                {SERVICE_TYPE_LABELS[t]}
               </SelectItem>
             ))}
           </SelectContent>

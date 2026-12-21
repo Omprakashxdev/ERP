@@ -30,19 +30,7 @@ import {
 } from "@/lib/actions/progress-room-work";
 import { CopyChecklistDialog } from "./copy-checklist-dialog";
 import { toast } from "sonner";
-import {
-  CheckSquare,
-  Square,
-  ChevronDown,
-  ChevronRight,
-  ClipboardList,
-  Copy,
-  ListChecks,
-  Loader2,
-  Pencil,
-  Plus,
-  X,
-} from "lucide-react";
+import { CheckSquare, Square, ChevronDown, ChevronRight, ClipboardList, Copy, ListChecks, Loader2, Pencil, Plus, X, Lock } from "lucide-react";
 
 /* Customer STATUS DASH BOARD legend — solid high-contrast pills. */
 export const ACTIVITY_STATUS_STYLES: Record<ProgressActivityStatus, string> = {
@@ -80,6 +68,20 @@ export interface ActivityData {
   startDate: string | null;
   endDate: string | null;
   checkItems: CheckItemData[];
+  /** Next-day edit lock for the viewing user (see progress-edit-lock). */
+  isLockedForUser?: boolean;
+  editableUntil?: string | null;
+  lockReason?: string | null;
+}
+
+function fmtDeadline(iso: string): string {
+  return new Date(iso).toLocaleString("en-IN", {
+    day: "2-digit",
+    month: "short",
+    hour: "numeric",
+    minute: "2-digit",
+    timeZone: "Asia/Kolkata",
+  });
 }
 
 function fmtDate(iso: string | null): string {
@@ -514,6 +516,19 @@ export function RoomChecklistPanel({
                     Started {fmtDate(a.startDate)} · Completed{" "}
                     {fmtDate(a.endDate)}
                   </p>
+                  {a.isLockedForUser ? (
+                    <p
+                      className="mt-1 flex items-center gap-1 text-[13px] font-medium text-zinc-700"
+                      title={a.lockReason ?? undefined}
+                    >
+                      <Lock className="h-3.5 w-3.5" aria-hidden />
+                      Locked for field staff · contact Project Manager
+                    </p>
+                  ) : a.editableUntil ? (
+                    <p className="mt-1 text-[13px] text-zinc-600">
+                      Site Engineer can edit until {fmtDeadline(a.editableUntil)}
+                    </p>
+                  ) : null}
                 </div>
                 {a.quantity || a.unit ? (
                   <span className="rounded-md bg-zinc-100 px-2.5 py-1 text-[14px] font-semibold tabular-nums text-zinc-700">

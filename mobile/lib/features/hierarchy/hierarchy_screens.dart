@@ -14,6 +14,7 @@ import '../../core/widgets/app_widgets.dart';
 import '../photos/photo_providers.dart';
 import '../photos/photo_widgets.dart';
 import '../sites/site_cover.dart';
+import '../activities/edit_lock_widgets.dart';
 import '../plans/apartment_tower_view.dart';
 import '../plans/flat_plan_rooms_view.dart';
 import '../plans/plan_hit_test.dart';
@@ -268,6 +269,13 @@ class FloorsScreen extends ConsumerWidget {
         leading: const BackButton(),
         title: Text(title,
             style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
+        actions: [
+          if (ctx.siteId != null && !ctx.canUpdate)
+            const Padding(
+              padding: EdgeInsets.only(right: 12),
+              child: ViewOnlyPill(),
+            ),
+        ],
       ),
       body: Column(children: [
         OfflineBanner(cacheKey: wingFloorsKey(wingId)),
@@ -388,6 +396,13 @@ class FlatsScreen extends ConsumerWidget {
         leading: const BackButton(),
         title: Text(title,
             style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
+        actions: [
+          if (ctx.siteId != null && !ctx.canUpdate)
+            const Padding(
+              padding: EdgeInsets.only(right: 12),
+              child: ViewOnlyPill(),
+            ),
+        ],
       ),
       body: Column(children: [
         OfflineBanner(cacheKey: floorFlatsKey(floorId)),
@@ -499,6 +514,13 @@ class RoomsScreen extends ConsumerWidget {
         leading: const BackButton(),
         title: Text(title,
             style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
+        actions: [
+          if (ctx.siteId != null && !ctx.canUpdate)
+            const Padding(
+              padding: EdgeInsets.only(right: 12),
+              child: ViewOnlyPill(),
+            ),
+        ],
       ),
       body: Column(children: [
         OfflineBanner(cacheKey: flatRoomsKey(flatId)),

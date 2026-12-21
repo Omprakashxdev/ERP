@@ -25,6 +25,7 @@ import {
   sanitizeForAudit,
   ActionResult,
 } from "./wrapper";
+import { withProgressPermission } from "./progress-guard";
 
 const RESOURCE = "progressApp";
 const BASE = "/dashboard/progress-app";
@@ -94,7 +95,7 @@ async function activeChecklistOrThrow(
 export async function createInlineRoomChecklist(
   input: ProgressInlineChecklistCreateInput
 ): Promise<ActionResult<{ id: string }>> {
-  return withPermission(RESOURCE, "create", async (user) => {
+  return withProgressPermission("create", async (user) => {
     const parsed = progressInlineChecklistCreateSchema.parse(input);
 
     const checklist = await prisma.$transaction(async (tx) => {
@@ -183,7 +184,7 @@ export async function createInlineRoomChecklist(
 export async function addRoomWorkItem(
   input: ProgressRoomWorkItemCreateInput
 ): Promise<ActionResult<{ id: string }>> {
-  return withPermission(RESOURCE, "create", async (user) => {
+  return withProgressPermission("create", async (user) => {
     const parsed = progressRoomWorkItemCreateSchema.parse(input);
 
     const activity = await prisma.$transaction(async (tx) => {
@@ -227,7 +228,7 @@ export async function addRoomWorkItem(
 export async function updateRoomActivityPlan(
   input: ProgressRoomActivityPlanUpdateInput
 ): Promise<ActionResult<{ id: string }>> {
-  return withPermission(RESOURCE, "update", async (user) => {
+  return withProgressPermission("update", async (user) => {
     const parsed = progressRoomActivityPlanUpdateSchema.parse(input);
     const { activityId, ...fields } = parsed;
 
@@ -268,7 +269,7 @@ export async function updateRoomActivityPlan(
 export async function addActivityCheckItem(
   input: ProgressCheckItemCreateInput
 ): Promise<ActionResult<{ id: string }>> {
-  return withPermission(RESOURCE, "update", async (user) => {
+  return withProgressPermission("update", async (user) => {
     const parsed = progressCheckItemCreateSchema.parse(input);
     const created = await prisma.$transaction(async (tx) => {
       const activity = await tx.progressRoomActivity.findUnique({
@@ -307,7 +308,7 @@ export async function addActivityCheckItem(
 export async function updateActivityCheckItem(
   input: ProgressCheckItemUpdateInput
 ): Promise<ActionResult<{ id: string }>> {
-  return withPermission(RESOURCE, "update", async (user) => {
+  return withProgressPermission("update", async (user) => {
     const parsed = progressCheckItemUpdateSchema.parse(input);
     const { id, ...fields } = parsed;
     const data: Prisma.ProgressActivityCheckItemUpdateInput = {};
@@ -330,7 +331,7 @@ export async function updateActivityCheckItem(
 export async function removeActivityCheckItem(
   id: string
 ): Promise<ActionResult<{ id: string }>> {
-  return withPermission(RESOURCE, "update", async (user) => {
+  return withProgressPermission("update", async (user) => {
     const parsedId = cuid.parse(id);
     const existing = await prisma.progressActivityCheckItem.findUnique({
       where: { id: parsedId },
@@ -453,7 +454,7 @@ export async function copyRoomChecklistToRooms(
 ): Promise<
   ActionResult<{ copied: number; skipped: { roomId: string; reason: string }[] }>
 > {
-  return withPermission(RESOURCE, "create", async (user) => {
+  return withProgressPermission("create", async (user) => {
     const parsed = progressCopyChecklistSchema.parse(input);
 
     const result = await prisma.$transaction(async (tx) => {

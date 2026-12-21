@@ -3,6 +3,12 @@ import { notFound, redirect } from "next/navigation";
 import { ProgressSiteStatus } from "@prisma/client";
 import { auth } from "@/lib/auth";
 import { hasPermissionWithOverrides } from "@/lib/authz";
+import { isProgressClientViewer } from "@/lib/progress-access";
+import {
+  PMC_HELPER_TEXT,
+  serviceTypeLabel,
+  workTypeLabel,
+} from "@/lib/progress-site-meta";
 import {
   getProgressSiteById,
   getProgressAppProjects,
@@ -32,6 +38,7 @@ import { SiteDetailActions } from "./site-detail-actions";
 import { SetupLifecycleCoach } from "@/components/progress-app/setup-lifecycle-coach";
 import { HierarchyChildren } from "../../hierarchy-children";
 import { ProgressSummaryCard } from "../../progress-summary-card";
+import { QuantityRollupCard } from "@/components/progress-app/quantity-rollup-card";
 import { RollupLike } from "../../progress-bar";
 import { SiteAssignments } from "./site-assignments";
 import { PhotoGallery } from "../../photo-gallery";
@@ -106,7 +113,10 @@ export default async function SiteDetailPage({ params }: SiteDetailPageProps) {
   }
 
   const { id } = await params;
-  const canManage = await hasPermissionWithOverrides(session.user.role, "progressApp", "create", session.user.id);
+  // Client View-Only users never see edit / create / upload controls.
+  const canManage =
+    !(await isProgressClientViewer(session.user)) &&
+    (await hasPermissionWithOverrides(session.user.role, "progressApp", "create", session.user.id));
 
   const [
     siteResult,
@@ -154,6 +164,8 @@ export default async function SiteDetailPage({ params }: SiteDetailPageProps) {
     status: ProgressSiteStatus;
     coverImagePath?: string | null;
     projectId?: string | null;
+    workType?: string | null;
+    serviceType?: string | null;
     createdAt: string | Date;
     updatedAt: string | Date;
     project?: { id: string; name: string; abbreviation?: string | null } | null;
@@ -205,6 +217,18 @@ export default async function SiteDetailPage({ params }: SiteDetailPageProps) {
               <Badge variant="outline" className={STATUS_STYLES[site.status]}>
                 {STATUS_LABELS[site.status]}
               </Badge>
+              <Badge variant="outline" className="border-zinc-300 bg-white text-[13px] text-zinc-800">
+                {workTypeLabel(site.workType)}
+              </Badge>
+              {serviceTypeLabel(site.serviceType) && (
+                <Badge
+                  variant="outline"
+                  className="border-sky-200 bg-sky-50 text-[13px] text-sky-800"
+                  title={site.serviceType === "PMC" ? PMC_HELPER_TEXT : undefined}
+                >
+                  {serviceTypeLabel(site.serviceType)}
+                </Badge>
+              )}
             </div>
             <p className="text-sm text-zinc-500">
               <span className="font-mono">{site.siteCode}</span>
@@ -297,6 +321,12 @@ export default async function SiteDetailPage({ params }: SiteDetailPageProps) {
       </Card>
 
       {rollup && <ProgressSummaryCard title="Site progress" rollup={rollup} />}
+
+      <QuantityRollupCard
+        scope={{ siteId: site.id }}
+        views={["wing", "floor", "flat", "room"]}
+        title={site.siteName}
+      />
 
       <div id="site-structure">
         <HierarchyChildren

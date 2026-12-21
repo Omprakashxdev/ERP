@@ -12,6 +12,7 @@ import '../../core/theme/app_theme.dart';
 import '../../core/widgets/app_widgets.dart';
 import '../photos/photo_providers.dart';
 import '../photos/photo_widgets.dart';
+import '../activities/edit_lock_widgets.dart';
 import '../hierarchy/hierarchy_providers.dart';
 import '../plans/plan_hit_test.dart';
 import '../plans/plan_or_list_view.dart';
@@ -37,6 +38,13 @@ class SiteDetailScreen extends ConsumerWidget {
                   const TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
           orElse: () => const Text('Site'),
         ),
+        actions: [
+          if (detail.valueOrNull?.canUpdate == false)
+            const Padding(
+              padding: EdgeInsets.only(right: 12),
+              child: ViewOnlyPill(),
+            ),
+        ],
       ),
       body: Column(children: [
         OfflineBanner(cacheKey: siteDetailKey(siteId)),

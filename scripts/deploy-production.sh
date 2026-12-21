@@ -224,12 +224,14 @@ remote_sh "sudo -u postgres psql -d $DB_NAME -Atc '
 # expected pre-deploy state, so tolerate it and enforce the pending set below.
 remote "cd $DEPLOY_DIR && npx prisma migrate status || true"
 echo "  # pending set must be EXACTLY the Brick 2 project-association migration"
-echo "  # (20261031204614_inout_project_association) — abort if anything else appears"
+echo "  # (20261031204614_inout_project_association) or the Phase 2 progress"
+echo "  # migration (20261221160000_add_progress_flow_phase2_metadata_and_locks)"
+echo "  # — abort if anything else appears"
 if [[ $EXECUTE -eq 1 ]]; then
   UNEXPECTED=$($SSH "$REMOTE" "cd $DEPLOY_DIR && for d in prisma/migrations/*/; do \
     n=\$(basename \"\$d\"); \
     sudo -u postgres psql -d $DB_NAME -Atc \"SELECT 1 FROM _prisma_migrations WHERE migration_name='\$n'\" | grep -q 1 || echo \"\$n\"; \
-  done | grep -vE '20261031204614_inout_project_association' || true")
+  done | grep -vE '20261031204614_inout_project_association|20261221160000_add_progress_flow_phase2_metadata_and_locks' || true")
   [[ -z "$UNEXPECTED" ]] || fail "pending migrations outside the expected set: $UNEXPECTED"
   FAILED_MIG=$($SSH "$REMOTE" "sudo -u postgres psql -d $DB_NAME -Atc 'SELECT count(*) FROM _prisma_migrations WHERE finished_at IS NULL OR rolled_back_at IS NOT NULL'")
   [[ "$FAILED_MIG" == "0" ]] || fail "prisma migration history not clean ($FAILED_MIG failed/rolled-back rows) — resolve before deploying"

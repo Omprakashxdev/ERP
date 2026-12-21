@@ -18,6 +18,7 @@ import {
   sanitizeForAudit,
   ActionResult,
 } from "./wrapper";
+import { withProgressPermission } from "./progress-guard";
 import {
   computeSiteSetupLifecycle,
   SiteSetupLifecycleInput,
@@ -39,7 +40,7 @@ const PROGRESS_APP_PATH = "/dashboard/progress-app";
 export async function createProgressSite(
   input: ProgressSiteCreateInput
 ): Promise<ActionResult<{ id: string }>> {
-  return withPermission(RESOURCE, "create", async (user) => {
+  return withProgressPermission("create", async (user) => {
     const parsed = progressSiteCreateSchema.parse(input);
     await checkRateLimit(user.id);
 
@@ -68,7 +69,7 @@ export async function createProgressSite(
 export async function updateProgressSite(
   input: ProgressSiteUpdateInput
 ): Promise<ActionResult<{ id: string }>> {
-  return withPermission(RESOURCE, "update", async (user) => {
+  return withProgressPermission("update", async (user) => {
     const parsed = progressSiteUpdateSchema.parse(input);
     const { id, ...data } = parsed;
     await checkRateLimit(user.id);
@@ -101,7 +102,7 @@ export async function setProgressSiteStatus(
   id: string,
   status: ProgressSiteStatus
 ): Promise<ActionResult<{ id: string }>> {
-  return withPermission(RESOURCE, "update", async (user) => {
+  return withProgressPermission("update", async (user) => {
     const parsedId = progressSiteUpdateSchema.shape.id.parse(id);
     const parsedStatus = progressSiteUpdateSchema.shape.status.parse(status);
     if (!parsedStatus) {
@@ -147,7 +148,7 @@ export async function uploadSiteCover(
   siteId: string,
   formData: FormData
 ): Promise<ActionResult<{ id: string }>> {
-  return withPermission(RESOURCE, "update", async (user) => {
+  return withProgressPermission("update", async (user) => {
     const parsedId = progressSiteUpdateSchema.shape.id.parse(siteId);
     await checkRateLimit(user.id);
 
@@ -199,7 +200,7 @@ export async function uploadSiteCover(
 export async function removeSiteCover(
   siteId: string
 ): Promise<ActionResult<{ id: string }>> {
-  return withPermission(RESOURCE, "update", async (user) => {
+  return withProgressPermission("update", async (user) => {
     const parsedId = progressSiteUpdateSchema.shape.id.parse(siteId);
     await checkRateLimit(user.id);
 
@@ -247,6 +248,15 @@ export async function getProgressSites(
     } else if (!parsed?.includeArchived) {
       where.status = { not: ProgressSiteStatus.ARCHIVED };
     }
+    // Legacy sites (workType null) are Building sites.
+    if (parsed?.workType) {
+      where.AND = [
+        parsed.workType === "BLD"
+          ? { OR: [{ workType: "BLD" }, { workType: null }] }
+          : { workType: parsed.workType },
+      ];
+    }
+    if (parsed?.serviceType) where.serviceType = parsed.serviceType;
 
     const [rows, total] = await Promise.all([
       prisma.progressSite.findMany({

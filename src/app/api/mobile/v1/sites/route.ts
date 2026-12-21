@@ -3,6 +3,8 @@ import { prisma } from "@/lib/prisma";
 import { rollupRooms } from "@/lib/progress-rollup";
 import { roomsInScope } from "@/lib/progress-scopes";
 import { apiOk, pageParams, requireMobileUser } from "@/lib/mobile/api";
+import { normalizeAccessRole } from "@/lib/progress-edit-lock";
+import { serviceTypeLabel, workTypeLabel } from "@/lib/progress-site-meta";
 
 /**
  * GET /api/mobile/v1/sites?page=&pageSize=
@@ -26,6 +28,7 @@ export async function GET(req: NextRequest) {
       select: {
         siteId: true,
         canUpdate: true,
+        accessRole: true,
         site: {
           select: {
             id: true,
@@ -35,6 +38,8 @@ export async function GET(req: NextRequest) {
             city: true,
             state: true,
             coverImagePath: true,
+            workType: true,
+            serviceType: true,
           },
         },
       },
@@ -45,20 +50,29 @@ export async function GET(req: NextRequest) {
   ]);
 
   const items = await Promise.all(
-    assignments.map(async (a) => ({
-      id: a.site.id,
-      siteCode: a.site.siteCode,
-      siteName: a.site.siteName,
-      status: a.site.status,
-      city: a.site.city,
-      state: a.site.state,
-      coverImagePath: a.site.coverImagePath,
-      coverUrl: a.site.coverImagePath
-        ? `/api/mobile/v1/sites/${a.site.id}/cover`
-        : null,
-      canUpdate: a.canUpdate,
-      progress: rollupRooms(await roomsInScope({ siteId: a.siteId })),
-    }))
+    assignments.map(async (a) => {
+      const accessRole = normalizeAccessRole(a.accessRole);
+      return {
+        id: a.site.id,
+        siteCode: a.site.siteCode,
+        siteName: a.site.siteName,
+        status: a.site.status,
+        city: a.site.city,
+        state: a.site.state,
+        coverImagePath: a.site.coverImagePath,
+        coverUrl: a.site.coverImagePath
+          ? `/api/mobile/v1/sites/${a.site.id}/cover`
+          : null,
+        // CLIENT assignments are always view-only.
+        canUpdate: accessRole !== "CLIENT" && a.canUpdate,
+        accessRole,
+        workType: a.site.workType ?? "BLD",
+        workTypeLabel: workTypeLabel(a.site.workType),
+        serviceType: a.site.serviceType,
+        serviceTypeLabel: serviceTypeLabel(a.site.serviceType),
+        progress: rollupRooms(await roomsInScope({ siteId: a.siteId })),
+      };
+    }),
   );
 
   return apiOk({ items, page: { page, pageSize, total } });

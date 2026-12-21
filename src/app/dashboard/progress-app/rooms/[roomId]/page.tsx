@@ -2,6 +2,7 @@ import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { auth } from "@/lib/auth";
 import { hasPermissionWithOverrides } from "@/lib/authz";
+import { isProgressClientViewer } from "@/lib/progress-access";
 import {
   getProgressRoomById,
   getScopeProgress,
@@ -74,7 +75,10 @@ export default async function RoomDetailPage({ params }: RoomDetailPageProps) {
   }
 
   const { roomId } = await params;
-  const canManage = await hasPermissionWithOverrides(session.user.role, "progressApp", "create", session.user.id);
+  // Client View-Only users never see edit / create / upload controls.
+  const canManage =
+    !(await isProgressClientViewer(session.user)) &&
+    (await hasPermissionWithOverrides(session.user.role, "progressApp", "create", session.user.id));
 
   const [roomResult, progressResult, photosResult] = await Promise.all([
     getProgressRoomById(roomId),
@@ -174,6 +178,8 @@ export default async function RoomDetailPage({ params }: RoomDetailPageProps) {
           { label: room.roomName },
         ]}
       />
+
+      {canManage && lifecycle && <SetupNextStepBar lifecycle={lifecycle} />}
 
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex items-center gap-3">

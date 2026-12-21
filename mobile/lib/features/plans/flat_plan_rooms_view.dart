@@ -13,6 +13,7 @@ import '../../core/offline/offline_widgets.dart';
 import '../../core/offline/sync_providers.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/widgets/app_widgets.dart';
+import '../activities/edit_lock_widgets.dart';
 import '../activities/status_update_sheet.dart';
 import '../hierarchy/hierarchy_providers.dart';
 import '../photos/photo_providers.dart';
@@ -322,7 +323,8 @@ class _RoomChecklistSheet extends ConsumerWidget {
                       activity: d.activities[i],
                       selected: d.activities[i].id == selectedActivityId,
                       onTap: () => onSelectActivity(d.activities[i].id),
-                      onUpdate: !canEdit
+                      canUpdate: canEdit,
+                      onUpdate: !canEdit || d.activities[i].isLockedForUser
                           ? null
                           : () async {
                               final saved = await showStatusUpdateSheet(
@@ -353,20 +355,39 @@ class _RoomChecklistSheet extends ConsumerWidget {
                     context_: context_,
                     onOpenRoom: onOpenRoom,
                   )
-                : const Padding(
-                    padding: EdgeInsets.symmetric(vertical: 8),
-                    child: Row(children: [
-                      Icon(Icons.visibility_outlined,
-                          color: AppColors.faint, size: 18),
-                      SizedBox(width: 10),
-                      Expanded(
-                        child: Text(
-                          'View-only access — you can review but not update.',
-                          style:
-                              TextStyle(fontSize: 13, color: AppColors.muted),
+                // View-only (e.g. Client): no edit actions, but the full
+                // read-only room screen stays one tap away.
+                : Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Row(children: [
+                        Icon(Icons.visibility_outlined,
+                            color: AppColors.muted, size: 18),
+                        SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            'View only — you can review but not update.',
+                            style:
+                                TextStyle(fontSize: 13.5, color: AppColors.ink),
+                          ),
+                        ),
+                      ]),
+                      const SizedBox(height: 8),
+                      FilledButton.icon(
+                        onPressed: onOpenRoom,
+                        icon: const Icon(Icons.open_in_new, size: 18),
+                        label: const Text('Full Room View',
+                            style: TextStyle(
+                                fontSize: 15, fontWeight: FontWeight.w800)),
+                        style: FilledButton.styleFrom(
+                          backgroundColor: AppColors.ink,
+                          minimumSize: const Size(0, 48),
+                          shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(12)),
                         ),
                       ),
-                    ]),
+                    ],
                   ),
           ),
         ),
@@ -456,10 +477,12 @@ class _SheetActivityRow extends ConsumerWidget {
     required this.selected,
     required this.onTap,
     this.onUpdate,
+    this.canUpdate = false,
   });
   final RoomActivity activity;
   final bool selected;
   final VoidCallback onTap;
+  final bool canUpdate;
 
   /// Per-card "Update ›" — opens the status sheet straight from this
   /// activity; null in view-only mode.
@@ -547,6 +570,7 @@ class _SheetActivityRow extends ConsumerWidget {
                           ],
                         ),
                       ),
+                    EditLockNote(activity: activity, canUpdate: canUpdate),
                     _ActivityPhotoStrip(activityId: activity.id),
                     if (ops.isNotEmpty)
                       Padding(

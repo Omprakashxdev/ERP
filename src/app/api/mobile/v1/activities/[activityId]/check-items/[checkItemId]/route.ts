@@ -12,6 +12,12 @@ import {
 import { mobileCheckItemUpdateSchema } from "@/lib/schemas/mobile";
 import { ProgressActivityStatus } from "@prisma/client";
 import { logAuditEvent } from "@/lib/audit";
+import { mobileLockActor } from "@/lib/progress-access";
+import {
+  actorKind,
+  computeEditLock,
+  lockStampsForCheckItem,
+} from "@/lib/progress-edit-lock";
 
 const paramsSchema = z.object({
   activityId: z.string().min(1),
@@ -45,6 +51,7 @@ export async function PATCH(
   const parsed = await parseJson(req, mobileCheckItemUpdateSchema);
   if (!parsed.ok) return parsed.res;
   const { isChecked, remarks } = parsed.data;
+  const actor = mobileLockActor(user.role, scope.assignment);
 
   const result = await prisma.$transaction(async (tx) => {
     const item = await tx.progressActivityCheckItem.findUnique({
@@ -57,6 +64,10 @@ export async function PATCH(
             id: true,
             status: true,
             isActive: true,
+            endDate: true,
+            editWindowAnchorAt: true,
+            lastFieldUpdatedAt: true,
+            updatedAt: true,
             roomChecklist: { select: { isActive: true } },
           },
         },
@@ -71,12 +82,24 @@ export async function PATCH(
     if (item.activity.status === ProgressActivityStatus.NOT_STARTED) {
       return { error: "NOT_STARTED" as const };
     }
+    const now = new Date();
+    const lock = computeEditLock(item.activity, actor, now);
+    if (lock.isLockedForUser) {
+      return { error: "LOCKED" as const, lock };
+    }
+    const stamps = lockStampsForCheckItem(item.activity, actorKind(actor), user.id, now);
+    if (Object.keys(stamps).length > 0) {
+      await tx.progressRoomActivity.update({
+        where: { id: item.activity.id },
+        data: stamps,
+      });
+    }
 
     const updated = await tx.progressActivityCheckItem.update({
       where: { id: item.id },
       data: {
         isChecked,
-        checkedAt: isChecked ? new Date() : null,
+        checkedAt: isChecked ? now : null,
         checkedById: isChecked ? user.id : null,
         ...(remarks !== undefined ? { remarks } : {}),
       },
@@ -94,6 +117,14 @@ export async function PATCH(
   });
 
   if ("error" in result) {
+    if (result.error === "LOCKED") {
+      const { lock } = result;
+      return lock.lockCode === "EDIT_WINDOW_EXPIRED"
+        ? apiError(423, "EDIT_WINDOW_EXPIRED", lock.lockReason ?? "Locked.", {
+            editableUntil: lock.editableUntil,
+          })
+        : apiError(403, "VIEW_ONLY", lock.lockReason ?? "View only.");
+    }
     if (result.error === "NOT_FOUND") {
       return apiError(404, "NOT_FOUND", "Check item not found.");
     }

@@ -39,6 +39,7 @@ import {
 import { useColumnVisibility } from "@/hooks/use-column-visibility";
 import { ColumnVisibilityMenu } from "@/components/ui/column-visibility-menu";
 import type { GridColumnDef } from "@/lib/column-visibility";
+import { serviceTypeLabel, workTypeLabel } from "@/lib/progress-site-meta";
 
 interface SiteRow {
   id: string;
@@ -54,6 +55,8 @@ interface SiteRow {
   status: ProgressSiteStatus;
   coverImagePath?: string | null;
   projectId?: string | null;
+  workType?: string | null;
+  serviceType?: string | null;
   createdAt: string | Date;
   project?: { id: string; name: string } | null;
   createdBy?: { id: string; name: string | null; email: string | null } | null;
@@ -120,6 +123,10 @@ const SITE_COLUMNS: GridColumnDef[] = [
     label: "Linked Project"
   },
   {
+    key: "workService",
+    label: "Work / Service"
+  },
+  {
     key: "status",
     label: "Status"
   },
@@ -157,6 +164,8 @@ export function SitesTable({
     const params = new URLSearchParams();
     if (filter.search) params.set("search", filter.search);
     if (filter.status) params.set("status", filter.status);
+    if (filter.workType) params.set("workType", filter.workType);
+    if (filter.serviceType) params.set("serviceType", filter.serviceType);
     if (newPage > 1) params.set("page", String(newPage));
     return params.toString() ? `?${params.toString()}` : "";
   }
@@ -200,7 +209,7 @@ export function SitesTable({
             <Building2 className="h-12 w-12 text-zinc-300" />
             <h3 className="mt-4 text-lg font-medium">No sites found</h3>
             <p className="mt-1 max-w-sm text-sm text-zinc-500 mb-4">
-              {filter.search || filter.status
+              {filter.search || filter.status || filter.workType || filter.serviceType
                 ? "No sites match the current search or filters."
                 : "Register a construction site to start tracking progress."}
             </p>
@@ -231,6 +240,9 @@ export function SitesTable({
 <TableHead className="whitespace-nowrap">
                     Linked Project
                   </TableHead>
+)}
+                  {visibility.isVisible("workService") && (
+<TableHead className="whitespace-nowrap">Work / Service</TableHead>
 )}
                   {visibility.isVisible("status") && (
 <TableHead className="whitespace-nowrap">Status</TableHead>
@@ -288,6 +300,20 @@ export function SitesTable({
                     {visibility.isVisible("linkedProject") && (
 <TableCell className="whitespace-nowrap">
                       {site.project?.name ?? "—"}
+                    </TableCell>
+)}
+                    {visibility.isVisible("workService") && (
+<TableCell className="whitespace-nowrap">
+                      <div className="flex flex-wrap gap-1.5">
+                        <Badge variant="outline" className="border-zinc-300 bg-white text-zinc-800">
+                          {workTypeLabel(site.workType)}
+                        </Badge>
+                        {serviceTypeLabel(site.serviceType) && (
+                          <Badge variant="outline" className="border-sky-200 bg-sky-50 text-sky-800">
+                            {serviceTypeLabel(site.serviceType)}
+                          </Badge>
+                        )}
+                      </div>
                     </TableCell>
 )}
                     {visibility.isVisible("status") && (

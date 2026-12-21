@@ -17,6 +17,7 @@ import {
   ProgressTransitionError,
 } from "@/lib/progress-transition";
 import { logAuditEvent } from "@/lib/audit";
+import { mobileLockActor } from "@/lib/progress-access";
 
 const paramsSchema = z.object({ activityId: z.string().min(1) });
 
@@ -49,13 +50,17 @@ export async function PATCH(
   const { status, expectedRevision, eventId, note } = parsed.data;
 
   try {
-    const result = await applyActivityStatusTransition(user.id, {
-      roomActivityId: activityId,
-      status,
-      expectedRevision,
-      eventId,
-      notes: note ?? null,
-    });
+    const result = await applyActivityStatusTransition(
+      user.id,
+      {
+        roomActivityId: activityId,
+        status,
+        expectedRevision,
+        eventId,
+        notes: note ?? null,
+      },
+      mobileLockActor(user.role, scope.assignment)
+    );
 
     await logAuditEvent({
       userId: user.id,
@@ -95,6 +100,15 @@ export async function PATCH(
       }
       if (e.code === "INACTIVE") {
         return apiError(403, "INACTIVE", e.message);
+      }
+      // 423 Locked — permanent for this edit; offline queues must not retry.
+      if (e.code === "EDIT_WINDOW_EXPIRED") {
+        return apiError(423, e.code, e.message, {
+          editableUntil: e.details?.editableUntil ?? null,
+        });
+      }
+      if (e.code === "VIEW_ONLY") {
+        return apiError(403, e.code, e.message);
       }
       return apiError(404, "NOT_FOUND", e.message);
     }

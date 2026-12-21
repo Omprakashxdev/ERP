@@ -10,6 +10,8 @@ import {
   siteIdOf,
 } from "@/lib/mobile/api";
 import { z } from "zod";
+import { mobileLockActor } from "@/lib/progress-access";
+import { computeEditLock } from "@/lib/progress-edit-lock";
 
 const paramsSchema = z.object({ roomId: z.string().min(1) });
 
@@ -61,6 +63,8 @@ export async function GET(
               startDate: true,
               endDate: true,
               updatedAt: true,
+              editWindowAnchorAt: true,
+              lastFieldUpdatedAt: true,
               checkItems: {
                 orderBy: { sortOrder: "asc" },
                 select: {
@@ -82,6 +86,8 @@ export async function GET(
 
   const checklist = room.checklists[0] ?? null;
   const progress = rollupRooms(await roomsInScope({ roomId }));
+  const actor = mobileLockActor(auth.user.role, scope.assignment);
+  const now = new Date();
 
   return apiOk({
     room: {
@@ -101,6 +107,13 @@ export async function GET(
     progress,
     permissions: scope.assignment,
     activities: (checklist?.activities ?? []).map((a) => ({
+      // Next-day edit lock, computed for THIS caller — the app disables
+      // editing up front instead of failing on submit.
+      ...(({ isLockedForUser, editableUntil, lockReason }) => ({
+        isLockedForUser,
+        editableUntil,
+        lockReason,
+      }))(computeEditLock(a, actor, now)),
       id: a.id,
       name: a.activityNameSnapshot,
       description: a.descriptionSnapshot,

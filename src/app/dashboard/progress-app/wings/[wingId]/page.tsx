@@ -2,6 +2,7 @@ import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { auth } from "@/lib/auth";
 import { hasPermissionWithOverrides } from "@/lib/authz";
+import { isProgressClientViewer } from "@/lib/progress-access";
 import {
   getProgressWingById,
   getProgressFloors,
@@ -21,6 +22,7 @@ import { SetupNextStepBar } from "@/components/progress-app/setup-lifecycle-coac
 import { HierarchyBreadcrumbs } from "../../hierarchy-breadcrumbs";
 import { HierarchyChildren } from "../../hierarchy-children";
 import { ProgressSummaryCard } from "../../progress-summary-card";
+import { QuantityRollupCard } from "@/components/progress-app/quantity-rollup-card";
 import { RollupLike } from "../../progress-bar";
 import { ApartmentTower, TowerFloor } from "../../apartment-tower";
 import { ConfigureFloors } from "./configure-floors";
@@ -77,7 +79,10 @@ export default async function WingDetailPage({ params }: WingDetailPageProps) {
   }
 
   const { wingId } = await params;
-  const canManage = await hasPermissionWithOverrides(session.user.role, "progressApp", "create", session.user.id);
+  // Client View-Only users never see edit / create / upload controls.
+  const canManage =
+    !(await isProgressClientViewer(session.user)) &&
+    (await hasPermissionWithOverrides(session.user.role, "progressApp", "create", session.user.id));
 
   const [wingResult, floorsResult, progressResult, childProgress] =
     await Promise.all([
@@ -131,6 +136,8 @@ export default async function WingDetailPage({ params }: WingDetailPageProps) {
           { label: `${wingDisplayLabel(wing.code)}` },
         ]}
       />
+
+      {canManage && lifecycle && <SetupNextStepBar lifecycle={lifecycle} />}
 
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex items-center gap-3">
@@ -196,6 +203,12 @@ export default async function WingDetailPage({ params }: WingDetailPageProps) {
       </Card>
 
       {rollup && <ProgressSummaryCard title="Wing progress" rollup={rollup} />}
+
+      <QuantityRollupCard
+        scope={{ wingId: wing.id }}
+        views={["floor", "flat", "room"]}
+        title={`${wing.site.siteName} ${wing.code}`}
+      />
 
       <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
         <ConfigureFloors

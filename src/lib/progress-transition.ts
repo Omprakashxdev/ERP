@@ -2,6 +2,13 @@ import { prisma } from "@/lib/prisma";
 import { Prisma, ProgressActivityStatus, ProgressSiteStatus } from "@prisma/client";
 import { z } from "zod";
 import { progressActivityTransitionSchema } from "@/lib/schemas/progress-activity";
+import {
+  actorKind,
+  computeEditLock,
+  lockAnchor,
+  lockStampsForTransition,
+  type LockActor,
+} from "@/lib/progress-edit-lock";
 
 /**
  * Shared server-authoritative activity status transition service.
@@ -26,7 +33,9 @@ export type TransitionErrorCode =
   | "NOT_FOUND"
   | "INACTIVE"
   | "STALE"
-  | "EVENT_CONFLICT";
+  | "EVENT_CONFLICT"
+  | "VIEW_ONLY"
+  | "EDIT_WINDOW_EXPIRED";
 
 export class ProgressTransitionError extends Error {
   constructor(
@@ -59,6 +68,9 @@ const chainSelect = {
   isActive: true,
   startDate: true,
   endDate: true,
+  editWindowAnchorAt: true,
+  lastFieldUpdatedAt: true,
+  updatedAt: true,
   roomChecklist: {
     select: {
       isActive: true,
@@ -144,9 +156,15 @@ export function assertActivityChainActive(chain: ActivityChain) {
   }
 }
 
+/**
+ * `actor` enables the next-day edit lock (see progress-edit-lock.ts).
+ * Callers that omit it are treated as supervisors — no lock, no field
+ * stamps — which keeps internal/back-office callers unchanged.
+ */
 export async function applyActivityStatusTransition(
   userId: string,
-  parsed: ParsedTransition
+  parsed: ParsedTransition,
+  actor?: LockActor
 ): Promise<TransitionOutcome> {
   return prisma.$transaction(async (tx) => {
     const activity = await tx.progressRoomActivity.findUnique({
@@ -199,6 +217,16 @@ export async function applyActivityStatusTransition(
 
     assertActivityChainActive(activity);
 
+    const now = new Date();
+    if (actor) {
+      const lock = computeEditLock(activity, actor, now);
+      if (lock.isLockedForUser && lock.lockCode) {
+        throw new ProgressTransitionError(lock.lockCode, lock.lockReason ?? "Locked.", {
+          editableUntil: lock.editableUntil,
+        });
+      }
+    }
+
     if (activity.revision !== parsed.expectedRevision) {
       throw new ProgressTransitionError(
         "STALE",
@@ -215,11 +243,18 @@ export async function applyActivityStatusTransition(
     // and the write inside this transaction. Schedule stamps follow the
     // FLOW.xlsx rule: first IN_PROGRESS stamps startDate (kept if already
     // set), COMPLETED stamps endDate, and reopening clears it.
-    const now = new Date();
     const writeData: Prisma.ProgressRoomActivityUncheckedUpdateManyInput = {
       status: parsed.status,
       revision: { increment: 1 },
       updatedById: userId,
+      ...lockStampsForTransition(
+        activity.status,
+        parsed.status,
+        actor ? actorKind(actor) : "SUPERVISOR",
+        userId,
+        now,
+        lockAnchor(activity)
+      ),
     };
     if (parsed.status === "IN_PROGRESS" && !activity.startDate) {
       writeData.startDate = now;

@@ -4,6 +4,15 @@ import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ProgressSiteStatus } from "@prisma/client";
 import {
+  PMC_HELPER_TEXT,
+  SERVICE_TYPES,
+  SERVICE_TYPE_LABELS,
+  WORK_TYPES,
+  WORK_TYPE_LABELS,
+  type ServiceType,
+  type WorkType,
+} from "@/lib/progress-site-meta";
+import {
   Dialog,
   DialogContent,
   DialogDescription,
@@ -48,6 +57,8 @@ interface SiteFormSite {
   locationNotes?: string | null;
   status: ProgressSiteStatus;
   projectId?: string | null;
+  workType?: string | null;
+  serviceType?: string | null;
 }
 
 interface SiteFormProps {
@@ -82,6 +93,9 @@ function getInitialForm(site?: SiteFormSite) {
     locationNotes: site?.locationNotes ?? "",
     status: site?.status ?? ProgressSiteStatus.PLANNED,
     projectId: site?.projectId ?? "",
+    // Legacy sites (null) are Building sites; new sites default to BLD.
+    workType: site?.workType ?? "BLD",
+    serviceType: site?.serviceType ?? "",
   };
 }
 
@@ -149,6 +163,8 @@ export function SiteForm({ site, mode, projects, onClose }: SiteFormProps) {
       locationNotes: emptyToNull(form.locationNotes),
       status: form.status,
       projectId: form.projectId || null,
+      workType: (form.workType || null) as WorkType | null,
+      serviceType: (form.serviceType || null) as ServiceType | null,
     };
 
     if (isEdit) {
@@ -341,6 +357,54 @@ export function SiteForm({ site, mode, projects, onClose }: SiteFormProps) {
                     ))}
                   </SelectContent>
                 </Select>
+              </div>
+
+              <div className="space-y-1.5">
+                <Label htmlFor="workType">Type of Work</Label>
+                <Select
+                  value={form.workType}
+                  onValueChange={(v) => updateField("workType", v ?? "BLD")}
+                >
+                  <SelectTrigger id="workType">
+                    <SelectValue placeholder="Building (BLD)">
+                      {(v: string) => WORK_TYPE_LABELS[v as WorkType] ?? "Building (BLD)"}
+                    </SelectValue>
+                  </SelectTrigger>
+                  <SelectContent>
+                    {WORK_TYPES.map((t) => (
+                      <SelectItem key={t} value={t}>
+                        {WORK_TYPE_LABELS[t]}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+
+              <div className="space-y-1.5">
+                <Label htmlFor="serviceType">Type of Services</Label>
+                <Select
+                  value={form.serviceType || "none"}
+                  onValueChange={(v) =>
+                    updateField("serviceType", v === "none" ? "" : (v ?? ""))
+                  }
+                >
+                  <SelectTrigger id="serviceType">
+                    <SelectValue placeholder="Not set">
+                      {(v: string) => SERVICE_TYPE_LABELS[v as ServiceType] ?? "Not set"}
+                    </SelectValue>
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="none">Not set</SelectItem>
+                    {SERVICE_TYPES.map((t) => (
+                      <SelectItem key={t} value={t}>
+                        {SERVICE_TYPE_LABELS[t]}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                {form.serviceType === "PMC" && (
+                  <p className="text-[13px] text-zinc-600">{PMC_HELPER_TEXT}</p>
+                )}
               </div>
 
               <div className="space-y-1.5 sm:col-span-2">

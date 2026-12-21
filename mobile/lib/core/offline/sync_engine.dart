@@ -130,10 +130,10 @@ class SyncEngine {
   Future<SyncReport> _report(String userId,
       {required bool ran, int synced = 0, bool offline = false}) async {
     final ops = await _store.outstandingOps(userId);
-    final pending = ops.where((o) =>
-        o.state == OpState.pending || o.state == OpState.syncing).length;
-    final conflicts =
-        ops.where((o) => o.state == OpState.conflict).length;
+    final pending = ops
+        .where((o) => o.state == OpState.pending || o.state == OpState.syncing)
+        .length;
+    final conflicts = ops.where((o) => o.state == OpState.conflict).length;
     final failed = ops.where((o) => o.state == OpState.failed).length;
     final raw = await _store.getMeta(userId, 'lastSyncedAt');
     return SyncReport(
@@ -172,9 +172,7 @@ class SyncEngine {
       return _OpOutcome.failed;
     }
     await _mark(op.copy(
-        state: OpState.syncing,
-        updatedAt: DateTime.now(),
-        clearError: true));
+        state: OpState.syncing, updatedAt: DateTime.now(), clearError: true));
     try {
       final res = await _submit(op);
       await _mark(op.copy(
@@ -216,11 +214,15 @@ class SyncEngine {
       }
       // Permanent client error — never blindly retry. 403 covers a
       // revoked assignment: block the rest of this site's queue too.
+      // 423 EDIT_WINDOW_EXPIRED: the next-day edit window closed while
+      // the edit sat in the queue — only a Project Manager can change it.
       await _mark(op.copy(
           state: OpState.failed,
           attempts: op.attempts + 1,
           updatedAt: now,
-          lastError: e.message));
+          lastError: e.code == 'EDIT_WINDOW_EXPIRED'
+              ? editWindowExpiredSyncMessage
+              : e.message));
       await _blockFollowers(op, 'Queued behind a failed update.');
       if (e.status == 403) await _failSiteQueue(op);
       return _OpOutcome.failed;
@@ -235,8 +237,8 @@ class SyncEngine {
     for (final f in followers) {
       if (f.state == OpState.pending &&
           f.expectedRevision < confirmedRevision) {
-        await _mark(f.copy(
-            expectedRevision: confirmedRevision, updatedAt: now));
+        await _mark(
+            f.copy(expectedRevision: confirmedRevision, updatedAt: now));
       }
     }
   }
@@ -259,8 +261,8 @@ class SyncEngine {
     final now = DateTime.now();
     for (final f in followers) {
       if (f.state == OpState.pending) {
-        await _mark(f.copy(
-            state: OpState.failed, updatedAt: now, lastError: why));
+        await _mark(
+            f.copy(state: OpState.failed, updatedAt: now, lastError: why));
       }
     }
   }

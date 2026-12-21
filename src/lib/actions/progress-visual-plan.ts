@@ -32,6 +32,7 @@ import {
   audit,
   ActionResult,
 } from "./wrapper";
+import { withProgressPermission } from "./progress-guard";
 
 const RESOURCE = "progressApp";
 const BASE = "/dashboard/progress-app";
@@ -145,7 +146,7 @@ export async function uploadVisualPlan(
   siteId: string,
   formData: FormData
 ): Promise<ActionResult<{ id: string }>> {
-  return withPermission(RESOURCE, "update", async (user) => {
+  return withProgressPermission("update", async (user) => {
     const parsedSiteId = cuid.parse(siteId);
     const meta = visualPlanUploadSchema.parse({
       siteId: parsedSiteId,
@@ -598,7 +599,7 @@ export async function getCloneSiblings(input: {
 export async function deleteVisualPlan(
   planId: string
 ): Promise<ActionResult<{ id: string }>> {
-  return withPermission(RESOURCE, "update", async (user) => {
+  return withProgressPermission("update", async (user) => {
     const parsedId = cuid.parse(planId);
 
     const plan = await prisma.progressVisualPlan.findUnique({
@@ -653,7 +654,7 @@ export async function deleteVisualPlan(
 export async function assignVisualPlan(
   input: AssignVisualPlanInput
 ): Promise<ActionResult<{ id: string }>> {
-  return withPermission(RESOURCE, "update", async (user) => {
+  return withProgressPermission("update", async (user) => {
     const parsed = assignVisualPlanSchema.parse(input);
 
     const siteId = await siteIdOfNode(parsed.targetType, parsed.targetId);
@@ -711,7 +712,7 @@ export async function assignVisualPlan(
 export async function upsertHotspot(
   input: UpsertHotspotInput
 ): Promise<ActionResult<{ id: string }>> {
-  return withPermission(RESOURCE, "update", async (user) => {
+  return withProgressPermission("update", async (user) => {
     const parsed = upsertHotspotSchema.parse(input);
 
     const plan = await prisma.progressVisualPlan.findUnique({
@@ -786,7 +787,7 @@ export async function upsertHotspot(
 export async function deleteHotspot(
   input: DeleteHotspotInput
 ): Promise<ActionResult<{ id: string }>> {
-  return withPermission(RESOURCE, "update", async (user) => {
+  return withProgressPermission("update", async (user) => {
     const parsed = deleteHotspotSchema.parse(input);
 
     const fk = TARGET_FK[parsed.targetType];
@@ -839,7 +840,7 @@ export async function cloneVisualLayoutToSiblings(
     skippedTargets: string[];
   }>
 > {
-  return withPermission(RESOURCE, "update", async (user) => {
+  return withProgressPermission("update", async (user) => {
     const parsed = cloneVisualLayoutSchema.parse(input);
 
     let updatedCount = 0;

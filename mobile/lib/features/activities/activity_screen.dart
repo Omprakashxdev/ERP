@@ -16,6 +16,7 @@ import '../photos/photo_widgets.dart';
 import '../reports/reports_screen.dart' show summaryProvider;
 import '../sites/site_providers.dart';
 import 'activity_providers.dart';
+import 'edit_lock_widgets.dart';
 import 'progress_cache_patch.dart';
 
 /// Route payload for the activity detail screen.
@@ -42,13 +43,11 @@ class ActivityDetailScreen extends ConsumerStatefulWidget {
       _ActivityDetailScreenState();
 }
 
-class _ActivityDetailScreenState
-    extends ConsumerState<ActivityDetailScreen> {
+class _ActivityDetailScreenState extends ConsumerState<ActivityDetailScreen> {
   late ActivityStatus _current = widget.args.activity.status;
   late int _revision = widget.args.activity.revision;
   late ActivityStatus _selected = _current;
-  late List<CheckItem> _checkItems =
-      List.of(widget.args.activity.checkItems);
+  late List<CheckItem> _checkItems = List.of(widget.args.activity.checkItems);
   final Set<String> _toggling = {};
   final _note = TextEditingController();
   String? _eventId;
@@ -91,8 +90,8 @@ class _ActivityDetailScreenState
     final a = widget.args.activity;
     ref.invalidate(
         photosProvider((target: PhotoTarget.activity, targetId: a.id)));
-    ref.invalidate(photoOpsProvider(
-        (target: PhotoTarget.activity, targetId: a.id)));
+    ref.invalidate(
+        photoOpsProvider((target: PhotoTarget.activity, targetId: a.id)));
     ref.invalidate(roomDetailProvider(widget.args.roomId));
     await ref.read(roomDetailProvider(widget.args.roomId).future);
   }
@@ -118,8 +117,7 @@ class _ActivityDetailScreenState
         for (final c in _checkItems)
           c.id == ci.id
               ? c.copy(
-                  isChecked: value,
-                  checkedAt: value ? DateTime.now() : null)
+                  isChecked: value, checkedAt: value ? DateTime.now() : null)
               : c,
       ];
     });
@@ -157,8 +155,8 @@ class _ActivityDetailScreenState
         );
         if (!mounted) return;
         ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-          content: Text(
-              'Saved on device — will sync when you are back online.'),
+          content:
+              Text('Saved on device — will sync when you are back online.'),
           behavior: SnackBarBehavior.floating,
         ));
       } else {
@@ -181,8 +179,7 @@ class _ActivityDetailScreenState
       _saving = true;
       _conflict = null;
     });
-    final eventId = _eventId ??=
-        ref.read(activityUpdaterProvider).newEventId();
+    final eventId = _eventId ??= ref.read(activityUpdaterProvider).newEventId();
     final previousStatus = _current;
     try {
       final res = await ref.read(activityUpdaterProvider).updateStatus(
@@ -208,8 +205,7 @@ class _ActivityDetailScreenState
         ref.read,
         roomId: widget.args.roomId,
         activityId: widget.args.activity.id,
-        previous:
-            res.alreadyApplied ? res.status : previousStatus,
+        previous: res.alreadyApplied ? res.status : previousStatus,
         next: res.status,
         context_: widget.args.context_,
         roomProgress: res.roomProgress,
@@ -255,8 +251,8 @@ class _ActivityDetailScreenState
           _note.clear();
         });
         ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-          content: Text(
-              'Saved on device — will sync when you are back online.'),
+          content:
+              Text('Saved on device — will sync when you are back online.'),
           behavior: SnackBarBehavior.floating,
         ));
         return;
@@ -295,7 +291,7 @@ class _ActivityDetailScreenState
   Widget build(BuildContext context) {
     final a = widget.args.activity;
     final ctx = widget.args.context_;
-    final canEdit = widget.args.canUpdate;
+    final canUpdateSite = widget.args.canUpdate;
     final dirty = _selected != _current || _note.text.trim().isNotEmpty;
     final ops =
         ref.watch(activityOpsProvider(a.id)).valueOrNull ?? const <PendingOp>[];
@@ -304,10 +300,13 @@ class _ActivityDetailScreenState
     // status without clobbering an in-progress local selection.
     final freshRoom =
         ref.watch(roomDetailProvider(widget.args.roomId)).valueOrNull;
+    // Next-day edit lock from the freshest snapshot — a locked item keeps
+    // status and QA checks read-only instead of failing on submit.
+    final live =
+        freshRoom?.activities.where((x) => x.id == a.id).firstOrNull ?? a;
+    final canEdit = canUpdateSite && !live.isLockedForUser;
     if (freshRoom != null) {
-      final fresh = freshRoom.activities
-          .where((x) => x.id == a.id)
-          .firstOrNull;
+      final fresh = freshRoom.activities.where((x) => x.id == a.id).firstOrNull;
       if (fresh != null && fresh.revision != _revision) {
         final keep = _selected == _current; // picker untouched
         WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -335,227 +334,227 @@ class _ActivityDetailScreenState
       }
     }
     final pendingOps = ops
-        .where((o) =>
-            o.state == OpState.pending || o.state == OpState.syncing)
+        .where((o) => o.state == OpState.pending || o.state == OpState.syncing)
         .toList();
-    final conflictOps =
-        ops.where((o) => o.state == OpState.conflict).toList();
-    final failedOps =
-        ops.where((o) => o.state == OpState.failed).toList();
+    final conflictOps = ops.where((o) => o.state == OpState.conflict).toList();
+    final failedOps = ops.where((o) => o.state == OpState.failed).toList();
     return Scaffold(
       appBar: AppBar(
         leading: const BackButton(),
         title: Text(a.name,
             overflow: TextOverflow.ellipsis,
-            style:
-                const TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
+            style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
       ),
       body: RefreshIndicator(
         onRefresh: _refresh,
         child: ListView(
-        padding: const EdgeInsets.all(16),
-        children: [
-          const OfflineBanner(),
-          if (ctx.crumbs.isNotEmpty)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 12),
-              child: HierarchyCrumbs(context_: ctx, current: a.name),
-            ),
-          AppCard(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    Expanded(
-                      child: Text(a.name,
-                          style: const TextStyle(
-                              fontSize: 17,
-                              fontWeight: FontWeight.w800,
-                              color: AppColors.ink)),
-                    ),
-                    StatusChip.activity(_current),
-                  ],
-                ),
-                if ((a.description ?? '').isNotEmpty)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 6),
-                    child: Text(a.description!,
-                        style: const TextStyle(
-                            fontSize: 13, color: AppColors.muted)),
-                  ),
-                if (a.quantityLabel != null)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 8),
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: 10, vertical: 4),
-                      decoration: BoxDecoration(
-                        color: AppColors.card,
-                        borderRadius: BorderRadius.circular(8),
-                        border: Border.all(color: AppColors.hairline),
+          padding: const EdgeInsets.all(16),
+          children: [
+            const OfflineBanner(),
+            if (ctx.crumbs.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 12),
+                child: HierarchyCrumbs(context_: ctx, current: a.name),
+              ),
+            AppCard(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(a.name,
+                            style: const TextStyle(
+                                fontSize: 17,
+                                fontWeight: FontWeight.w800,
+                                color: AppColors.ink)),
                       ),
-                      child: Text('Planned: ${a.quantityLabel}',
+                      StatusChip.activity(_current),
+                    ],
+                  ),
+                  if (canEdit)
+                    EditLockNote(activity: live, canUpdate: canUpdateSite),
+                  if ((a.description ?? '').isNotEmpty)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 6),
+                      child: Text(a.description!,
                           style: const TextStyle(
-                              fontSize: 12.5,
-                              fontWeight: FontWeight.w700,
-                              color: AppColors.ink)),
+                              fontSize: 13, color: AppColors.muted)),
                     ),
-                  ),
-                if (a.startDate != null || a.endDate != null)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 6),
-                    child: Text(
-                      [
-                        if (a.startDate != null)
-                          'Started ${_day(a.startDate!)}',
-                        if (a.endDate != null)
-                          'Completed ${_day(a.endDate!)}',
-                      ].join('  ·  '),
-                      style: const TextStyle(
-                          fontSize: 12, color: AppColors.muted),
+                  if (a.quantityLabel != null)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 8),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 10, vertical: 4),
+                        decoration: BoxDecoration(
+                          color: AppColors.card,
+                          borderRadius: BorderRadius.circular(8),
+                          border: Border.all(color: AppColors.hairline),
+                        ),
+                        child: Text('Planned: ${a.quantityLabel}',
+                            style: const TextStyle(
+                                fontSize: 12.5,
+                                fontWeight: FontWeight.w700,
+                                color: AppColors.ink)),
+                      ),
                     ),
-                  ),
-                if (a.updatedAt != null)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 6),
-                    child: Text('Last updated ${_ago(a.updatedAt!)}',
+                  if (a.startDate != null || a.endDate != null)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 6),
+                      child: Text(
+                        [
+                          if (a.startDate != null)
+                            'Started ${_day(a.startDate!)}',
+                          if (a.endDate != null)
+                            'Completed ${_day(a.endDate!)}',
+                        ].join('  ·  '),
                         style: const TextStyle(
-                            fontSize: 11, color: AppColors.faint)),
+                            fontSize: 12, color: AppColors.muted),
+                      ),
+                    ),
+                  if (a.updatedAt != null)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 6),
+                      child: Text('Last updated ${_ago(a.updatedAt!)}',
+                          style: const TextStyle(
+                              fontSize: 11, color: AppColors.faint)),
+                    ),
+                  if (pendingOps.isNotEmpty)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 10),
+                      child: Wrap(
+                        spacing: 8,
+                        runSpacing: 6,
+                        children: [
+                          for (final o in pendingOps) PendingSyncChip(op: o),
+                        ],
+                      ),
+                    ),
+                ],
+              ),
+            ),
+            for (final o in conflictOps)
+              Padding(
+                padding: const EdgeInsets.only(top: 12),
+                child: ConflictCard(op: o),
+              ),
+            for (final o in failedOps)
+              Padding(
+                padding: const EdgeInsets.only(top: 12),
+                child: _FailedOpCard(op: o),
+              ),
+            if (_checkItems.isNotEmpty) ...[
+              const SizedBox(height: 20),
+              _CheckItemSection(
+                items: _checkItems,
+                status: _current,
+                canUpdate: canEdit,
+                toggling: _toggling,
+                pendingOps: ops
+                    .where((o) =>
+                        o.opType == OpType.checkItem &&
+                        o.state != OpState.synced)
+                    .toList(),
+                onToggle: _toggleCheck,
+              ),
+            ],
+            const SizedBox(height: 20),
+            if (canEdit) ...[
+              const Text('Update status',
+                  style: TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w800,
+                      color: AppColors.ink)),
+              const SizedBox(height: 10),
+              for (final s in const [
+                ActivityStatus.notStarted,
+                ActivityStatus.inProgress,
+                ActivityStatus.completed,
+                ActivityStatus.onHold,
+              ])
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: _StatusOption(
+                    status: s,
+                    selected: _selected == s,
+                    onTap: _saving ? null : () => _pick(s),
                   ),
-                if (pendingOps.isNotEmpty)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 10),
-                    child: Wrap(
-                      spacing: 8,
-                      runSpacing: 6,
+                ),
+              const SizedBox(height: 6),
+              TextField(
+                controller: _note,
+                enabled: !_saving,
+                maxLines: 3,
+                minLines: 2,
+                maxLength: 500,
+                onChanged: (_) => setState(() {}),
+                decoration: const InputDecoration(
+                  hintText: 'Progress note (optional)',
+                  alignLabelWithHint: true,
+                ),
+              ),
+              if (_conflict != null)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 10),
+                  child: AppCard(
+                    padding: const EdgeInsets.all(12),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        for (final o in pendingOps)
-                          PendingSyncChip(op: o),
+                        const Icon(Icons.warning_amber_rounded,
+                            color: AppColors.amberText, size: 20),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Text(_conflict!,
+                              style: const TextStyle(
+                                  fontSize: 13, color: AppColors.ink)),
+                        ),
                       ],
                     ),
                   ),
-              ],
+                ),
+              PrimaryButton(
+                label: 'Save Progress',
+                icon: Icons.check,
+                loading: _saving,
+                onPressed: dirty ? _save : null,
+              ),
+            ] else if (canUpdateSite)
+              EditLockNote(activity: live, canUpdate: true, detailed: true)
+            else
+              const AppCard(
+                child: Row(
+                  children: [
+                    Icon(Icons.visibility_outlined,
+                        color: AppColors.faint, size: 18),
+                    SizedBox(width: 10),
+                    Expanded(
+                      child: Text(
+                        'You have view-only access to this site.',
+                        style: TextStyle(fontSize: 13, color: AppColors.muted),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            PhotoSection(
+              target: PhotoTarget.activity,
+              targetId: a.id,
+              // Photo evidence is never locked — only Clients can't upload.
+              canUpdate: canUpdateSite,
             ),
-          ),
-          for (final o in conflictOps)
-            Padding(
-              padding: const EdgeInsets.only(top: 12),
-              child: ConflictCard(op: o),
-            ),
-          for (final o in failedOps)
-            Padding(
-              padding: const EdgeInsets.only(top: 12),
-              child: _FailedOpCard(op: o),
-            ),
-          if (_checkItems.isNotEmpty) ...[
             const SizedBox(height: 20),
-            _CheckItemSection(
-              items: _checkItems,
-              status: _current,
-              canUpdate: canEdit,
-              toggling: _toggling,
-              pendingOps: ops
-                  .where((o) =>
-                      o.opType == OpType.checkItem &&
-                      o.state != OpState.synced)
-                  .toList(),
-              onToggle: _toggleCheck,
-            ),
-          ],
-          const SizedBox(height: 20),
-          if (canEdit) ...[
-            const Text('Update status',
+            const Text('History',
                 style: TextStyle(
                     fontSize: 15,
                     fontWeight: FontWeight.w800,
                     color: AppColors.ink)),
             const SizedBox(height: 10),
-            for (final s in const [
-              ActivityStatus.notStarted,
-              ActivityStatus.inProgress,
-              ActivityStatus.completed,
-              ActivityStatus.onHold,
-            ])
-              Padding(
-                padding: const EdgeInsets.only(bottom: 8),
-                child: _StatusOption(
-                  status: s,
-                  selected: _selected == s,
-                  onTap: _saving ? null : () => _pick(s),
-                ),
-              ),
-            const SizedBox(height: 6),
-            TextField(
-              controller: _note,
-              enabled: !_saving,
-              maxLines: 3,
-              minLines: 2,
-              maxLength: 500,
-              onChanged: (_) => setState(() {}),
-              decoration: const InputDecoration(
-                hintText: 'Progress note (optional)',
-                alignLabelWithHint: true,
-              ),
-            ),
-            if (_conflict != null)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 10),
-                child: AppCard(
-                  padding: const EdgeInsets.all(12),
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const Icon(Icons.warning_amber_rounded,
-                          color: AppColors.amberText, size: 20),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: Text(_conflict!,
-                            style: const TextStyle(
-                                fontSize: 13, color: AppColors.ink)),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            PrimaryButton(
-              label: 'Save Progress',
-              icon: Icons.check,
-              loading: _saving,
-              onPressed: dirty ? _save : null,
-            ),
-          ] else
-            const AppCard(
-              child: Row(
-                children: [
-                  Icon(Icons.visibility_outlined,
-                      color: AppColors.faint, size: 18),
-                  SizedBox(width: 10),
-                  Expanded(
-                    child: Text(
-                      'You have view-only access to this site.',
-                      style: TextStyle(fontSize: 13, color: AppColors.muted),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          PhotoSection(
-            target: PhotoTarget.activity,
-            targetId: a.id,
-            canUpdate: canEdit,
-          ),
-          const SizedBox(height: 20),
-          const Text('History',
-              style: TextStyle(
-                  fontSize: 15,
-                  fontWeight: FontWeight.w800,
-                  color: AppColors.ink)),
-          const SizedBox(height: 10),
-          _HistoryList(activityId: a.id),
-          const SizedBox(height: 24),
-        ],
-      ),
+            _HistoryList(activityId: a.id),
+            const SizedBox(height: 24),
+          ],
+        ),
       ),
     );
   }
@@ -579,9 +578,7 @@ class _StatusOption extends StatelessWidget {
         borderRadius: BorderRadius.circular(14),
         onTap: onTap,
         child: AnimatedContainer(
-          duration: AppMotion.reduced(context)
-              ? Duration.zero
-              : AppMotion.fast,
+          duration: AppMotion.reduced(context) ? Duration.zero : AppMotion.fast,
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
           decoration: BoxDecoration(
             color: selected ? t.bg : AppColors.card,
@@ -602,14 +599,11 @@ class _StatusOption extends StatelessWidget {
                         color: selected ? t.fg : AppColors.ink)),
               ),
               AnimatedSwitcher(
-                duration: AppMotion.reduced(context)
-                    ? Duration.zero
-                    : AppMotion.fast,
+                duration:
+                    AppMotion.reduced(context) ? Duration.zero : AppMotion.fast,
                 child: selected
                     ? Icon(Icons.check_circle,
-                        key: const ValueKey('on'),
-                        size: 18,
-                        color: t.solid)
+                        key: const ValueKey('on'), size: 18, color: t.solid)
                     : const SizedBox(
                         key: ValueKey('off'), width: 18, height: 18),
               ),
@@ -722,14 +716,12 @@ class _FailedOpCard extends ConsumerWidget {
             Padding(
               padding: const EdgeInsets.only(top: 4),
               child: Text(op.lastError!,
-                  style: const TextStyle(
-                      fontSize: 12, color: AppColors.muted)),
+                  style: const TextStyle(fontSize: 12, color: AppColors.muted)),
             ),
           Align(
             alignment: Alignment.centerRight,
             child: TextButton(
-              onPressed: () =>
-                  ref.read(syncServiceProvider).discard(op),
+              onPressed: () => ref.read(syncServiceProvider).discard(op),
               child: const Text('Discard'),
             ),
           ),
@@ -751,8 +743,18 @@ String _ago(DateTime t) {
 String _day(DateTime t) {
   final l = t.toLocal();
   const months = [
-    'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
-    'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
+    'Jan',
+    'Feb',
+    'Mar',
+    'Apr',
+    'May',
+    'Jun',
+    'Jul',
+    'Aug',
+    'Sep',
+    'Oct',
+    'Nov',
+    'Dec',
   ];
   return '${l.day} ${months[l.month - 1]}';
 }
@@ -782,8 +784,7 @@ class _CheckItemSection extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final done = items.where((c) => c.isChecked).length;
-    final interactive =
-        canUpdate && status != ActivityStatus.notStarted;
+    final interactive = canUpdate && status != ActivityStatus.notStarted;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -809,8 +810,7 @@ class _CheckItemSection extends StatelessWidget {
           child: Column(
             children: [
               for (var i = 0; i < items.length; i++) ...[
-                if (i > 0)
-                  const Divider(height: 1, color: AppColors.hairline),
+                if (i > 0) const Divider(height: 1, color: AppColors.hairline),
                 _CheckItemRow(
                   item: items[i],
                   enabled: interactive && !toggling.contains(items[i].id),
@@ -870,9 +870,8 @@ class _CheckItemRow extends StatelessWidget {
                       style: TextStyle(
                           fontSize: 14.5,
                           fontWeight: FontWeight.w600,
-                          color: item.isChecked
-                              ? AppColors.muted
-                              : AppColors.ink,
+                          color:
+                              item.isChecked ? AppColors.muted : AppColors.ink,
                           decoration: item.isChecked
                               ? TextDecoration.lineThrough
                               : null)),

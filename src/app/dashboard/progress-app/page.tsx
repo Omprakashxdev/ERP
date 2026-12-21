@@ -2,6 +2,7 @@ import { redirect } from "next/navigation";
 import { ProgressSiteStatus } from "@prisma/client";
 import { auth } from "@/lib/auth";
 import { hasPermissionWithOverrides } from "@/lib/authz";
+import { isProgressClientViewer } from "@/lib/progress-access";
 import {
   getProgressSites,
   getProgressAppProjects,
@@ -13,6 +14,12 @@ import { Building2, FileSpreadsheet } from "lucide-react";
 import { ModuleHeader } from "@/components/module-header";
 import { SiteFilters } from "./site-filters";
 import { SitesTable } from "./sites-table";
+import {
+  SERVICE_TYPES,
+  WORK_TYPES,
+  type ServiceType,
+  type WorkType,
+} from "@/lib/progress-site-meta";
 
 export const metadata = {
   title: "Progress App — SAEC ERP",
@@ -22,6 +29,8 @@ interface ProgressAppPageProps {
   searchParams: Promise<{
     search?: string;
     status?: string;
+    workType?: string;
+    serviceType?: string;
     page?: string;
   }>;
 }
@@ -52,7 +61,10 @@ export default async function ProgressAppPage({
     redirect("/dashboard");
   }
 
-  const canManage = await hasPermissionWithOverrides(session.user.role, "progressApp", "create", session.user.id);
+  // Client View-Only users never see edit / create / upload controls.
+  const canManage =
+    !(await isProgressClientViewer(session.user)) &&
+    (await hasPermissionWithOverrides(session.user.role, "progressApp", "create", session.user.id));
 
   const params = await searchParams;
   const page = Math.max(1, Number(params.page ?? "1"));
@@ -61,6 +73,12 @@ export default async function ProgressAppPage({
   const filter: ProgressSiteFilterInput = {
     search: params.search,
     status: parseStatus(params.status),
+    workType: (WORK_TYPES as readonly string[]).includes(params.workType ?? "")
+      ? (params.workType as WorkType)
+      : undefined,
+    serviceType: (SERVICE_TYPES as readonly string[]).includes(params.serviceType ?? "")
+      ? (params.serviceType as ServiceType)
+      : undefined,
   };
 
   const [sitesResult, projectsResult] = await Promise.all([

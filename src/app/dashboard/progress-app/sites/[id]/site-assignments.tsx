@@ -28,9 +28,22 @@ import {
   setSiteAssignmentActive,
   updateSiteAssignmentScope,
 } from "@/lib/actions/progress-assignments";
+import {
+  ACCESS_ROLES,
+  ACCESS_ROLE_LABELS,
+  normalizeAccessRole,
+  type AccessRole,
+} from "@/lib/progress-edit-lock";
+
+const ROLE_HELP: Record<AccessRole, string> = {
+  PROJECT_MANAGER: "Full edit. Can correct any entry at any time.",
+  SITE_ENGINEER: "Updates field progress. Entries can be corrected until 11:59 PM the next day.",
+  CLIENT: "View only. Sees plans, progress and photos — cannot change anything.",
+};
 
 interface AssignmentRow {
   id: string;
+  accessRole: string;
   canView: boolean;
   canUpdate: boolean;
   isActive: boolean;
@@ -79,8 +92,7 @@ export function SiteAssignments({
   const [open, setOpen] = useState(false);
   const [showHistory, setShowHistory] = useState(false);
   const [userId, setUserId] = useState<string | null>(null);
-  const [canView, setCanView] = useState(true);
-  const [canUpdate, setCanUpdate] = useState(false);
+  const [role, setRole] = useState<AccessRole>("SITE_ENGINEER");
   const [confirmRevoke, setConfirmRevoke] = useState<AssignmentRow | null>(null);
 
   const assignedIds = new Set(assignments.map((a) => a.user.id));
@@ -92,15 +104,15 @@ export function SiteAssignments({
       const res = await assignSiteStaff({
         siteId,
         userId,
-        canView: canUpdate ? true : canView,
-        canUpdate,
+        canView: true,
+        canUpdate: role !== "CLIENT",
+        accessRole: role,
       });
       if (res.success) {
         toast.success("Staff assigned to site.");
         setOpen(false);
         setUserId(null);
-        setCanView(true);
-        setCanUpdate(false);
+        setRole("SITE_ENGINEER");
         router.refresh();
       } else {
         toast.error(res.error ?? "Assignment failed.");
@@ -117,9 +129,27 @@ export function SiteAssignments({
       const res = await updateSiteAssignmentScope({
         assignmentId: row.id,
         ...next,
+        accessRole: normalizeAccessRole(row.accessRole),
       });
       if (res.success) {
         toast.success("Permissions updated.");
+        router.refresh();
+      } else {
+        toast.error(res.error ?? "Update failed.");
+      }
+    });
+  };
+
+  const changeRole = (row: AssignmentRow, next: AccessRole) => {
+    startTransition(async () => {
+      const res = await updateSiteAssignmentScope({
+        assignmentId: row.id,
+        canView: true,
+        canUpdate: next !== "CLIENT",
+        accessRole: next,
+      });
+      if (res.success) {
+        toast.success(`Role changed to ${ACCESS_ROLE_LABELS[next]}.`);
         router.refresh();
       } else {
         toast.error(res.error ?? "Update failed.");
@@ -188,7 +218,7 @@ export function SiteAssignments({
               <thead>
                 <tr className="border-b border-zinc-100 text-left text-zinc-500">
                   <th className="px-3 py-2 font-semibold">Staff</th>
-                  <th className="px-3 py-2 font-semibold">Role</th>
+                  <th className="px-3 py-2 font-semibold">Site role</th>
                   <th className="px-3 py-2 font-semibold text-center">
                     Can view
                   </th>
@@ -214,9 +244,31 @@ export function SiteAssignments({
                       <div className="font-medium text-zinc-900">
                         {a.user.name ?? a.user.email}
                       </div>
-                      <div className="text-zinc-500">{a.user.email}</div>
+                      <div className="text-zinc-500">
+                        {a.user.email} · ERP {a.user.role}
+                      </div>
                     </td>
-                    <td className="px-3 py-2 text-zinc-600">{a.user.role}</td>
+                    <td className="px-3 py-2">
+                      {canManage && a.isActive ? (
+                        <select
+                          value={normalizeAccessRole(a.accessRole)}
+                          disabled={pending}
+                          onChange={(e) => changeRole(a, e.target.value as AccessRole)}
+                          aria-label={`Site role for ${a.user.email}`}
+                          className="h-9 rounded-md border border-zinc-300 bg-white px-2 text-sm font-medium text-zinc-900"
+                        >
+                          {ACCESS_ROLES.map((r) => (
+                            <option key={r} value={r}>
+                              {ACCESS_ROLE_LABELS[r]}
+                            </option>
+                          ))}
+                        </select>
+                      ) : (
+                        <span className="text-sm font-medium text-zinc-800">
+                          {ACCESS_ROLE_LABELS[normalizeAccessRole(a.accessRole)]}
+                        </span>
+                      )}
+                    </td>
                     <td className="px-3 py-2 text-center">
                       <input
                         type="checkbox"
@@ -231,7 +283,12 @@ export function SiteAssignments({
                       <input
                         type="checkbox"
                         checked={a.canUpdate}
-                        disabled={!canManage || !a.isActive || pending}
+                        disabled={
+                          !canManage ||
+                          !a.isActive ||
+                          pending ||
+                          normalizeAccessRole(a.accessRole) === "CLIENT"
+                        }
                         onChange={() => toggleScope(a, "canUpdate")}
                         aria-label={`Update permission for ${a.user.email}`}
                         className="h-4 w-4 rounded border-zinc-300 text-zinc-900 focus:ring-zinc-900"
@@ -367,27 +424,32 @@ export function SiteAssignments({
                 </SelectContent>
               </Select>
             </div>
-            <div className="flex items-center gap-6">
-              <label className="flex items-center gap-2 text-sm">
-                <input
-                  type="checkbox"
-                  checked={canUpdate ? true : canView}
-                  disabled={canUpdate}
-                  onChange={(e) => setCanView(e.target.checked)}
-                  className="h-4 w-4 rounded border-zinc-300 text-zinc-900 focus:ring-zinc-900"
-                />
-                Can view site
-              </label>
-              <label className="flex items-center gap-2 text-sm">
-                <input
-                  type="checkbox"
-                  checked={canUpdate}
-                  onChange={(e) => setCanUpdate(e.target.checked)}
-                  className="h-4 w-4 rounded border-zinc-300 text-zinc-900 focus:ring-zinc-900"
-                />
-                Can update progress
-              </label>
-            </div>
+            <fieldset className="space-y-2">
+              <legend className="mb-1.5 text-sm font-medium text-zinc-900">Site role</legend>
+              {ACCESS_ROLES.map((r) => (
+                <label
+                  key={r}
+                  className={`flex cursor-pointer items-start gap-3 rounded-lg border px-3 py-2.5 ${
+                    role === r ? "border-zinc-900 bg-zinc-50" : "border-zinc-200"
+                  }`}
+                >
+                  <input
+                    type="radio"
+                    name="assign-role"
+                    value={r}
+                    checked={role === r}
+                    onChange={() => setRole(r)}
+                    className="mt-1 h-4 w-4"
+                  />
+                  <span>
+                    <span className="block text-[15px] font-semibold text-zinc-900">
+                      {ACCESS_ROLE_LABELS[r]}
+                    </span>
+                    <span className="block text-[13px] text-zinc-600">{ROLE_HELP[r]}</span>
+                  </span>
+                </label>
+              ))}
+            </fieldset>
           </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => setOpen(false)}>

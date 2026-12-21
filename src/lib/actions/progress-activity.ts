@@ -21,6 +21,9 @@ import { cuid } from "@/lib/schemas/shared";
 import { rollupRooms, rollupByKey, ScopedRoom } from "@/lib/progress-rollup";
 import { roomsInScope } from "@/lib/progress-scopes";
 import { applyActivityStatusTransition } from "@/lib/progress-transition";
+import { webLockActor } from "@/lib/progress-access";
+import { computeEditLock } from "@/lib/progress-edit-lock";
+import { siteIdOf } from "@/lib/mobile/api";
 import { defaultCheckTitles } from "@/lib/progress-checkitems";
 import {
   withPermission,
@@ -29,6 +32,7 @@ import {
   sanitizeForAudit,
   ActionResult,
 } from "./wrapper";
+import { withProgressPermission } from "./progress-guard";
 
 const RESOURCE = "progressApp";
 const BASE = "/dashboard/progress-app";
@@ -105,7 +109,7 @@ export async function getProgressTemplateById(
 export async function createProgressTemplate(
   input: ProgressTemplateCreateInput
 ): Promise<ActionResult<{ id: string }>> {
-  return withPermission(RESOURCE, "create", async (user) => {
+  return withProgressPermission("create", async (user) => {
     const parsed = progressTemplateCreateSchema.parse(input);
     await checkRateLimit(user.id);
 
@@ -125,7 +129,7 @@ export async function createProgressTemplate(
 export async function updateProgressTemplate(
   input: ProgressTemplateUpdateInput
 ): Promise<ActionResult<{ id: string }>> {
-  return withPermission(RESOURCE, "update", async (user) => {
+  return withProgressPermission("update", async (user) => {
     const parsed = progressTemplateUpdateSchema.parse(input);
     const { id, ...data } = parsed;
     await checkRateLimit(user.id);
@@ -151,7 +155,7 @@ export async function setProgressTemplateActive(
   id: string,
   isActive: boolean
 ): Promise<ActionResult<{ id: string }>> {
-  return withPermission(RESOURCE, "update", async (user) => {
+  return withProgressPermission("update", async (user) => {
     const parsedId = cuid.parse(id);
     if (typeof isActive !== "boolean") {
       throw new Error("isActive must be a boolean.");
@@ -197,7 +201,7 @@ async function bumpTemplateVersion(
 export async function createProgressTemplateItem(
   input: ProgressTemplateItemCreateInput
 ): Promise<ActionResult<{ id: string }>> {
-  return withPermission(RESOURCE, "update", async (user) => {
+  return withProgressPermission("update", async (user) => {
     const parsed = progressTemplateItemCreateSchema.parse(input);
     await checkRateLimit(user.id);
 
@@ -246,7 +250,7 @@ export async function createProgressTemplateItem(
 export async function updateProgressTemplateItem(
   input: ProgressTemplateItemUpdateInput
 ): Promise<ActionResult<{ id: string }>> {
-  return withPermission(RESOURCE, "update", async (user) => {
+  return withProgressPermission("update", async (user) => {
     const parsed = progressTemplateItemUpdateSchema.parse(input);
     const { id, ...data } = parsed;
     await checkRateLimit(user.id);
@@ -289,7 +293,7 @@ export async function setProgressTemplateItemActive(
   id: string,
   isActive: boolean
 ): Promise<ActionResult<{ id: string }>> {
-  return withPermission(RESOURCE, "update", async (user) => {
+  return withProgressPermission("update", async (user) => {
     const parsedId = cuid.parse(id);
     if (typeof isActive !== "boolean") {
       throw new Error("isActive must be a boolean.");
@@ -327,7 +331,7 @@ export async function moveProgressTemplateItem(
   id: string,
   direction: "up" | "down"
 ): Promise<ActionResult<{ id: string }>> {
-  return withPermission(RESOURCE, "update", async (user) => {
+  return withProgressPermission("update", async (user) => {
     const parsedId = cuid.parse(id);
     if (direction !== "up" && direction !== "down") {
       throw new Error("direction must be up or down.");
@@ -384,7 +388,7 @@ export async function moveProgressTemplateItem(
 export async function assignRoomChecklist(
   input: ProgressChecklistAssignInput
 ): Promise<ActionResult<{ id: string }>> {
-  return withPermission(RESOURCE, "create", async (user) => {
+  return withProgressPermission("create", async (user) => {
     const parsed = progressChecklistAssignSchema.parse(input);
     await checkRateLimit(user.id);
 
@@ -580,8 +584,8 @@ export async function getChecklistAssignmentPreview(
 export async function getProgressRoomById(
   id: string
 ): Promise<ActionResult<unknown | null>> {
-  return withPermission(RESOURCE, "read", async () => {
-    return prisma.progressRoom.findUnique({
+  return withPermission(RESOURCE, "read", async (user) => {
+    const room = await prisma.progressRoom.findUnique({
       where: { id },
       include: {
         flat: {
@@ -628,6 +632,8 @@ export async function getProgressRoomById(
                 startDate: true,
                 endDate: true,
                 updatedAt: true,
+                editWindowAnchorAt: true,
+                lastFieldUpdatedAt: true,
                 checkItems: {
                   orderBy: { sortOrder: "asc" },
                   select: {
@@ -647,6 +653,21 @@ export async function getProgressRoomById(
         },
       },
     });
+    if (!room) return null;
+    // Next-day edit lock, computed for the viewing user (same rule as the
+    // mobile API) so the checklist shows who can still change what.
+    const actor = await webLockActor(user, room.flat.floor.wing.site.id);
+    const now = new Date();
+    return {
+      ...room,
+      checklists: room.checklists.map((cl) => ({
+        ...cl,
+        activities: cl.activities.map((a) => {
+          const { isLockedForUser, editableUntil, lockReason } = computeEditLock(a, actor, now);
+          return { ...a, isLockedForUser, editableUntil, lockReason };
+        }),
+      })),
+    };
   });
 }
 
@@ -708,11 +729,18 @@ export interface TransitionResult {
 export async function transitionRoomActivityStatus(
   input: ProgressActivityTransitionInput
 ): Promise<ActionResult<TransitionResult>> {
-  return withPermission(RESOURCE, "update", async (user) => {
+  return withProgressPermission("update", async (user) => {
     const parsed = progressActivityTransitionSchema.parse(input);
     await checkRateLimit(user.id);
 
-    const result = await applyActivityStatusTransition(user.id, parsed);
+    const siteId = await siteIdOf("activity", parsed.roomActivityId);
+    if (!siteId) throw new Error("Activity not found.");
+    // Field staff on the web follow the same next-day edit lock as mobile.
+    const result = await applyActivityStatusTransition(
+      user.id,
+      parsed,
+      await webLockActor(user, siteId)
+    );
 
     await audit(user.id, "status-change", "ProgressRoomActivity", result.id, {
       status: parsed.status,

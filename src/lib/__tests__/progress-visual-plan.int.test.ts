@@ -23,7 +23,7 @@ vi.mock("../actions/wrapper", () => ({
   withPermission: async (
     _r: string,
     action: string,
-    fn: (u: { id: string }) => unknown
+    fn: (u: { id: string; role: string }) => unknown
   ) => {
     if (action !== "read" && currentRole !== "ADMIN") {
       return {
@@ -32,7 +32,7 @@ vi.mock("../actions/wrapper", () => ({
       };
     }
     try {
-      return { success: true, data: await fn({ id: currentUserId }) };
+      return { success: true, data: await fn({ id: currentUserId, role: currentRole }) };
     } catch (e) {
       return { success: false, error: (e as Error).message };
     }

@@ -142,6 +142,9 @@ class AssignedSite {
     this.coverUrl,
     required this.canUpdate,
     required this.progress,
+    this.accessRole = 'SITE_ENGINEER',
+    this.workTypeLabel,
+    this.serviceTypeLabel,
   });
 
   final String id;
@@ -158,6 +161,16 @@ class AssignedSite {
   final bool canUpdate;
   final SiteProgress progress;
 
+  /// PROJECT_MANAGER | SITE_ENGINEER | CLIENT — CLIENT is always
+  /// view-only (canUpdate is forced false by the server).
+  final String accessRole;
+
+  /// "Building (BLD)" / "Road" … and "PMC (DPR + Supervision)" …
+  final String? workTypeLabel;
+  final String? serviceTypeLabel;
+
+  bool get isViewOnly => !canUpdate;
+
   String get locationLabel =>
       [city, state].where((p) => p != null && p.isNotEmpty).join(', ');
 
@@ -172,6 +185,9 @@ class AssignedSite {
         coverUrl: j['coverUrl'] as String?,
         canUpdate: j['canUpdate'] as bool? ?? false,
         progress: SiteProgress.fromJson(j['progress'] as Map<String, dynamic>?),
+        accessRole: j['accessRole'] as String? ?? 'SITE_ENGINEER',
+        workTypeLabel: j['workTypeLabel'] as String?,
+        serviceTypeLabel: j['serviceTypeLabel'] as String?,
       );
 }
 
@@ -190,6 +206,8 @@ class SiteDetail {
     required this.wingsCount,
     required this.progress,
     this.visualPlan,
+    this.workTypeLabel,
+    this.serviceTypeLabel,
   });
 
   final String id;
@@ -209,6 +227,10 @@ class SiteDetail {
   /// maps this site.
   final VisualPlanModel? visualPlan;
 
+  /// FLOW.xlsx classification labels (null on older servers).
+  final String? workTypeLabel;
+  final String? serviceTypeLabel;
+
   factory SiteDetail.fromJson(Map<String, dynamic> j, SiteProgress p) =>
       SiteDetail(
         id: j['id'] as String,
@@ -224,6 +246,8 @@ class SiteDetail {
         wingsCount: (j['wingsCount'] as num?)?.toInt() ?? 0,
         progress: p,
         visualPlan: visualPlanFrom(j['visualPlan']),
+        workTypeLabel: j['workTypeLabel'] as String?,
+        serviceTypeLabel: j['serviceTypeLabel'] as String?,
       );
 }
 
@@ -478,6 +502,9 @@ class RoomActivity {
     this.startDate,
     this.endDate,
     this.checkItems = const [],
+    this.isLockedForUser = false,
+    this.editableUntil,
+    this.lockReason,
   });
 
   final String id;
@@ -495,6 +522,15 @@ class RoomActivity {
 
   /// Item-level QA sub-checklist (may be empty).
   final List<CheckItem> checkItems;
+
+  /// Next-day edit lock, computed by the server for THIS user. When
+  /// locked, status and QA checks are read-only (a PM must change them).
+  final bool isLockedForUser;
+
+  /// Site Engineer deadline (11:59 PM IST the day after completion /
+  /// hold) — null when no deadline applies.
+  final DateTime? editableUntil;
+  final String? lockReason;
 
   int get checkedCount => checkItems.where((c) => c.isChecked).length;
 
@@ -526,7 +562,51 @@ class RoomActivity {
         checkItems: ((j['checkItems'] as List?) ?? const [])
             .map((e) => CheckItem.fromJson(e as Map<String, dynamic>))
             .toList(),
+        isLockedForUser: j['isLockedForUser'] as bool? ?? false,
+        editableUntil: j['editableUntil'] == null
+            ? null
+            : DateTime.tryParse(j['editableUntil'] as String),
+        lockReason: j['lockReason'] as String?,
       );
+}
+
+/// Sync Center wording when a queued edit reached the server after the
+/// Site Engineer's next-day edit window closed (HTTP 423).
+const editWindowExpiredSyncMessage =
+    'Locked past next-day deadline — ask Project Manager';
+
+/// "Editable until Today 11:59 PM" / "Tomorrow 11:59 PM" / "23 Dec,
+/// 11:59 PM" — days counted in IST, matching the server's lock rule.
+String editableUntilLabel(DateTime until, {DateTime? now}) {
+  const ist = Duration(hours: 5, minutes: 30);
+  final u = until.toUtc().add(ist);
+  final n = (now ?? DateTime.now()).toUtc().add(ist);
+  final days = DateTime.utc(u.year, u.month, u.day)
+      .difference(DateTime.utc(n.year, n.month, n.day))
+      .inDays;
+  final h = u.hour % 12 == 0 ? 12 : u.hour % 12;
+  final time =
+      '$h:${u.minute.toString().padLeft(2, '0')} ${u.hour < 12 ? 'AM' : 'PM'}';
+  const months = [
+    'Jan',
+    'Feb',
+    'Mar',
+    'Apr',
+    'May',
+    'Jun',
+    'Jul',
+    'Aug',
+    'Sep',
+    'Oct',
+    'Nov',
+    'Dec',
+  ];
+  final day = days == 0
+      ? 'Today'
+      : days == 1
+          ? 'Tomorrow'
+          : '${u.day} ${months[u.month - 1]},';
+  return 'Editable until $day $time';
 }
 
 /// Room detail bundle from GET /rooms/:roomId/activities.

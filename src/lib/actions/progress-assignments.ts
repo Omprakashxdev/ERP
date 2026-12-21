@@ -9,6 +9,7 @@ import {
   SiteAssignmentScopeInput,
 } from "@/lib/schemas/progress-assignment";
 import { cuid } from "@/lib/schemas/shared";
+import { normalizeAccessRole, scopeForAccessRole } from "@/lib/progress-edit-lock";
 import {
   withPermission,
   checkRateLimit,
@@ -16,6 +17,7 @@ import {
   sanitizeForAudit,
   ActionResult,
 } from "./wrapper";
+import { withProgressPermission } from "./progress-guard";
 
 const RESOURCE = "progressApp";
 
@@ -36,8 +38,10 @@ const assignmentInclude = {
 export async function assignSiteStaff(
   input: SiteAssignmentGrantInput
 ): Promise<ActionResult<{ id: string }>> {
-  return withPermission(RESOURCE, "create", async (user) => {
-    const parsed = siteAssignmentGrantSchema.parse(input);
+  return withProgressPermission("create", async (user) => {
+    const raw = siteAssignmentGrantSchema.parse(input);
+    const accessRole = raw.accessRole ?? "SITE_ENGINEER";
+    const parsed = { ...raw, accessRole, ...scopeForAccessRole(accessRole, raw) };
     await checkRateLimit(user.id);
 
     const assignment = await prisma.$transaction(async (tx) => {
@@ -69,6 +73,7 @@ export async function assignSiteStaff(
           data: {
             canView: parsed.canView,
             canUpdate: parsed.canUpdate,
+            accessRole: parsed.accessRole,
             isActive: true,
             assignedById: user.id,
             assignedAt: new Date(),
@@ -95,6 +100,7 @@ export async function assignSiteStaff(
           userId: parsed.userId,
           canView: parsed.canView,
           canUpdate: parsed.canUpdate,
+          accessRole: parsed.accessRole,
           assignedById: user.id,
         },
         select: { id: true },
@@ -122,20 +128,26 @@ export async function assignSiteStaff(
 export async function updateSiteAssignmentScope(
   input: SiteAssignmentScopeInput
 ): Promise<ActionResult<{ id: string }>> {
-  return withPermission(RESOURCE, "update", async (user) => {
-    const parsed = siteAssignmentScopeSchema.parse(input);
+  return withProgressPermission("update", async (user) => {
+    const raw = siteAssignmentScopeSchema.parse(input);
     await checkRateLimit(user.id);
 
     const assignment = await prisma.$transaction(async (tx) => {
       const existing = await tx.progressSiteAssignment.findUnique({
-        where: { id: parsed.assignmentId },
-        select: { id: true, isActive: true },
+        where: { id: raw.assignmentId },
+        select: { id: true, isActive: true, accessRole: true },
       });
       if (!existing) throw new Error("Assignment not found.");
+      const accessRole = raw.accessRole ?? normalizeAccessRole(existing.accessRole);
+      const parsed = { ...raw, accessRole, ...scopeForAccessRole(accessRole, raw) };
 
       const updated = await tx.progressSiteAssignment.update({
         where: { id: existing.id },
-        data: { canView: parsed.canView, canUpdate: parsed.canUpdate },
+        data: {
+          canView: parsed.canView,
+          canUpdate: parsed.canUpdate,
+          accessRole: parsed.accessRole,
+        },
         select: { id: true },
       });
       await tx.progressSiteAssignmentEvent.create({
@@ -147,7 +159,7 @@ export async function updateSiteAssignmentScope(
           changedById: user.id,
         },
       });
-      return updated;
+      return { ...updated, parsed };
     });
 
     await audit(
@@ -155,9 +167,9 @@ export async function updateSiteAssignmentScope(
       "update-assignment-scope",
       "ProgressSiteAssignment",
       assignment.id,
-      { input: await sanitizeForAudit(parsed as Record<string, unknown>) }
+      { input: await sanitizeForAudit(assignment.parsed as Record<string, unknown>) }
     );
-    return assignment;
+    return { id: assignment.id };
   });
 }
 
@@ -165,7 +177,7 @@ export async function setSiteAssignmentActive(
   assignmentId: string,
   isActive: boolean
 ): Promise<ActionResult<{ id: string }>> {
-  return withPermission(RESOURCE, "update", async (user) => {
+  return withProgressPermission("update", async (user) => {
     const parsedId = cuid.parse(assignmentId);
     if (typeof isActive !== "boolean") {
       throw new Error("isActive must be a boolean.");
@@ -246,7 +258,7 @@ export async function getSiteAssignmentHistory(
 
 /** Active ERP users selectable for assignment (admin dialog only). */
 export async function getAssignableUsers(): Promise<ActionResult<unknown[]>> {
-  return withPermission(RESOURCE, "create", async () => {
+  return withProgressPermission("create", async () => {
     return prisma.user.findMany({
       where: { isActive: true },
       select: { id: true, name: true, email: true, role: true },

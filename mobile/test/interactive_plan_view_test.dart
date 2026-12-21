@@ -714,6 +714,157 @@ void main() {
           findsOneWidget);
     });
 
+    testWidgets('locked activity: no Update button, shows Locked · Contact PM',
+        (tester) async {
+      late File f;
+      await tester.runAsync(() async {
+        final dir = await Directory.systemTemp.createTemp('flatlock');
+        f = File('${dir.path}/${'d' * 64}.bin');
+        await f.writeAsBytes(_png);
+      });
+      final lockedDetail = RoomDetail(
+        id: 'r1',
+        roomName: 'Kitchen',
+        roomType: 'KITCHEN',
+        isActive: true,
+        checklistName: '3BHK Works',
+        checklistVersion: 1,
+        progress: _progress,
+        canUpdate: true,
+        activities: [
+          RoomActivity(
+            id: 'a1',
+            name: 'Wall Plastering',
+            description: null,
+            status: ActivityStatus.completed,
+            revision: 1,
+            updatedAt: null,
+            isLockedForUser: true,
+            editableUntil: DateTime.utc(2026, 12, 2, 18, 29, 59),
+            lockReason: 'Edit window closed.',
+          ),
+          const RoomActivity(
+            id: 'a2',
+            name: 'Flooring & Tiling',
+            description: null,
+            status: ActivityStatus.inProgress,
+            revision: 1,
+            updatedAt: null,
+          ),
+        ],
+      );
+      await tester.pumpWidget(_wrap(
+        FlatPlanRoomsView(
+          plan: _plan,
+          zones: [
+            PlanZoneItem<dynamic>(
+                value: room,
+                label: room.roomName,
+                hotspot: _rect(0.05, 0.05, 0.55, 0.75),
+                progress: _progress),
+          ],
+          flatId: 'flat1',
+          canUpdate: true,
+          context_: const HierarchyContext(),
+          onOpenRoom: (_) {},
+        ),
+        overrides: [
+          planImageFileProvider.overrideWith((ref, plan) async => f),
+          roomDetailProvider.overrideWith((ref, id) async => lockedDetail),
+          photosProvider.overrideWith((ref, key) async => []),
+          activityOpsProvider.overrideWith((ref, id) async => []),
+        ],
+      ));
+      await tester.pump();
+      await tester.pump();
+      final draw = _fittedRect(tester, _plan.aspectRatio);
+      await tester
+          .tapAt(draw.topLeft + Offset(0.3 * draw.width, 0.4 * draw.height));
+      await tester.pump();
+      await tester.pump();
+
+      // Only the open (ongoing) item keeps its Update button.
+      expect(find.text('Update ›'), findsOneWidget);
+      expect(find.text('Locked · Contact PM'), findsOneWidget);
+    });
+
+    testWidgets(
+        'Client view-only: no Update / photo buttons, zones still navigate',
+        (tester) async {
+      late File f;
+      await tester.runAsync(() async {
+        final dir = await Directory.systemTemp.createTemp('flatclient');
+        f = File('${dir.path}/${'e' * 64}.bin');
+        await f.writeAsBytes(_png);
+      });
+      const clientDetail = RoomDetail(
+        id: 'r1',
+        roomName: 'Kitchen',
+        roomType: 'KITCHEN',
+        isActive: true,
+        checklistName: '3BHK Works',
+        checklistVersion: 1,
+        progress: _progress,
+        canUpdate: false,
+        activities: [
+          RoomActivity(
+            id: 'a1',
+            name: 'Wall Plastering',
+            description: null,
+            status: ActivityStatus.completed,
+            revision: 1,
+            updatedAt: null,
+            // The server marks every item locked (VIEW_ONLY) for clients.
+            isLockedForUser: true,
+            lockReason: 'View only.',
+          ),
+        ],
+      );
+      final opened = <PlanZoneItem<dynamic>>[];
+      await tester.pumpWidget(_wrap(
+        FlatPlanRoomsView(
+          plan: _plan,
+          zones: [
+            PlanZoneItem<dynamic>(
+                value: room,
+                label: room.roomName,
+                hotspot: _rect(0.05, 0.05, 0.55, 0.75),
+                progress: _progress),
+          ],
+          flatId: 'flat1',
+          canUpdate: false,
+          context_: const HierarchyContext(),
+          onOpenRoom: opened.add,
+        ),
+        overrides: [
+          planImageFileProvider.overrideWith((ref, plan) async => f),
+          roomDetailProvider.overrideWith((ref, id) async => clientDetail),
+          photosProvider.overrideWith((ref, key) async => []),
+          activityOpsProvider.overrideWith((ref, id) async => []),
+        ],
+      ));
+      await tester.pump();
+      await tester.pump();
+      final draw = _fittedRect(tester, _plan.aspectRatio);
+      await tester
+          .tapAt(draw.topLeft + Offset(0.3 * draw.width, 0.4 * draw.height));
+      await tester.pump();
+      await tester.pump();
+
+      await tester.pumpAndSettle();
+      // Spatial navigation still works: the room sheet opens …
+      expect(find.textContaining('Kitchen Activities'), findsOneWidget);
+      expect(find.textContaining('Wall Plastering'), findsOneWidget);
+      // … but every edit affordance is gone, with no lock noise.
+      expect(find.text('Update ›'), findsNothing);
+      expect(find.text('+ Room Photo'), findsNothing);
+      expect(find.text('Locked · Contact PM'), findsNothing);
+      // Full Room View (read-only browsing) stays available.
+      await tester.tap(find.text('Full Room View'));
+      await tester.pump();
+      expect(opened, hasLength(1));
+    });
+
     testWidgets('landscape surface → side-by-side layout + checklist',
         (tester) async {
       tester.view.physicalSize = const Size(900, 420);
