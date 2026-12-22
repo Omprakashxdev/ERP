@@ -141,5 +141,13 @@ describe("In-Out Register import deduplication", () => {
         (c: string) => c.startsWith("Row 1") && c.includes("Skipped existing record")
       )
     ).toBe(true);
+    // The message identifies WHICH existing record the row duplicates
+    expect(
+      data.corrections.some(
+        (c: string) =>
+          c.startsWith("Row 1") &&
+          c.includes('letter "INW/2026-27/001 / INW/TEST/2026/001"')
+      )
+    ).toBe(true);
   });
 });

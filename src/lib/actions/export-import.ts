@@ -1004,7 +1004,9 @@ export async function importModule(
             errors.push(`Row ${rowNum}: Import not supported for module ${parsed.module}`);
             continue;
         }
-        dedupIndex?.add(data);
+        // Merge the raw row so describeOf can label the record by name —
+        // resolveRelations strips name fields and leaves only FK ids.
+        dedupIndex?.add({ ...(row as Record<string, unknown>), ...data });
         imported++;
       } catch (err) {
         if ((err as { code?: string } | null)?.code === "P2002") {
@@ -2022,12 +2024,7 @@ export async function previewBulkImport(
 
         const dupDesc = dedupIndex?.match(data);
         if (dupDesc) {
-          // dupDesc is an internal natural-key string like "<id>||<name>" —
-          // show only the human-readable tail to the user.
-          const dupLabel = dupDesc.includes("||")
-            ? dupDesc.split("||").pop()
-            : dupDesc;
-          warnings.push(`Skipped — already exists in database (${dupLabel})`);
+          warnings.push(`Skipped — already exists in database (${dupDesc})`);
         }
         validRows++;
       } catch (e) {
@@ -2066,7 +2063,7 @@ export async function previewBulkImport(
 // ---------- Import deduplication ----------
 
 interface ImportDedupIndex {
-  /** Returns the matched natural key if the row already exists, else null */
+  /** Returns a readable description of the matched existing record, else null */
   match(data: Record<string, unknown>): string | null;
   /** Register a freshly inserted row's keys so later rows in the same file match it */
   add(data: Record<string, unknown>): void;
@@ -2074,11 +2071,13 @@ interface ImportDedupIndex {
 
 interface DedupSpec {
   model: string;
-  select: Record<string, true>;
+  select: Record<string, unknown>;
   /** Keys to index for each existing DB row (may emit several candidate keys) */
   dbKeysOf: (r: Record<string, unknown>) => (string | null)[];
   /** Candidate keys for an incoming row — a hit on ANY means duplicate */
   rowKeysOf: (d: Record<string, unknown>) => (string | null)[];
+  /** Plain-language description of the existing record the row collided with */
+  describeOf: (r: Record<string, unknown>) => string;
 }
 
 function normalizeDedupValue(value: unknown): string {
@@ -2098,6 +2097,24 @@ function joinKey(...parts: unknown[]): string | null {
   const normalized = parts.map(normalizeDedupValue);
   if (normalized.some((p) => p === "")) return null;
   return normalized.join("||");
+}
+
+/** Reads a display name off a selected relation object or a raw name string. */
+function relName(v: unknown): string | null {
+  if (typeof v === "string") return v.trim() === "" ? null : v.trim();
+  if (v && typeof v === "object" && "name" in v) {
+    const n = (v as { name?: unknown }).name;
+    if (typeof n === "string" && n.trim() !== "") return n.trim();
+  }
+  return null;
+}
+
+/** DD/MM/YYYY for dedup descriptions; dates arrive as ISO from normalizeDedupValue's twin. */
+function shortDay(value: unknown): string {
+  if (value == null || value === "") return "—";
+  const s = value instanceof Date ? value.toISOString() : String(value);
+  const m = s.match(/^(\d{4})-(\d{2})-(\d{2})/);
+  return m ? `${m[3]}/${m[2]}/${m[1]}` : s;
 }
 
 const NAME_MASTER_MODELS: Record<string, string> = {
@@ -2127,45 +2144,61 @@ const REF_MASTER_MODELS: Record<string, string> = {
 const INTER_SYSTEM_DEDUP: Record<string, DedupSpec> = {
   fundFlow: {
     model: "fundFlow",
-    select: { projectId: true },
+    select: { projectId: true, project: { select: { name: true } } },
     dbKeysOf: (r) => [joinKey(r.projectId)],
     rowKeysOf: (d) => [joinKey(d.projectId)],
+    describeOf: (r) => `fund flow for project "${relName(r.project) ?? "—"}"`,
   },
   wip: {
     model: "workInProgress",
-    select: { projectId: true },
+    select: { projectId: true, project: { select: { name: true } } },
     dbKeysOf: (r) => [joinKey(r.projectId)],
     rowKeysOf: (d) => [joinKey(d.projectId)],
+    describeOf: (r) => `WIP entry for project "${relName(r.project) ?? "—"}"`,
   },
   dueBills: {
     model: "dueBill",
-    select: { projectId: true, scheme: true },
+    select: { projectId: true, scheme: true, project: { select: { name: true } } },
     dbKeysOf: (r) => [joinKey(r.projectId, r.scheme)],
     rowKeysOf: (d) => [joinKey(d.projectId, d.scheme)],
+    describeOf: (r) =>
+      `due bill for project "${relName(r.project) ?? "—"}"` +
+      (r.scheme ? ` (scheme ${r.scheme})` : ""),
   },
   contractorBills: {
     model: "contractorBill",
-    select: { projectId: true, scheme: true },
+    select: { projectId: true, scheme: true, project: { select: { name: true } } },
     dbKeysOf: (r) => [joinKey(r.projectId, r.scheme)],
     rowKeysOf: (d) => [joinKey(d.projectId, d.scheme)],
+    describeOf: (r) =>
+      `consultancy bill for project "${relName(r.project) ?? "—"}"` +
+      (r.scheme ? ` (scheme ${r.scheme})` : ""),
   },
   projects: {
     model: "project",
-    select: { clientId: true, name: true },
+    select: { clientId: true, name: true, client: { select: { name: true } } },
     dbKeysOf: (r) => [joinKey(r.clientId, r.name)],
     rowKeysOf: (d) => [joinKey(d.clientId, d.name)],
+    describeOf: (r) =>
+      `project "${r.name ?? "—"}"` +
+      (relName(r.client) ? ` for ${relName(r.client)}` : ""),
   },
   contractors: {
     model: "contractor",
     select: { email: true, name: true },
     dbKeysOf: (r) => [joinKey(r.email), joinKey(r.name)],
     rowKeysOf: (d) => [joinKey(d.email), joinKey(d.name)],
+    describeOf: (r) =>
+      `contractor "${r.name ?? "—"}"` + (r.email ? ` (${r.email})` : ""),
   },
   tenders: {
     model: "tender",
     select: { tenderId: true, name: true },
     dbKeysOf: (r) => [joinKey(r.tenderId), joinKey(r.name)],
     rowKeysOf: (d) => [joinKey(d.tenderId), joinKey(d.name)],
+    describeOf: (r) =>
+      `tender "${r.tenderId ?? r.name ?? "—"}"` +
+      (r.tenderId && r.name ? ` (${r.name})` : ""),
   },
   paymentSchedules: {
     model: "paymentSchedule",
@@ -2188,12 +2221,17 @@ const INTER_SYSTEM_DEDUP: Record<string, DedupSpec> = {
       const due = normalizeDedupValue(d.dueDate);
       return [`${base}${amt ? "||" + amt : ""}${due ? "||" + due : ""}`];
     },
+    describeOf: (r) =>
+      `"${r.category ?? "—"}" ${r.paymentType ?? "—"} payment` +
+      (r.amount != null ? ` of ${r.amount}` : "") +
+      (r.dueDate ? ` due ${shortDay(r.dueDate)}` : ""),
   },
   vehicleLogBook: {
     model: "vehicle",
     select: { registrationNumber: true },
     dbKeysOf: (r) => [joinKey(r.registrationNumber)],
     rowKeysOf: (d) => [joinKey(d.registrationNumber)],
+    describeOf: (r) => `vehicle "${r.registrationNumber ?? "—"}"`,
   },
   assets: {
     model: "asset",
@@ -2208,6 +2246,9 @@ const INTER_SYSTEM_DEDUP: Record<string, DedupSpec> = {
       joinKey(d.securityCode),
       joinKey(d.name, d.make, d.model, d.yearOfPurchase),
     ],
+    describeOf: (r) =>
+      `asset "${r.name ?? "—"}"` +
+      (r.itemCode ? ` (item code ${r.itemCode})` : ""),
   },
   inOutRegister: {
     model: "inOutRegister",
@@ -2215,26 +2256,35 @@ const INTER_SYSTEM_DEDUP: Record<string, DedupSpec> = {
     // serialNo and documentRefNo share one keyspace — either identifies the letter
     dbKeysOf: (r) => [joinKey(r.serialNo), joinKey(r.documentRefNo)],
     rowKeysOf: (d) => [joinKey(d.serialNo), joinKey(d.documentRefNo)],
+    describeOf: (r) =>
+      `letter "${[r.serialNo, r.documentRefNo].filter(Boolean).join(" / ") || "—"}"`,
   },
   tadaBills: {
     model: "tadaClaim",
-    select: { staffId: true, fromDate: true, toDate: true },
+    select: { staffId: true, fromDate: true, toDate: true, staff: { select: { name: true } } },
     dbKeysOf: (r) => [joinKey(r.staffId, r.fromDate, r.toDate)],
     rowKeysOf: (d) => [joinKey(d.staffId, d.fromDate, d.toDate)],
+    describeOf: (r) =>
+      `TA/DA claim for "${relName(r.staff) ?? "—"}"` +
+      ` (${shortDay(r.fromDate)} – ${shortDay(r.toDate)})`,
   },
   tasks: {
     model: "task",
-    select: { title: true, projectId: true },
+    select: { title: true, projectId: true, project: { select: { name: true } } },
     dbKeysOf: (r) => [joinKey(r.title), joinKey(r.title, r.projectId)],
     rowKeysOf: (d) => [
       d.projectId ? joinKey(d.title, d.projectId) : joinKey(d.title),
     ],
+    describeOf: (r) =>
+      `task "${r.title ?? "—"}"` +
+      (relName(r.project) ? ` in ${relName(r.project)}` : ""),
   },
   clients: {
     model: "client",
     select: { name: true },
     dbKeysOf: (r) => [joinKey(r.name)],
     rowKeysOf: (d) => [joinKey(d.name)],
+    describeOf: (r) => `client "${r.name ?? "—"}"`,
   },
   staff: {
     model: "staff",
@@ -2255,15 +2305,21 @@ const INTER_SYSTEM_DEDUP: Record<string, DedupSpec> = {
       joinKey("np", d.name, d.phone),
       joinKey("n", d.name),
     ],
+    describeOf: (r) =>
+      `staff "${r.name ?? "—"}"` +
+      (r.employeeCode ? ` (${r.employeeCode})` : ""),
   },
   masters_assetModel: {
     model: "assetModel",
-    select: { name: true, makeId: true },
+    select: { name: true, makeId: true, make: { select: { name: true } } },
     // @@unique([name, makeId]): name-only match only applies when no make is set
     dbKeysOf: (r) =>
       r.makeId ? [joinKey(r.name, r.makeId)] : [joinKey(r.name)],
     rowKeysOf: (d) =>
       d.makeId ? [joinKey(d.name, d.makeId)] : [joinKey(d.name)],
+    describeOf: (r) =>
+      `asset model "${r.name ?? "—"}"` +
+      (relName(r.make) ? ` (make ${relName(r.make)})` : ""),
   },
 };
 
@@ -2273,6 +2329,7 @@ for (const [mod, model] of Object.entries(NAME_MASTER_MODELS)) {
     select: { name: true },
     dbKeysOf: (r) => [joinKey(r.name)],
     rowKeysOf: (d) => [joinKey(d.name)],
+    describeOf: (r) => `"${r.name ?? "—"}"`,
   };
 }
 
@@ -2282,6 +2339,7 @@ for (const [mod, model] of Object.entries(REF_MASTER_MODELS)) {
     select: { referenceNumber: true },
     dbKeysOf: (r) => [joinKey(r.referenceNumber)],
     rowKeysOf: (d) => [joinKey(d.referenceNumber)],
+    describeOf: (r) => `"${r.referenceNumber ?? "—"}"`,
   };
 }
 
@@ -2298,20 +2356,25 @@ async function buildImportDedupIndex(module: string): Promise<ImportDedupIndex |
   if (!delegate || typeof delegate.findMany !== "function") return null;
 
   const existing = await delegate.findMany({ select: spec.select });
-  const keys = new Set<string>();
+  // key -> description of the existing record, so a flagged row can say
+  // exactly WHICH record it duplicates instead of echoing a key fragment.
+  const keys = new Map<string, string>();
   for (const row of existing) {
-    for (const k of spec.dbKeysOf(row)) if (k) keys.add(k);
+    const label = spec.describeOf(row);
+    for (const k of spec.dbKeysOf(row)) if (k && !keys.has(k)) keys.set(k, label);
   }
 
   return {
     match(data) {
       for (const k of spec.rowKeysOf(data)) {
-        if (k && keys.has(k)) return k;
+        const label = k ? keys.get(k) : undefined;
+        if (label) return label;
       }
       return null;
     },
     add(data) {
-      for (const k of spec.rowKeysOf(data)) if (k) keys.add(k);
+      const label = spec.describeOf(data);
+      for (const k of spec.rowKeysOf(data)) if (k && !keys.has(k)) keys.set(k, label);
     },
   };
 }
