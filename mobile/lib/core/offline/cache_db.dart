@@ -522,6 +522,19 @@ class CacheStore {
       where: 'user_id = ?',
       whereArgs: [userId]);
 
+  Future<void> deleteEntry(String userId, String key) => _db._db.delete(
+      'cache_entries',
+      where: 'user_id = ? AND cache_key = ?',
+      whereArgs: [userId, key]);
+
+  /// Every cached key for the user — lets pruners find stale entries
+  /// without a parallel index table.
+  Future<List<String>> listKeys(String userId) async {
+    final rows = await _db._db.query('cache_entries',
+        columns: ['cache_key'], where: 'user_id = ?', whereArgs: [userId]);
+    return rows.map((r) => r['cache_key'] as String).toList();
+  }
+
   // ---- meta --------------------------------------------------------
 
   Future<void> setMeta(String userId, String key, String value) =>

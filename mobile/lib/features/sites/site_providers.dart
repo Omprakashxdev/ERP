@@ -7,6 +7,7 @@ import '../../core/api/api_client.dart';
 import '../../core/auth/auth_controller.dart';
 import '../../core/models/models.dart';
 import '../../core/models/plan_models.dart';
+import '../../core/offline/cache_prune.dart';
 import '../../core/offline/offline_state.dart';
 
 /// GET /sites — assigned sites only (server-enforced scope). Watches
@@ -17,7 +18,7 @@ final assignedSitesProvider =
     FutureProvider.autoDispose<List<AssignedSite>>((ref) async {
   if (ref.watch(authControllerProvider) is! AuthSignedIn) return const [];
   final dio = ref.watch(dioProvider);
-  return cachedFetch(
+  final sites = await cachedFetch(
     ref: ref,
     cacheKey: 'sites',
     fetch: () => dio
@@ -26,6 +27,14 @@ final assignedSitesProvider =
         .map((e) => AssignedSite.fromJson(e as Map<String, dynamic>))
         .toList(),
   );
+  // Sites deleted/archived server-side must vanish from every cached
+  // surface, not just this list — prune their detail + hierarchy rows.
+  await pruneRemovedSites(
+    await ref.read(cacheStoreProvider.future),
+    (ref.read(authControllerProvider) as AuthSignedIn).user.id,
+    sites.map((s) => s.id).toSet(),
+  );
+  return sites;
 });
 
 /// Family argument for cover bytes. [coverKey] is the server storage

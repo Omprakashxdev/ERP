@@ -6,7 +6,9 @@ import '../../core/api/api_client.dart';
 import '../../core/models/models.dart';
 import '../../core/motion/app_motion.dart';
 import '../../core/offline/cache_db.dart';
+import '../../core/offline/offline_state.dart';
 import '../../core/offline/offline_widgets.dart';
+
 import '../../core/offline/sync_providers.dart';
 import '../../core/routing/router.dart';
 import '../../core/theme/app_theme.dart';
@@ -336,8 +338,10 @@ class FloorsScreen extends ConsumerWidget {
                     HierarchyCrumbs(context_: ctx, current: 'Floors'),
                 ],
                 listBody: () => RefreshIndicator(
-                  onRefresh: () =>
-                      ref.refresh(wingFloorsProvider(wingId).future),
+                  onRefresh: () {
+                    forceRefreshCacheKeys(ref, [wingFloorsKey(wingId)]);
+                    return ref.refresh(wingFloorsProvider(wingId).future);
+                  },
                   child: ListView(
                     padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
                     children: [
@@ -453,8 +457,10 @@ class FlatsScreen extends ConsumerWidget {
                     HierarchyCrumbs(context_: ctx, current: 'Flats'),
                 ],
                 listBody: () => RefreshIndicator(
-                  onRefresh: () =>
-                      ref.refresh(floorFlatsProvider(floorId).future),
+                  onRefresh: () {
+                    forceRefreshCacheKeys(ref, [floorFlatsKey(floorId)]);
+                    return ref.refresh(floorFlatsProvider(floorId).future);
+                  },
                   child: ListView(
                     padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
                     children: [
@@ -585,6 +591,7 @@ class RoomsScreen extends ConsumerWidget {
                         (target: PhotoTarget.flat, targetId: flatId)));
                     ref.invalidate(photoOpsProvider(
                         (target: PhotoTarget.flat, targetId: flatId)));
+                    forceRefreshCacheKeys(ref, [flatRoomsKey(flatId)]);
                     ref.invalidate(flatRoomsProvider(flatId));
                     await ref.read(flatRoomsProvider(flatId).future);
                   },
@@ -677,6 +684,7 @@ class RoomDetailScreen extends ConsumerWidget {
                       (target: PhotoTarget.room, targetId: roomId)));
                   ref.invalidate(photoOpsProvider(
                       (target: PhotoTarget.room, targetId: roomId)));
+                  forceRefreshCacheKeys(ref, [roomDetailKey(roomId)]);
                   ref.invalidate(roomDetailProvider(roomId));
                   await ref.read(roomDetailProvider(roomId).future);
                 },

@@ -694,6 +694,59 @@ RUN("Brick 4 — mobile backend", () => {
     expect(field2.status).toBe(404); // assigned to site2 only
   });
 
+  it("ARCHIVED site with an active assignment is invisible to mobile", async () => {
+    const archived = await prisma.progressSite.create({
+      data: {
+        siteCode: `ARCH-${Math.random().toString(36).slice(2, 8).toUpperCase()}`,
+        siteName: "Archived QA Site",
+        status: "ARCHIVED",
+        createdById: adminUser.id,
+      },
+    });
+    await prisma.progressSiteAssignment.create({
+      data: {
+        siteId: archived.id,
+        userId: fieldUser.id,
+        canView: true,
+        canUpdate: true,
+        assignedById: adminUser.id,
+      },
+    });
+    try {
+      // List: the archived site is excluded even though the assignment
+      // is active — same visibility rule as the web ERP.
+      const list = await sitesGet(
+        req("/api/mobile/v1/sites", { token: fieldToken })
+      );
+      const items = (await json(list)).items.map(
+        (i: { id: string }) => i.id
+      );
+      expect(items).toContain(site.id);
+      expect(items).not.toContain(archived.id);
+
+      // Detail: stale deep link fails cleanly.
+      const detail = await siteGet(
+        req(`/api/mobile/v1/sites/${archived.id}`, { token: fieldToken }),
+        p({ siteId: archived.id })
+      );
+      expect(detail.status).toBe(404);
+
+      // Children: site-scope guard rejects them too.
+      const wings = await wingsGet(
+        req(`/api/mobile/v1/sites/${archived.id}/wings`, {
+          token: fieldToken,
+        }),
+        p({ siteId: archived.id })
+      );
+      expect(wings.status).toBe(404);
+    } finally {
+      await prisma.progressSiteAssignment.deleteMany({
+        where: { siteId: archived.id },
+      });
+      await prisma.progressSite.delete({ where: { id: archived.id } });
+    }
+  });
+
   it("hierarchy reads return real ERP data", async () => {
     const w = await wingsGet(
       req(`/api/mobile/v1/sites/${site.id}/wings`, { token: fieldToken }),

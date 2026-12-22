@@ -134,11 +134,19 @@ export async function requireSiteScope(
 > {
   const assignment = await prisma.progressSiteAssignment.findUnique({
     where: { siteId_userId: { siteId, userId } },
-    select: { canView: true, canUpdate: true, isActive: true, accessRole: true },
+    select: {
+      canView: true,
+      canUpdate: true,
+      isActive: true,
+      accessRole: true,
+      site: { select: { status: true } },
+    },
   });
-  if (!assignment || !assignment.isActive) {
-    // 404 rather than 403 — an unassigned user must not learn that the
-    // site id exists.
+  // 404 rather than 403 — an unassigned user must not learn that the
+  // site id exists; an ARCHIVED site is invisible to the field app,
+  // so stale deep links/cached screens fail cleanly instead of
+  // serving a deleted site.
+  if (!assignment || !assignment.isActive || assignment.site.status === "ARCHIVED") {
     return { ok: false, res: apiError(404, "NOT_FOUND", "Site not found.") };
   }
   const accessRole = normalizeAccessRole(assignment.accessRole);

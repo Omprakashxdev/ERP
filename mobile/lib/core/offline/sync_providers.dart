@@ -60,9 +60,17 @@ final lastSyncReportProvider = StateProvider<se.SyncReport?>((ref) => null);
 
 /// Invalidate every read provider so a resume/tab-return/explicit
 /// refresh shows current ERP state rather than a stale in-memory
-/// snapshot. Family-wide invalidation only refetches providers that
-/// still have listeners.
-void refreshAllReads(WidgetRef ref) {
+/// snapshot. Every cached key is force-marked first so cache-first
+/// providers inside the 30s freshness window still hit the network.
+/// Family-wide invalidation only refetches providers that still
+/// have listeners.
+Future<void> refreshAllReads(WidgetRef ref) async {
+  final auth = ref.read(authControllerProvider);
+  if (auth is AuthSignedIn) {
+    final store = await ref.read(cacheStoreProvider.future);
+    forceRefreshCacheKeys(ref, await store.listKeys(auth.user.id));
+  }
+  forceRefreshCacheKeys(ref, const ['sites', 'summary']);
   ref.invalidate(assignedSitesProvider);
   ref.invalidate(siteDetailProvider);
   ref.invalidate(siteCoverBytesProvider);

@@ -5,7 +5,9 @@ import 'package:go_router/go_router.dart';
 import '../../core/api/api_client.dart';
 import '../../core/models/models.dart';
 import '../../core/motion/app_motion.dart';
+import '../../core/offline/offline_state.dart';
 import '../../core/offline/offline_widgets.dart';
+
 import '../../core/routing/router.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/widgets/app_widgets.dart';
@@ -28,6 +30,7 @@ class _SitesScreenState extends ConsumerState<SitesScreen> {
   /// Returns a future so RefreshIndicator shows an honest duration.
   Future<void> _refresh(WidgetRef ref) async {
     ref.invalidate(siteCoverBytesProvider);
+    forceRefreshCacheKeys(ref, const ['sites']);
     ref.invalidate(assignedSitesProvider);
     await ref.read(assignedSitesProvider.future);
   }
@@ -97,7 +100,7 @@ class _SitesScreenState extends ConsumerState<SitesScreen> {
                   const SizedBox(width: 8),
                   _FilterChip(
                     label: 'Ongoing',
-                    dot: AppColors.blue,
+                    dot: AppColors.statusOngoing,
                     selected: _filter == SiteStatus.active,
                     onTap: () =>
                         setState(() => _filter = SiteStatus.active),
@@ -105,7 +108,7 @@ class _SitesScreenState extends ConsumerState<SitesScreen> {
                   const SizedBox(width: 8),
                   _FilterChip(
                     label: 'Completed',
-                    dot: AppColors.green,
+                    dot: AppColors.statusCompleted,
                     selected: _filter == SiteStatus.completed,
                     onTap: () =>
                         setState(() => _filter = SiteStatus.completed),
@@ -113,7 +116,7 @@ class _SitesScreenState extends ConsumerState<SitesScreen> {
                   const SizedBox(width: 8),
                   _FilterChip(
                     label: 'On Hold',
-                    dot: AppColors.amber,
+                    dot: AppColors.statusOnHold,
                     selected: _filter == SiteStatus.onHold,
                     onTap: () =>
                         setState(() => _filter = SiteStatus.onHold),

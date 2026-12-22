@@ -19,12 +19,18 @@ export async function GET(req: NextRequest) {
   if (paging instanceof NextResponse) return paging;
   const { skip, take, page, pageSize } = paging;
 
+  // ARCHIVED sites must never reach the field app — same default
+  // visibility rule as the web ERP sites list.
+  const where = {
+    userId: auth.user.id,
+    isActive: true,
+    canView: true,
+    site: { status: { not: "ARCHIVED" as const } },
+  };
   const [total, assignments] = await Promise.all([
-    prisma.progressSiteAssignment.count({
-      where: { userId: auth.user.id, isActive: true, canView: true },
-    }),
+    prisma.progressSiteAssignment.count({ where }),
     prisma.progressSiteAssignment.findMany({
-      where: { userId: auth.user.id, isActive: true, canView: true },
+      where,
       select: {
         siteId: true,
         canUpdate: true,

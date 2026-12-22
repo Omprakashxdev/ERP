@@ -113,6 +113,24 @@ Future<void> recordServerContact(Ref ref, String userId) async {
 /// always hit the network again.
 final _inflightFetches = <String, Future<dynamic>>{};
 
+/// One-shot force-refresh flags: a manual refresh handler marks the
+/// cache keys it is about to invalidate; the next [cachedFetch] for
+/// each marked key skips the cache-first short-circuit and goes
+/// straight to the network (the offline fallback still applies when
+/// the fetch itself fails). Consumed on use, so marks cannot leak
+/// into later reads.
+final forceRefreshKeysProvider =
+    StateProvider<Set<String>>((ref) => const {});
+
+/// Marks [cacheKeys] so their next [cachedFetch] bypasses the
+/// cache-first freshness window. Call BEFORE `ref.invalidate` —
+/// consumption is automatic.
+void forceRefreshCacheKeys(WidgetRef ref, Iterable<String> cacheKeys) {
+  ref
+      .read(forceRefreshKeysProvider.notifier)
+      .update((s) => {...s, ...cacheKeys});
+}
+
 /// Fetch-through-cache helper used by every read provider.
 ///
 /// - Online: runs [fetch], stores the raw JSON response under
@@ -140,15 +158,26 @@ Future<T> cachedFetch<T>({
   required T Function(dynamic data) parse,
   void Function()? onData,
   bool serveCacheFirst = false,
+  bool forceRefresh = false,
 }) async {
   final auth = ref.watch(authControllerProvider);
   final userId = auth is AuthSignedIn ? auth.user.id : null;
   final store = await ref.watch(cacheStoreProvider.future);
 
+  // Consume a one-shot force-refresh mark for this key (set by
+  // forceRefreshCacheKeys ahead of provider invalidation).
+  final marked = ref.read(forceRefreshKeysProvider).contains(cacheKey);
+  if (marked) {
+    ref
+        .read(forceRefreshKeysProvider.notifier)
+        .update((s) => {...s}..remove(cacheKey));
+    forceRefresh = true;
+  }
+
   // Cache-first mode: return the local snapshot immediately so
   // screens never show a skeleton on warm navigation, then refresh
   // the cache in the background once the transition has settled.
-  if (serveCacheFirst && userId != null) {
+  if (serveCacheFirst && userId != null && !forceRefresh) {
     final cached = await store.getEntry(userId, cacheKey);
     if (cached != null) {
       ref

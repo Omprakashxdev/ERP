@@ -26,6 +26,13 @@ abstract class AppColors {
   static const blueBg = Color(0xFFDBEAFE);
   static const purple = Color(0xFF7C3AED);
   static const purpleBg = Color(0xFFEDE9FE);
+
+  // Unified status palette — identical hexes across the zone map,
+  // room legend, and site filter chips (customer-approved set).
+  static const statusOngoing = Color(0xFFD97706);
+  static const statusOnHold = Color(0xFFDC2626);
+  static const statusCompleted = Color(0xFF16A34A);
+  static const statusIdle = Color(0xFF64748B);
 }
 
 abstract class AppRadius {

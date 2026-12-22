@@ -6,7 +6,9 @@ import '../../core/api/api_client.dart';
 import '../../core/auth/auth_controller.dart';
 import '../../core/models/models.dart';
 import '../../core/motion/app_motion.dart';
+import '../../core/offline/offline_state.dart';
 import '../../core/offline/offline_widgets.dart';
+
 import '../../core/routing/router.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/widgets/app_widgets.dart';
@@ -98,6 +100,10 @@ class DashboardScreen extends ConsumerWidget {
   /// while the network is still working.
   static Future<void> _refresh(WidgetRef ref, String siteId) async {
     ref.invalidate(siteCoverBytesProvider);
+    // Bypass the 30s cache-first window — an explicit ↻ must hit the
+    // network, not serve a just-cached snapshot.
+    forceRefreshCacheKeys(
+        ref, [siteDetailKey(siteId), siteWingsKey(siteId), 'summary']);
     await Future.wait([
       ref.refresh(assignedSitesProvider.future),
       ref.refresh(siteDetailProvider(siteId).future),
