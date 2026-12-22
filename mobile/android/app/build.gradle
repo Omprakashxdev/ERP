@@ -6,9 +6,9 @@ plugins {
 }
 
 // Release signing reads android/key.properties (gitignored), which points at
-// the release keystore kept outside the repo:
-//   storeFile=/absolute/path/saec-progress-upload.jks
-//   keyAlias=upload
+// the release keystore kept outside the repo (~/Documents/ERP/keys/):
+//   storeFile=/absolute/path/saec-progress-release.jks
+//   keyAlias=saec-progress
 //   storePassword=...   keyPassword=...
 // A release build can NEVER silently ship a debug-signed APK: without
 // key.properties the build fails unless the developer explicitly passes
