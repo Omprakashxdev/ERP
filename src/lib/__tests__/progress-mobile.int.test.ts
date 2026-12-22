@@ -58,6 +58,7 @@ import { transitionRoomActivityStatus } from "../actions/progress-activity";
 import { deletePhotoFile } from "@/lib/progress-photos";
 
 import { POST as loginPost } from "@/app/api/mobile/v1/auth/login/route";
+import { POST as autoSessionPost } from "@/app/api/mobile/v1/auth/auto-session/route";
 import { POST as refreshPost } from "@/app/api/mobile/v1/auth/refresh/route";
 import { POST as logoutPost } from "@/app/api/mobile/v1/auth/logout/route";
 import { GET as meGet } from "@/app/api/mobile/v1/me/route";
@@ -515,6 +516,85 @@ RUN("Brick 4 — mobile backend", () => {
     const limited = await post();
     expect(limited.status).toBe(429);
     expect((await limited.json()).error.code).toBe("RATE_LIMITED");
+  });
+
+  async function autoSession(ip?: string) {
+    const res = await autoSessionPost(
+      req("/api/mobile/v1/auth/auto-session", {
+        method: "POST",
+        ip,
+        body: { deviceLabel: "integration-test" },
+      })
+    );
+    return { status: res.status, body: await json(res) };
+  }
+
+  it("auto-session 404s while MOBILE_AUTO_LOGIN_EMAIL is unset — fail closed", async () => {
+    const saved = process.env.MOBILE_AUTO_LOGIN_EMAIL;
+    delete process.env.MOBILE_AUTO_LOGIN_EMAIL;
+    try {
+      const res = await autoSession();
+      expect(res.status).toBe(404);
+      expect(res.body.error.code).toBe("AUTO_LOGIN_DISABLED");
+    } finally {
+      if (saved === undefined) delete process.env.MOBILE_AUTO_LOGIN_EMAIL;
+      else process.env.MOBILE_AUTO_LOGIN_EMAIL = saved;
+    }
+  });
+
+  it("auto-session 404s on blank env, unknown and inactive users", async () => {
+    const saved = process.env.MOBILE_AUTO_LOGIN_EMAIL;
+    try {
+      process.env.MOBILE_AUTO_LOGIN_EMAIL = "   ";
+      expect((await autoSession()).status).toBe(404);
+
+      process.env.MOBILE_AUTO_LOGIN_EMAIL = "ghost@mob.test";
+      expect((await autoSession()).status).toBe(404);
+
+      await prisma.user.update({
+        where: { id: disabledUser.id },
+        data: { isActive: false },
+      });
+      process.env.MOBILE_AUTO_LOGIN_EMAIL = "disabled@mob.test";
+      expect((await autoSession()).status).toBe(404);
+    } finally {
+      if (saved === undefined) delete process.env.MOBILE_AUTO_LOGIN_EMAIL;
+      else process.env.MOBILE_AUTO_LOGIN_EMAIL = saved;
+    }
+  });
+
+  it("auto-session issues the same payload as login for the configured user", async () => {
+    const saved = process.env.MOBILE_AUTO_LOGIN_EMAIL;
+    process.env.MOBILE_AUTO_LOGIN_EMAIL = "field1@mob.test";
+    try {
+      const res = await autoSession();
+      expect(res.status).toBe(200);
+      expect(res.body.accessToken).toBeTruthy();
+      expect(res.body.refreshToken).toBeTruthy();
+      expect(res.body.user.email).toBe("field1@mob.test");
+      const serialized = JSON.stringify(res.body);
+      expect(serialized).not.toContain("hashedPassword");
+
+      // Issued access token reaches /me exactly like a password login.
+      const me = await meGet(
+        req("/api/mobile/v1/me", { token: res.body.accessToken })
+      );
+      expect(me.status).toBe(200);
+      expect((await me.json()).user.email).toBe("field1@mob.test");
+
+      // Issued refresh token rotates through the standard refresh route.
+      const refreshed = await refreshPost(
+        req("/api/mobile/v1/auth/refresh", {
+          method: "POST",
+          body: { refreshToken: res.body.refreshToken },
+        })
+      );
+      expect(refreshed.status).toBe(200);
+      expect((await refreshed.json()).accessToken).toBeTruthy();
+    } finally {
+      if (saved === undefined) delete process.env.MOBILE_AUTO_LOGIN_EMAIL;
+      else process.env.MOBILE_AUTO_LOGIN_EMAIL = saved;
+    }
   });
 
   it("access token alone reaches /me; bogus token rejected", async () => {

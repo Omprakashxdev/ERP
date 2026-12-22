@@ -110,3 +110,129 @@ export function pointInPolygon(pt: PlanPoint, polygon: PlanPoint[]): boolean {
   }
   return inside;
 }
+
+/* ──────────── reshape-mode helpers (interactive handle drags) ──────────── */
+
+/** Smallest allowed box side — a reshape can never collapse or invert. */
+export const MIN_BOX_SPAN = 0.02;
+
+export interface RectBounds {
+  x1: number;
+  y1: number;
+  x2: number;
+  y2: number;
+}
+
+/** Bounding box of a 4-point rect zone (tolerant of winding/rounding). */
+export function rectBoundsOf(points: PlanPoint[]): RectBounds {
+  const xs = points.map((p) => p[0]);
+  const ys = points.map((p) => p[1]);
+  return {
+    x1: Math.min(...xs),
+    y1: Math.min(...ys),
+    x2: Math.max(...xs),
+    y2: Math.max(...ys),
+  };
+}
+
+/** Bounds → canonical 4-point RECT points. */
+export function boundsToPoints(b: RectBounds): PlanPoint[] {
+  return [
+    [b.x1, b.y1],
+    [b.x2, b.y1],
+    [b.x2, b.y2],
+    [b.x1, b.y2],
+  ];
+}
+
+/** The 8 reshape handles of a rectangle, in normalized coords. */
+export type RectHandle = "nw" | "ne" | "se" | "sw" | "n" | "e" | "s" | "w";
+
+export function rectHandlePoints(b: RectBounds): Record<RectHandle, PlanPoint> {
+  const mx = (b.x1 + b.x2) / 2;
+  const my = (b.y1 + b.y2) / 2;
+  return {
+    nw: [b.x1, b.y1],
+    n: [mx, b.y1],
+    ne: [b.x2, b.y1],
+    e: [b.x2, my],
+    se: [b.x2, b.y2],
+    s: [mx, b.y2],
+    sw: [b.x1, b.y2],
+    w: [b.x1, my],
+  };
+}
+
+/**
+ * Drag one handle of a rect to `to`. The dragged edge/corner is clamped
+ * so the box keeps at least MIN_BOX_SPAN on both axes and can never
+ * leave [0, 1] or invert.
+ */
+export function resizeRect(
+  bounds: RectBounds,
+  handle: RectHandle,
+  to: PlanPoint
+): RectBounds {
+  const [px, py] = to;
+  const b = { ...bounds };
+  if (handle.includes("w")) b.x1 = Math.min(Math.max(px, 0), b.x2 - MIN_BOX_SPAN);
+  if (handle.includes("e")) b.x2 = Math.max(Math.min(px, 1), b.x1 + MIN_BOX_SPAN);
+  if (handle.includes("n")) b.y1 = Math.min(Math.max(py, 0), b.y2 - MIN_BOX_SPAN);
+  if (handle.includes("s")) b.y2 = Math.max(Math.min(py, 1), b.y1 + MIN_BOX_SPAN);
+  return b;
+}
+
+/**
+ * Translate a whole shape by (dx, dy), clamped as ONE rigid motion so
+ * every vertex stays inside [0, 1] without deforming the shape.
+ */
+export function translatePoints(
+  points: PlanPoint[],
+  dx: number,
+  dy: number
+): PlanPoint[] {
+  if (points.length === 0) return points;
+  const xs = points.map((p) => p[0]);
+  const ys = points.map((p) => p[1]);
+  const cdx = Math.min(Math.max(dx, -Math.min(...xs)), 1 - Math.max(...xs));
+  const cdy = Math.min(Math.max(dy, -Math.min(...ys)), 1 - Math.max(...ys));
+  return points.map(([x, y]) => [x + cdx, y + cdy]);
+}
+
+/** Move one polygon vertex to `to` (clamped into [0, 1]). */
+export function movePolygonVertex(
+  points: PlanPoint[],
+  index: number,
+  to: PlanPoint
+): PlanPoint[] {
+  return points.map((p, i) =>
+    i === index ? ([clamp01(to[0]), clamp01(to[1])] as PlanPoint) : p
+  );
+}
+
+/** Midpoint of polygon edge starting at `index` (wraps to vertex 0). */
+export function edgeMidpoint(points: PlanPoint[], index: number): PlanPoint {
+  const a = points[index];
+  const b = points[(index + 1) % points.length];
+  return [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+}
+
+/** Insert a new vertex at `at` on the edge starting at `index`. */
+export function insertPolygonVertex(
+  points: PlanPoint[],
+  index: number,
+  at: PlanPoint
+): PlanPoint[] {
+  const next = [...points];
+  next.splice(index + 1, 0, [clamp01(at[0]), clamp01(at[1])]);
+  return next;
+}
+
+/** Remove a vertex — refuses to go below a triangle. */
+export function removePolygonVertex(
+  points: PlanPoint[],
+  index: number
+): PlanPoint[] {
+  if (points.length <= 3) return points;
+  return points.filter((_, i) => i !== index);
+}

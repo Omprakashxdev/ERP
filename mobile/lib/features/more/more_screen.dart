@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../app/env.dart';
 import '../../core/auth/auth_controller.dart';
+import '../../core/config/auth_config.dart';
 import '../../core/offline/sync_providers.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/widgets/app_widgets.dart';
@@ -110,12 +111,17 @@ class _MoreScreenState extends ConsumerState<MoreScreen> {
                 ],
               ),
             ),
-            const SizedBox(height: 24),
-            PrimaryButton(
-              label: 'Sign Out',
-              icon: Icons.logout,
-              onPressed: () => _confirmSignOut(context, ref),
-            ),
+            // Hidden while the no-login switch is on — the session is
+            // managed automatically, so a stray tap can't strand a
+            // senior user on the login screen.
+            if (!kBypassLoginScreen) ...[
+              const SizedBox(height: 24),
+              PrimaryButton(
+                label: 'Sign Out',
+                icon: Icons.logout,
+                onPressed: () => _confirmSignOut(context, ref),
+              ),
+            ],
           ],
         ),
       ),

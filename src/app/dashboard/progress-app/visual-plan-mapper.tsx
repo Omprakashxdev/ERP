@@ -2,7 +2,12 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { TransformComponent, TransformWrapper, useControls } from "react-zoom-pan-pinch";
+import {
+  TransformComponent,
+  TransformWrapper,
+  useControls,
+  useTransformEffect,
+} from "react-zoom-pan-pinch";
 import { toast } from "sonner";
 import { wingDisplayLabel } from "@/lib/progress-labels";
 import { Button } from "@/components/ui/button";
@@ -41,14 +46,24 @@ import {
   createProgressRoom,
 } from "@/lib/actions/progress-hierarchy";
 import {
+  boundsToPoints,
+  edgeMidpoint,
+  insertPolygonVertex,
   isMeaningfulDrag,
+  movePolygonVertex,
   PlanPoint,
   pointInPolygon,
   pointsToSvg,
   pointerToNormalized,
   polygonCentroid,
+  rectBoundsOf,
   rectCentroid,
+  rectHandlePoints,
+  type RectHandle,
   rectToPoints,
+  removePolygonVertex,
+  resizeRect,
+  translatePoints,
 } from "@/lib/visual-plan-geometry";
 import { withBasePath } from "@/lib/base-path";
 import {
@@ -67,6 +82,7 @@ import {
   Redo2,
   Spline,
   Trash2,
+  Undo2,
   Upload,
   X,
   ZoomIn,
@@ -208,6 +224,19 @@ export function VisualPlanMapper(props: VisualPlanMapperProps) {
     grab: PlanPoint;
     moved: boolean;
   } | null>(null);
+  // Reshape mode: live-editing one mapped zone's handles. `points` is
+  // the live preview; `prev` is the pre-drag geometry for Undo; every
+  // completed drag auto-saves via upsertHotspot.
+  const [reshape, setReshape] = useState<{
+    childId: string;
+    shape: "RECT" | "POLYGON";
+    points: PlanPoint[];
+    prev: PlanPoint[] | null;
+  } | null>(null);
+  const [reshapeSavedAt, setReshapeSavedAt] = useState(0);
+  const [handleDrag, setHandleDrag] = useState<
+    { kind: "rect"; handle: RectHandle } | { kind: "vertex"; index: number } | null
+  >(null);
   const [polyPoints, setPolyPoints] = useState<PlanPoint[]>([]);
   const [cursor, setCursor] = useState<PlanPoint | null>(null);
 
@@ -219,6 +248,17 @@ export function VisualPlanMapper(props: VisualPlanMapperProps) {
     setBanner(msg);
     window.setTimeout(() => setBanner((b) => (b === msg ? null : b)), 4000);
   }
+
+  // Escape exits reshape mode cleanly.
+  useEffect(() => {
+    if (!reshape) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") exitReshape();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [reshape?.childId]);
 
   function norm(e: { clientX: number; clientY: number }): PlanPoint {
     const rect = svgWrapRef.current?.getBoundingClientRect();
@@ -317,14 +357,16 @@ export function VisualPlanMapper(props: VisualPlanMapperProps) {
     }
   }
 
-  async function saveZone(
+  /** Persist hotspot geometry for a child without touching selection. */
+  async function persistGeometry(
     child: MapperChild,
     shape: "RECT" | "POLYGON",
-    points: PlanPoint[],
-    labelAnchor: PlanPoint
-  ) {
-    if (!plan) return;
+    points: PlanPoint[]
+  ): Promise<boolean> {
+    if (!plan) return false;
     setBusy(true);
+    const labelAnchor =
+      shape === "RECT" ? rectCentroid(points) : polygonCentroid(points);
     const res = await upsertHotspot({
       planId: plan.id,
       targetType: childType,
@@ -334,17 +376,110 @@ export function VisualPlanMapper(props: VisualPlanMapperProps) {
     setBusy(false);
     if (!res.success) {
       toast.error(res.error);
-      return;
+      return false;
     }
     const geom = { shape, points, labelAnchor };
     setChildren((cs) =>
       cs.map((c) => (c.id === child.id ? { ...c, hotspot: geom } : c))
     );
+    return true;
+  }
+
+  async function saveZone(
+    child: MapperChild,
+    shape: "RECT" | "POLYGON",
+    points: PlanPoint[]
+  ) {
+    if (!plan) return;
+    if (!(await persistGeometry(child, shape, points))) return;
     showBanner(`Saved ${child.label} location`);
     // Move to the next unmapped child for a smooth mapping session.
     const next = children.find((c) => c.id !== child.id && !c.hotspot);
     setSelectedId(next?.id ?? null);
     router.refresh();
+  }
+
+  /* ── reshape mode ── */
+
+  function enterReshape(child: MapperChild) {
+    if (!child.hotspot) return;
+    setSelectedId(child.id);
+    setHandleDrag(null);
+    setReshape((rs) =>
+      rs?.childId === child.id
+        ? rs
+        : {
+            childId: child.id,
+            shape: child.hotspot!.shape,
+            points: child.hotspot!.points,
+            prev: null,
+          }
+    );
+  }
+
+  function exitReshape() {
+    setReshape(null);
+    setHandleDrag(null);
+  }
+
+  /** Persist the reshaped points; keep the session open + flash Saved. */
+  async function persistReshape(points: PlanPoint[]) {
+    const rs = reshape;
+    if (!rs || !plan) return;
+    const child = children.find((c) => c.id === rs.childId);
+    if (!child) return;
+    if (await persistGeometry(child, rs.shape, points)) {
+      setReshapeSavedAt(Date.now());
+      router.refresh();
+    }
+  }
+
+  function undoReshape() {
+    const prev = reshape?.prev;
+    if (!prev) return;
+    setReshape((rs) => (rs ? { ...rs, points: prev, prev: null } : rs));
+    void persistReshape(prev);
+  }
+
+  /** Start a reshape handle drag — records the pre-drag geometry so
+   *  Undo can restore it, then tracks which handle is moving. */
+  function startHandleDrag(
+    e: React.PointerEvent<HTMLElement>,
+    drag: { kind: "rect"; handle: RectHandle } | { kind: "vertex"; index: number }
+  ) {
+    e.stopPropagation();
+    e.preventDefault();
+    (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+    setReshape((rs) => (rs && !handleDrag ? { ...rs, prev: rs.points } : rs));
+    setHandleDrag(drag);
+  }
+
+  /** Midpoint `+` press → insert a vertex there and keep dragging it. */
+  function startMidpointDrag(e: React.PointerEvent<HTMLElement>, edgeIndex: number) {
+    if (!reshape) return;
+    e.stopPropagation();
+    e.preventDefault();
+    (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+    const at = edgeMidpoint(reshape.points, edgeIndex);
+    setReshape((rs) =>
+      rs
+        ? {
+            ...rs,
+            prev: rs.points,
+            points: insertPolygonVertex(rs.points, edgeIndex, at),
+          }
+        : rs
+    );
+    setHandleDrag({ kind: "vertex", index: edgeIndex + 1 });
+  }
+
+  /** Double-click / right-click a polygon vertex → remove it (>3 only). */
+  function removeVertex(index: number) {
+    if (!reshape) return;
+    const points = removePolygonVertex(reshape.points, index);
+    if (points === reshape.points) return;
+    setReshape({ ...reshape, prev: reshape.points, points });
+    void persistReshape(points);
   }
 
   /* ── pointer handlers on the drawing surface ── */
@@ -356,21 +491,34 @@ export function VisualPlanMapper(props: VisualPlanMapperProps) {
       return;
     }
     // Pressing inside an existing zone starts a move gesture instead of
-    // drawing a new box — drag repositions it, a plain click selects it.
+    // drawing a new box — drag repositions it, a plain click opens
+    // Reshape Mode for that zone.
     const pt = norm(e);
     const hit = [...children]
       .reverse()
-      .find((c) => c.hotspot && pointInPolygon(pt, c.hotspot.points));
+      .find((c) => {
+        const pts =
+          reshape?.childId === c.id ? reshape.points : c.hotspot?.points;
+        return pts != null && pointInPolygon(pt, pts);
+      });
     if (hit?.hotspot) {
       setSelectedId(hit.id);
       setMove({
         childId: hit.id,
-        orig: hit.hotspot.points,
-        points: hit.hotspot.points,
+        orig:
+          reshape?.childId === hit.id ? reshape.points : hit.hotspot.points,
+        points:
+          reshape?.childId === hit.id ? reshape.points : hit.hotspot.points,
         grab: pt,
         moved: false,
       });
       (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+      return;
+    }
+    // First press on empty space while reshaping just exits reshape —
+    // an accidental drag can't silently redraw the zone being edited.
+    if (reshape) {
+      exitReshape();
       return;
     }
     // Record the drag even when every child is mapped — on release the
@@ -386,20 +534,43 @@ export function VisualPlanMapper(props: VisualPlanMapperProps) {
       setCursor(norm(e));
       return;
     }
+    // Handle drags bubble up from the handle's pointer capture — update
+    // the reshape preview live.
+    if (handleDrag && reshape) {
+      const pt = norm(e);
+      setReshape((rs) => {
+        if (!rs) return rs;
+        if (handleDrag.kind === "vertex") {
+          return {
+            ...rs,
+            points: movePolygonVertex(rs.points, handleDrag.index, pt),
+          };
+        }
+        return {
+          ...rs,
+          points: boundsToPoints(
+            resizeRect(rectBoundsOf(rs.points), handleDrag.handle, pt)
+          ),
+        };
+      });
+      return;
+    }
     if (move) {
       const pt = norm(e);
-      let dx = pt[0] - move.grab[0];
-      let dy = pt[1] - move.grab[1];
       // Keep the whole shape inside the drawing — clamp the translation,
       // not the individual points (clamping points would deform it).
-      const xs = move.orig.map((p) => p[0]);
-      const ys = move.orig.map((p) => p[1]);
-      dx = Math.min(Math.max(dx, -Math.min(...xs)), 1 - Math.max(...xs));
-      dy = Math.min(Math.max(dy, -Math.min(...ys)), 1 - Math.max(...ys));
+      const points = translatePoints(
+        move.orig,
+        pt[0] - move.grab[0],
+        pt[1] - move.grab[1]
+      );
       setMove({
         ...move,
-        points: move.orig.map(([x, y]) => [x + dx, y + dy]),
-        moved: move.moved || Math.abs(dx) + Math.abs(dy) > 0.002,
+        points,
+        moved:
+          move.moved ||
+          Math.abs(pt[0] - move.grab[0]) + Math.abs(pt[1] - move.grab[1]) >
+            0.002,
       });
       return;
     }
@@ -407,17 +578,33 @@ export function VisualPlanMapper(props: VisualPlanMapperProps) {
   }
 
   function onPointerUp(e: React.PointerEvent<HTMLDivElement>) {
+    if (handleDrag && reshape) {
+      setHandleDrag(null);
+      void persistReshape(reshape.points);
+      return;
+    }
     if (move) {
       const m = move;
       setMove(null);
       const child = children.find((c) => c.id === m.childId);
-      if (child?.hotspot && m.moved) {
-        void saveZone(
-          child,
-          child.hotspot.shape,
-          m.points,
-          polygonCentroid(m.points)
-        );
+      if (!child?.hotspot) return;
+      if (m.moved) {
+        // Body-drag move: persist, then drop straight into reshape so
+        // handles are right there for fine-tuning.
+        void (async () => {
+          if (await persistGeometry(child, child.hotspot!.shape, m.points)) {
+            setReshapeSavedAt(Date.now());
+            setReshape({
+              childId: child.id,
+              shape: child.hotspot!.shape,
+              points: m.points,
+              prev: reshape?.childId === child.id ? m.orig : null,
+            });
+            router.refresh();
+          }
+        })();
+      } else {
+        enterReshape(child); // plain click → Reshape Mode
       }
       return;
     }
@@ -439,7 +626,7 @@ export function VisualPlanMapper(props: VisualPlanMapperProps) {
       setCreateOpen(true);
       return;
     }
-    void saveZone(child, "RECT", points, rectCentroid(points));
+    void saveZone(child, "RECT", points);
   }
 
   async function finishPolygon() {
@@ -458,7 +645,7 @@ export function VisualPlanMapper(props: VisualPlanMapperProps) {
       setCreateOpen(true);
       return;
     }
-    await saveZone(child, "POLYGON", points, polygonCentroid(points));
+    await saveZone(child, "POLYGON", points);
   }
 
   async function removeZone(child: MapperChild) {
@@ -469,6 +656,7 @@ export function VisualPlanMapper(props: VisualPlanMapperProps) {
       toast.error(res.error);
       return;
     }
+    if (reshape?.childId === child.id) exitReshape();
     setChildren((cs) =>
       cs.map((c) => (c.id === child.id ? { ...c, hotspot: null } : c))
     );
@@ -640,6 +828,7 @@ export function VisualPlanMapper(props: VisualPlanMapperProps) {
                       onClick={() => {
                         setMode("poly");
                         setPolyPoints([]);
+                        exitReshape();
                       }}
                       className="h-10 gap-1.5 px-4 text-sm"
                     >
@@ -650,7 +839,10 @@ export function VisualPlanMapper(props: VisualPlanMapperProps) {
                 <Button
                   type="button"
                   variant={mode === "pan" ? "default" : "outline"}
-                  onClick={() => setMode("pan")}
+                  onClick={() => {
+                    setMode("pan");
+                    exitReshape();
+                  }}
                   className="h-10 gap-1.5 px-4 text-sm"
                 >
                   <Hand className="h-4 w-4" /> Move Image
@@ -695,12 +887,51 @@ export function VisualPlanMapper(props: VisualPlanMapperProps) {
                 )}
               </div>
 
-              {selectedChild && mode !== "pan" && (
+              {/* reshape edit strip — floats above the drawing */}
+              {reshape && (
+                <div className="flex flex-wrap items-center gap-3 rounded-lg border border-emerald-300 bg-emerald-50 px-4 py-2.5">
+                  <Pencil className="h-4 w-4 text-emerald-700" />
+                  <span className="text-[15px] font-medium text-emerald-900">
+                    Reshaping{" "}
+                    <span className="font-bold">
+                      {children.find((c) => c.id === reshape.childId)?.label}
+                    </span>{" "}
+                    — drag corners/edges to adjust, or drag inside to move.
+                  </span>
+                  {reshapeSavedAt > 0 && (
+                    <span className="rounded-full bg-emerald-600 px-2.5 py-0.5 text-[13px] font-bold text-white">
+                      Saved ✓
+                    </span>
+                  )}
+                  <span className="ml-auto flex items-center gap-2">
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      onClick={undoReshape}
+                      disabled={!reshape.prev || busy}
+                      className="h-9 gap-1.5 px-3 text-[14px]"
+                    >
+                      <Undo2 className="h-4 w-4" /> Undo
+                    </Button>
+                    <Button
+                      type="button"
+                      size="sm"
+                      onClick={exitReshape}
+                      className="h-9 gap-1.5 px-4 text-[14px]"
+                    >
+                      <Check className="h-4 w-4" /> Done
+                    </Button>
+                  </span>
+                </div>
+              )}
+
+              {selectedChild && mode !== "pan" && !reshape && (
                 <p className="text-[15px] font-medium text-blue-800">
                   Now drawing for: <span className="font-bold">{selectedChild.label}</span>
                 </p>
               )}
-              {!selectedChild && firstUnmapped && mode !== "pan" && (
+              {!selectedChild && firstUnmapped && mode !== "pan" && !reshape && (
                 <p className="text-[15px] font-medium text-zinc-600">
                   Start dragging to draw for{" "}
                   <span className="font-bold text-blue-800">{firstUnmapped.label}</span>{" "}
@@ -710,9 +941,18 @@ export function VisualPlanMapper(props: VisualPlanMapperProps) {
 
               <TransformWrapper
                 key={plan.id}
-                panning={{ disabled: mode !== "pan" }}
-                pinch={{ disabled: mode !== "pan" }}
-                wheel={{ disabled: mode !== "pan" }}
+                panning={{
+                  disabled:
+                    mode !== "pan" || handleDrag != null || move != null,
+                }}
+                pinch={{
+                  disabled:
+                    mode !== "pan" || handleDrag != null || move != null,
+                }}
+                wheel={{
+                  disabled:
+                    mode !== "pan" || handleDrag != null || move != null,
+                }}
                 doubleClick={{ disabled: true }}
                 minScale={0.4}
                 maxScale={8}
@@ -755,7 +995,9 @@ export function VisualPlanMapper(props: VisualPlanMapperProps) {
                             points={pointsToSvg(
                               move?.childId === c.id
                                 ? move.points
-                                : c.hotspot.points
+                                : reshape?.childId === c.id
+                                  ? reshape.points
+                                  : c.hotspot.points
                             )}
                             fill={
                               c.id === selectedId ? ZONE_ACTIVE_FILL : ZONE_FILL
@@ -818,12 +1060,16 @@ export function VisualPlanMapper(props: VisualPlanMapperProps) {
                               left: `${
                                 (move?.childId === c.id
                                   ? polygonCentroid(move.points)
-                                  : c.hotspot.labelAnchor)[0] * 100
+                                  : reshape?.childId === c.id
+                                    ? polygonCentroid(reshape.points)
+                                    : c.hotspot.labelAnchor)[0] * 100
                               }%`,
                               top: `${
                                 (move?.childId === c.id
                                   ? polygonCentroid(move.points)
-                                  : c.hotspot.labelAnchor)[1] * 100
+                                  : reshape?.childId === c.id
+                                    ? polygonCentroid(reshape.points)
+                                    : c.hotspot.labelAnchor)[1] * 100
                               }%`,
                             }}
                           >
@@ -832,6 +1078,24 @@ export function VisualPlanMapper(props: VisualPlanMapperProps) {
                         ) : null
                       )}
                     </div>
+                    {/* reshape handles — zoom-invariant HTML layer */}
+                    {reshape &&
+                      mode !== "pan" &&
+                      move?.childId !== reshape.childId &&
+                      canManage && (
+                        <ReshapeHandles
+                          shape={reshape.shape}
+                          points={reshape.points}
+                          onRectHandleDown={(h, e) =>
+                            startHandleDrag(e, { kind: "rect", handle: h })
+                          }
+                          onVertexDown={(i, e) =>
+                            startHandleDrag(e, { kind: "vertex", index: i })
+                          }
+                          onMidpointDown={(i, e) => startMidpointDrag(e, i)}
+                          onVertexRemove={removeVertex}
+                        />
+                      )}
                   </div>
                 </TransformComponent>
               </TransformWrapper>
@@ -920,13 +1184,31 @@ export function VisualPlanMapper(props: VisualPlanMapperProps) {
                           type="button"
                           size="sm"
                           variant="outline"
+                          title={`Fine-tune ${c.label} shape — drag corners or move points`}
+                          className={`h-9 gap-1 px-3 text-[14px] ${
+                            reshape?.childId === c.id
+                              ? "border-emerald-500 bg-emerald-50 text-emerald-700"
+                              : ""
+                          }`}
+                          onClick={() => {
+                            setMode("box");
+                            enterReshape(c);
+                          }}
+                        >
+                          <Pencil className="h-3.5 w-3.5" /> Edit Shape
+                        </Button>
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline"
                           className="h-9 gap-1 px-3 text-[14px]"
                           onClick={() => {
+                            exitReshape();
                             setSelectedId(c.id);
                             setMode("box");
                           }}
                         >
-                          <Pencil className="h-3.5 w-3.5" /> Redraw
+                          <BoxSelect className="h-3.5 w-3.5" /> Redraw
                         </Button>
                         <Button
                           type="button"
@@ -1267,6 +1549,203 @@ function ZoomBar() {
       <Button type="button" variant="outline" onClick={() => resetTransform(200, "easeOut")} className="h-11 gap-1.5 px-4 text-[15px]">
         <Redo2 className="h-4 w-4" /> Reset View
       </Button>
+    </div>
+  );
+}
+
+/* ─────────────── reshape handles (zoom-invariant HTML layer) ─────────────── */
+
+const RECT_HANDLE_CURSORS: Record<RectHandle, string> = {
+  nw: "nwse-resize",
+  se: "nwse-resize",
+  ne: "nesw-resize",
+  sw: "nesw-resize",
+  n: "ns-resize",
+  s: "ns-resize",
+  e: "ew-resize",
+  w: "ew-resize",
+};
+
+function ReshapeHandles({
+  shape,
+  points,
+  onRectHandleDown,
+  onVertexDown,
+  onMidpointDown,
+  onVertexRemove,
+}: {
+  shape: "RECT" | "POLYGON";
+  points: PlanPoint[];
+  onRectHandleDown: (h: RectHandle, e: React.PointerEvent<HTMLDivElement>) => void;
+  onVertexDown: (index: number, e: React.PointerEvent<HTMLDivElement>) => void;
+  onMidpointDown: (edgeIndex: number, e: React.PointerEvent<HTMLDivElement>) => void;
+  onVertexRemove: (index: number) => void;
+}) {
+  // Live zoom level → counter-scale so handles stay ~13px with a ~26px
+  // hit area at every zoom. useTransformEffect re-runs on every
+  // transform tick (zoom/pan), keeping the sizes accurate.
+  const [scale, setScale] = useState(1);
+  useTransformEffect(({ state }) => {
+    if (state.scale !== scale) setScale(state.scale);
+  });
+  const hit = 26 / scale;
+  const vis = 13 / scale;
+  const borderW = Math.max(1.6, 2 / scale);
+  const dotR = vis * 0.32;
+
+  function handleShell(
+    key: string,
+    x: number,
+    y: number,
+    cursor: string,
+    onDown: (e: React.PointerEvent<HTMLDivElement>) => void,
+    inner: React.ReactNode,
+    extra?: React.HTMLAttributes<HTMLDivElement>
+  ) {
+    return (
+      <div
+        key={key}
+        role="presentation"
+        className="absolute flex items-center justify-center"
+        style={{
+          left: `${x * 100}%`,
+          top: `${y * 100}%`,
+          width: hit,
+          height: hit,
+          transform: "translate(-50%,-50%)",
+          pointerEvents: "auto",
+          touchAction: "none",
+          cursor,
+        }}
+        onPointerDown={onDown}
+        {...extra}
+      >
+        {inner}
+      </div>
+    );
+  }
+
+  function solidHandle(
+    key: string,
+    x: number,
+    y: number,
+    cursor: string,
+    onDown: (e: React.PointerEvent<HTMLDivElement>) => void,
+    square = false,
+    extra?: React.HTMLAttributes<HTMLDivElement>
+  ) {
+    return handleShell(
+      key,
+      x,
+      y,
+      cursor,
+      onDown,
+      <div
+        style={{
+          width: vis,
+          height: vis,
+          borderRadius: square ? borderW : "50%",
+          background: "#ffffff",
+          border: `${borderW}px solid #1d4ed8`,
+          boxShadow: "0 1px 4px rgba(15,23,42,0.45)",
+        }}
+      />,
+      extra
+    );
+  }
+
+  const out: React.ReactNode[] = [];
+
+  if (shape === "RECT") {
+    const hp = rectHandlePoints(rectBoundsOf(points));
+    for (const h of Object.keys(hp) as RectHandle[]) {
+      const [x, y] = hp[h];
+      out.push(
+        solidHandle(
+          `r-${h}`,
+          x,
+          y,
+          RECT_HANDLE_CURSORS[h],
+          (e) => onRectHandleDown(h, e),
+          h.length === 2 // corners are squares, edges are circles
+        )
+      );
+    }
+  } else {
+    // Subtle `+` midpoint handles — press one to insert a vertex there
+    // and immediately drag it.
+    for (let i = 0; i < points.length; i++) {
+      const [mx, my] = edgeMidpoint(points, i);
+      out.push(
+        handleShell(
+          `m-${i}`,
+          mx,
+          my,
+          "copy",
+          (e) => onMidpointDown(i, e),
+          <div
+            style={{
+              width: vis * 0.85,
+              height: vis * 0.85,
+              borderRadius: "50%",
+              background: "rgba(255,255,255,0.85)",
+              border: `${borderW}px solid #94a3b8`,
+              boxShadow: "0 1px 3px rgba(15,23,42,0.35)",
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "center",
+              color: "#475569",
+              fontSize: vis * 0.85,
+              fontWeight: 800,
+              lineHeight: 1,
+            }}
+          >
+            +
+          </div>
+        )
+      );
+    }
+    // Draggable vertex handles — double-click / right-click removes
+    // (min 3 points enforced by the geometry helper).
+    for (let i = 0; i < points.length; i++) {
+      const [x, y] = points[i];
+      out.push(
+        solidHandle(
+          `v-${i}`,
+          x,
+          y,
+          "grab",
+          (e) => onVertexDown(i, e),
+          false,
+          {
+            onDoubleClick: () => onVertexRemove(i),
+            onContextMenu: (e) => {
+              e.preventDefault();
+              onVertexRemove(i);
+            },
+          }
+        )
+      );
+    }
+  }
+
+  return (
+    <div className="pointer-events-none absolute inset-0">
+      {/* Body-move affordance dot at the centroid. */}
+      <div
+        className="absolute"
+        style={{
+          left: `${polygonCentroid(points)[0] * 100}%`,
+          top: `${polygonCentroid(points)[1] * 100}%`,
+          width: dotR * 2,
+          height: dotR * 2,
+          transform: "translate(-50%,-50%)",
+          borderRadius: "50%",
+          background: "#1d4ed8",
+          opacity: 0.65,
+        }}
+      />
+      {out}
     </div>
   );
 }
