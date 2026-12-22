@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../app/env.dart';
 import '../../features/sites/current_site.dart';
 import '../api/api_client.dart';
+import '../config/auth_config.dart';
 import '../models/models.dart';
 import 'token_store.dart';
 
@@ -27,12 +28,17 @@ class AuthSignedIn extends AuthState {
 
 final tokenStoreProvider = Provider<TokenStore>((ref) => TokenStore());
 
+/// Plain (no auth interceptor) Dio for pre-auth calls — login, refresh,
+/// logout, auto-session. Overridable in tests with a fake adapter.
+final plainDioProvider =
+    Provider<Dio>((ref) => Dio(BaseOptions(baseUrl: Env.apiBaseUrl)));
+
 final authControllerProvider =
     NotifierProvider<AuthController, AuthState>(AuthController.new);
 
 class AuthController extends Notifier<AuthState> {
   late final TokenStore _store = ref.read(tokenStoreProvider);
-  late final Dio _plainDio = Dio(BaseOptions(baseUrl: Env.apiBaseUrl));
+  late final Dio _plainDio = ref.read(plainDioProvider);
 
   @override
   AuthState build() {
@@ -45,9 +51,36 @@ class AuthController extends Notifier<AuthState> {
     final has = await _store.hasSession;
     if (user != null && has) {
       state = AuthSignedIn(user);
-    } else {
-      await _store.clear();
-      state = const AuthSignedOut();
+      return;
+    }
+    await _store.clear();
+    // No stored session — in bypass mode fetch one silently; if the
+    // server has auto-session disabled (404) we land on LoginScreen.
+    if (kBypassLoginScreen && await _autoSession()) return;
+    state = const AuthSignedOut();
+  }
+
+  /// POST /auth/auto-session — true when the server issued a session.
+  /// False on 404 AUTO_LOGIN_DISABLED and on network failure (callers
+  /// then fall back to the normal login screen).
+  Future<bool> _autoSession() async {
+    try {
+      final res = await _plainDio.post('/auth/auto-session',
+          data: const {'deviceLabel': 'android-auto'});
+      final data = res.data as Map<String, dynamic>;
+      final user =
+          MobileUser.fromJson(data['user'] as Map<String, dynamic>);
+      await _store.save(
+        accessToken: data['accessToken'] as String,
+        accessTokenExpiresAt: data['accessTokenExpiresAt'] as String,
+        refreshToken: data['refreshToken'] as String,
+        user: user,
+      );
+      ref.invalidate(currentSiteIdProvider);
+      state = AuthSignedIn(user);
+      return true;
+    } on DioException {
+      return false;
     }
   }
 
@@ -116,10 +149,14 @@ class AuthController extends Notifier<AuthState> {
     state = const AuthSignedOut();
   }
 
-  /// Forced sign-out after a failed token refresh.
+  /// Forced sign-out after a failed token refresh. In bypass mode we
+  /// first try to quietly mint a fresh session via auto-session — only
+  /// when the server has switched it off (or is unreachable) does the
+  /// user actually land on LoginScreen.
   Future<void> sessionExpired() async {
     await _store.clear();
     ref.invalidate(currentSiteIdProvider);
+    if (kBypassLoginScreen && await _autoSession()) return;
     state = const AuthSignedOut();
   }
 }

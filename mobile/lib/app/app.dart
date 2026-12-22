@@ -54,7 +54,20 @@ class _SaecProgressAppState extends ConsumerState<SaecProgressApp>
       builder: (context, child) {
         if (auth is AuthUnknown) {
           return const Scaffold(
-            body: Center(child: CircularProgressIndicator()),
+            body: Center(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  CircularProgressIndicator(),
+                  SizedBox(height: 16),
+                  Text('Opening SAEC Progress…',
+                      style: TextStyle(
+                          fontSize: 15,
+                          fontWeight: FontWeight.w600,
+                          color: AppColors.muted)),
+                ],
+              ),
+            ),
           );
         }
         return child ?? const SizedBox.shrink();
