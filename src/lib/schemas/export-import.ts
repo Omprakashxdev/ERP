@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { MAX_IMPORT_DATA_CHARS } from "@/lib/export-import";
 
 export const exportRequestSchema = z.object({
   module: z.enum([
@@ -79,7 +80,7 @@ export const importRequestSchema = z.object({
     "masters_modeMaster",
   ]),
   format: z.enum(["csv", "json"]),
-  data: z.string().min(1),
+  data: z.string().min(1).max(MAX_IMPORT_DATA_CHARS),
 });
 
 export type ExportRequestInput = z.infer<typeof exportRequestSchema>;

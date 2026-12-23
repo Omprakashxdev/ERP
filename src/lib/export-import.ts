@@ -7,6 +7,22 @@ export type ExportFormat = "csv" | "json" | "xlsx";
 // system ANSI codepage and Gujarati/Unicode text renders as garbage.
 export const CSV_BOM = "\uFEFF";
 
+// Bulk-import caps — the bundled `xlsx` (SheetJS CE) is unpatched upstream, so
+// every parse entry point must be bounded: 5 MB uploads, first sheet only,
+// max 5,000 data rows.
+export const MAX_IMPORT_FILE_BYTES = 5 * 1024 * 1024;
+export const MAX_IMPORT_ROWS = 5_000;
+// Server-side payload ceiling — an uncompressed CSV/JSON body inflates beyond
+// the compressed .xlsx it came from, so allow headroom over the 5 MB file cap.
+export const MAX_IMPORT_DATA_CHARS = 15 * 1024 * 1024;
+
+// Data-row count from a parsed worksheet's !ref range (row 0 = header).
+export function countXlsxDataRows(worksheet: XLSX.WorkSheet): number {
+  const ref = worksheet["!ref"];
+  if (!ref) return 0;
+  return Math.max(0, XLSX.utils.decode_range(ref).e.r);
+}
+
 export interface ModuleExportConfig {
   label: string;
   model: string;

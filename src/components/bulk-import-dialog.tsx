@@ -14,7 +14,12 @@ import {
 import { Upload, Download, Loader2, AlertCircle, CheckCircle2, FileSpreadsheet, Wand2, AlertTriangle, ArrowLeft } from "lucide-react";
 import { toast } from "sonner";
 import { importModule, getModuleTemplate, previewBulkImport } from "@/lib/actions/export-import";
-import type { BulkImportPreviewResult } from "@/lib/export-import";
+import {
+  MAX_IMPORT_FILE_BYTES,
+  MAX_IMPORT_ROWS,
+  countXlsxDataRows,
+  type BulkImportPreviewResult,
+} from "@/lib/export-import";
 
 interface BulkImportDialogProps {
   module: string;
@@ -81,6 +86,15 @@ export function BulkImportDialog({ module, moduleLabel }: BulkImportDialogProps)
     const file = e.target.files?.[0];
     if (!file) return;
 
+    // xlsx (SheetJS CE) is unpatched upstream — cap size before XLSX.read.
+    if (file.size > MAX_IMPORT_FILE_BYTES) {
+      const msg = `File exceeds the ${Math.round(MAX_IMPORT_FILE_BYTES / 1024 / 1024)} MB import limit. Split it into smaller files.`;
+      setResult({ type: "error", message: msg });
+      toast.error(msg);
+      e.target.value = "";
+      return;
+    }
+
     const isXlsx = file.name.endsWith(".xlsx") || file.name.endsWith(".xls");
 
     if (isXlsx) {
@@ -89,7 +103,17 @@ export function BulkImportDialog({ module, moduleLabel }: BulkImportDialogProps)
         try {
           const data = new Uint8Array(ev.target?.result as ArrayBuffer);
           const wb = XLSX.read(data, { type: "array" });
+          if (wb.SheetNames.length > 1) {
+            toast.info(`"${file.name}" has ${wb.SheetNames.length} sheets — only the first sheet ("${wb.SheetNames[0]}") will be imported.`);
+          }
           const ws = wb.Sheets[wb.SheetNames[0]];
+          if (!ws || countXlsxDataRows(ws) > MAX_IMPORT_ROWS) {
+            const msg = `Sheet exceeds the ${MAX_IMPORT_ROWS.toLocaleString()} row import limit. Split the file into smaller batches.`;
+            setResult({ type: "error", message: msg });
+            toast.error(msg);
+            if (fileInputRef.current) fileInputRef.current.value = "";
+            return;
+          }
           const csv = XLSX.utils.sheet_to_csv(ws);
           setImportData(csv);
         } catch {

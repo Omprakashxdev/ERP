@@ -31,6 +31,7 @@ import {
   getExportFilename,
   MODULE_EXPORT_CONFIGS,
   CSV_BOM,
+  MAX_IMPORT_ROWS,
   UNASSIGNED_REGION_NAME,
   UNASSIGNED_CLIENT_NAME,
   type ModuleExportConfig,
@@ -366,6 +367,11 @@ export async function importModule(
 
     if (rawRows.length === 0) {
       throw new Error("No data rows found in import file");
+    }
+    if (rawRows.length > MAX_IMPORT_ROWS) {
+      throw new Error(
+        `Import exceeds the maximum of ${MAX_IMPORT_ROWS.toLocaleString()} data rows. Split the file into smaller batches.`
+      );
     }
 
     const errors: string[] = [];
@@ -1946,6 +1952,11 @@ export async function previewBulkImport(
 
     if (rawRows.length === 0) {
       throw new Error("No data rows found in import file");
+    }
+    if (rawRows.length > MAX_IMPORT_ROWS) {
+      throw new Error(
+        `Import exceeds the maximum of ${MAX_IMPORT_ROWS.toLocaleString()} data rows. Split the file into smaller batches.`
+      );
     }
 
     const unrecognizedColumns = findUnrecognizedColumns(parsed.module, rawRows);
