@@ -161,7 +161,7 @@ export function TemplatesTable({
                         className="inline-flex items-center gap-1 text-zinc-900 hover:text-zinc-600 hover:underline"
                       >
                         {row.name}
-                        <ChevronRight className="h-3 w-3 text-zinc-400" />
+                        <ChevronRight className="h-3 w-3 text-zinc-500" />
                       </Link>
                     </TableCell>
                     <TableCell className="max-w-52 truncate">

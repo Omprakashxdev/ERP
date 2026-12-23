@@ -136,7 +136,7 @@ function LoginForm() {
               <button
                 type="button"
                 onClick={() => router.push("/register")}
-                className="font-medium text-teal-600 hover:underline"
+                className="min-h-[38px] px-2 font-medium text-teal-700 hover:underline"
               >
                 Register here
               </button>

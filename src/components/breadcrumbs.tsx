@@ -106,7 +106,9 @@ function BreadcrumbsContent() {
     <nav className="flex items-center gap-1 text-xs text-zinc-500">
       <Link
         href="/dashboard"
-        className="flex items-center gap-1 transition-colors hover:text-zinc-600"
+        aria-label="Dashboard home"
+        title="Dashboard"
+        className="flex min-h-[36px] items-center gap-1 transition-colors hover:text-zinc-600"
       >
         <Home className="h-3 w-3" />
       </Link>
@@ -120,7 +122,7 @@ function BreadcrumbsContent() {
             ) : (
               <Link
                 href={crumb.href}
-                className="transition-colors hover:text-zinc-600"
+                className="inline-flex min-h-[36px] items-center transition-colors hover:text-zinc-600"
               >
                 {crumb.label}
               </Link>

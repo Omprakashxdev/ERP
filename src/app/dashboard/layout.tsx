@@ -40,7 +40,7 @@ export default async function DashboardLayout({
             <div className="text-base font-bold tracking-tight text-sidebar-foreground">
               SAEC ERP
             </div>
-            <div className="text-xs text-white/60">
+            <div className="text-xs text-white/85">
               Enterprise Suite
             </div>
           </div>
@@ -63,7 +63,7 @@ export default async function DashboardLayout({
               <p className="truncate text-sm font-medium text-white">
                 {session.user?.name ?? "User"}
               </p>
-              <p className="truncate text-xs text-white/60">
+              <p className="truncate text-xs text-white/85">
                 {session.user?.email}
               </p>
             </div>
@@ -76,7 +76,7 @@ export default async function DashboardLayout({
           >
             <Button
               variant="ghost"
-              className="w-full justify-start gap-3 text-white/70 hover:bg-white/10 hover:text-white"
+              className="w-full justify-start gap-3 text-white/85 hover:bg-white/10 hover:text-white"
               type="submit"
             >
               <LogOut className="h-4 w-4" />

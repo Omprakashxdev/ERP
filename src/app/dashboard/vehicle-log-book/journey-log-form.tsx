@@ -593,14 +593,14 @@ export function JourneyLogForm({
                   </Button>
                 </div>
                 {form.stops.length === 0 ? (
-                  <p className="text-xs text-zinc-400">
+                  <p className="text-xs text-zinc-500">
                     Optional — add cities the vehicle passed through between From and To.
                   </p>
                 ) : (
                   <div className="space-y-2">
                     {form.stops.map((stop, index) => (
                       <div key={index} className="flex items-center gap-2">
-                        <span className="w-4 shrink-0 text-xs font-medium text-zinc-400">
+                        <span className="w-4 shrink-0 text-xs font-medium text-zinc-500">
                           {index + 1}.
                         </span>
                         <div className="flex-1">
@@ -640,7 +640,7 @@ export function JourneyLogForm({
                           variant="ghost"
                           size="sm"
                           onClick={() => removeStop(index)}
-                          className="h-7 w-7 shrink-0 p-0 text-zinc-400 hover:text-rose-600"
+                          className="h-7 w-7 shrink-0 p-0 text-zinc-500 hover:text-rose-600"
                           title="Remove stop"
                         >
                           <X className="h-3.5 w-3.5" />
@@ -726,7 +726,7 @@ export function JourneyLogForm({
                   </Button>
                 </div>
                 {form.fuelFills.length === 0 ? (
-                  <p className="text-xs text-zinc-400">
+                  <p className="text-xs text-zinc-500">
                     Optional — add a fill each time the vehicle was refuelled.
                   </p>
                 ) : (
@@ -745,7 +745,7 @@ export function JourneyLogForm({
                             variant="ghost"
                             size="sm"
                             onClick={() => removeFuelFill(index)}
-                            className="h-6 w-6 p-0 text-zinc-400 hover:text-rose-600"
+                            className="h-6 w-6 p-0 text-zinc-500 hover:text-rose-600"
                             title="Remove fill"
                           >
                             <X className="h-3.5 w-3.5" />

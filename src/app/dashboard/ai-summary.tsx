@@ -33,7 +33,7 @@ export function AiDashboardSummary() {
       <CardHeader className="pb-3">
         <div className="flex items-center justify-between">
           <CardTitle className="flex items-center gap-2 text-sm font-medium">
-            <Sparkles className="h-4 w-4 text-teal-600" />
+            <Sparkles className="h-4 w-4 text-teal-700" />
             AI Executive Summary
           </CardTitle>
           {summary && !loading && (

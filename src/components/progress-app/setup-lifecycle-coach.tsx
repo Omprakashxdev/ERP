@@ -114,7 +114,7 @@ export function SetupLifecycleCoach({
                   )}
                   <span
                     className={`text-xs font-bold uppercase tracking-wide ${
-                      done ? "text-emerald-700" : current ? "text-sky-700" : "text-zinc-400"
+                      done ? "text-emerald-700" : current ? "text-sky-700" : "text-zinc-500"
                     }`}
                   >
                     Step {step.index}
@@ -123,7 +123,7 @@ export function SetupLifecycleCoach({
                 <div className={`mt-1 text-sm font-semibold ${done ? "text-emerald-900" : current ? "text-sky-950" : "text-zinc-500"}`}>
                   {step.title}
                 </div>
-                <div className={`mt-0.5 text-xs ${done ? "text-emerald-700" : current ? "text-sky-800" : "text-zinc-400"}`}>
+                <div className={`mt-0.5 text-xs ${done ? "text-emerald-700" : current ? "text-sky-800" : "text-zinc-500"}`}>
                   {step.detail}
                 </div>
               </div>

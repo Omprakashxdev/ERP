@@ -95,7 +95,7 @@ export function PhotoGallery({ photos }: { photos: GalleryPhoto[] }) {
                       {p.caption}
                     </p>
                   )}
-                  <p className="text-[10px] text-zinc-400">
+                  <p className="text-[10px] text-zinc-500">
                     {p.uploadedBy.name ?? p.uploadedBy.email} ·{" "}
                     {new Date(p.uploadedAt).toLocaleDateString("en-IN", {
                       day: "2-digit",

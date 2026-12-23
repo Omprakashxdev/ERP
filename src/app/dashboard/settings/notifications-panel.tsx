@@ -158,7 +158,7 @@ export function NotificationsPanel() {
       <Card className="overflow-hidden shadow-sm">
         {loading ? (
           <CardContent className="flex items-center justify-center py-12">
-            <Loader2 className="h-5 w-5 animate-spin text-zinc-400" />
+            <Loader2 className="h-5 w-5 animate-spin text-zinc-500" />
           </CardContent>
         ) : rules.length === 0 ? (
           <CardContent className="flex flex-col items-center justify-center py-12 text-center">
@@ -218,7 +218,7 @@ export function NotificationsPanel() {
                       <Button
                         variant="ghost"
                         size="sm"
-                        className="h-7 w-7 p-0 text-zinc-400 hover:text-red-600"
+                        className="h-7 w-7 p-0 text-zinc-500 hover:text-red-600"
                         onClick={() => handleDelete(rule.id)}
                       >
                         <Trash2 className="h-3.5 w-3.5" />

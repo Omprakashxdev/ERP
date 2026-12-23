@@ -48,7 +48,7 @@ export function ProjectBillProgressCards({
           {baseMissing ? "—" : formatMoney(progress.totalEstimationCost)}
         </p>
         {baseMissingHint && baseMissing ? (
-          <p className="mt-0.5 text-[11px] leading-tight text-zinc-400">
+          <p className="mt-0.5 text-[11px] leading-tight text-zinc-500">
             {baseMissingHint}
           </p>
         ) : null}

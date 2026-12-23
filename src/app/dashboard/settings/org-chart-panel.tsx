@@ -137,7 +137,7 @@ export function OrgChartPanel({ canEdit = false }: { canEdit?: boolean }) {
           {/* Expand/Collapse */}
           <button
             onClick={() => hasChildren && toggleExpand(node.id)}
-            className="flex h-5 w-5 items-center justify-center text-zinc-400 hover:text-zinc-700"
+            className="flex h-5 w-5 items-center justify-center text-zinc-500 hover:text-zinc-700"
             disabled={!hasChildren}
           >
             {hasChildren ? (
@@ -166,7 +166,7 @@ export function OrgChartPanel({ canEdit = false }: { canEdit?: boolean }) {
                 </span>
               )}
             </div>
-            <div className="flex items-center gap-3 text-[10px] text-zinc-400">
+            <div className="flex items-center gap-3 text-[10px] text-zinc-500">
               {node.employeeCode && <span>{node.employeeCode}</span>}
               {node.region?.name && <span>{node.region.name}</span>}
               {hasChildren && (
@@ -196,7 +196,7 @@ export function OrgChartPanel({ canEdit = false }: { canEdit?: boolean }) {
                 value={selectedManager}
                 onValueChange={(v) => setSelectedManager(v ?? "")}
               >
-                <SelectTrigger className="h-7 w-40 text-xs">
+                <SelectTrigger className="h-7 min-h-[36px] w-40 text-xs" aria-label="Select manager">
                   <SelectValue placeholder="Select manager">
                     {(value: string) => {
                       const staff = allStaff.find((s) => s.id === value);
@@ -272,11 +272,11 @@ export function OrgChartPanel({ canEdit = false }: { canEdit?: boolean }) {
         <div className="flex gap-4 text-right">
           <div>
             <div className="text-2xl font-bold text-zinc-900">{totalStaff}</div>
-            <div className="text-[10px] text-zinc-400">Total Staff</div>
+            <div className="text-[10px] text-zinc-500">Total Staff</div>
           </div>
           <div>
             <div className="text-2xl font-bold text-amber-600">{unassigned}</div>
-            <div className="text-[10px] text-zinc-400">No Manager</div>
+            <div className="text-[10px] text-zinc-500">No Manager</div>
           </div>
         </div>
       </div>
@@ -290,7 +290,7 @@ export function OrgChartPanel({ canEdit = false }: { canEdit?: boolean }) {
 
       {loading ? (
         <div className="flex items-center justify-center py-12">
-          <Loader2 className="h-6 w-6 animate-spin text-zinc-400" />
+          <Loader2 className="h-6 w-6 animate-spin text-zinc-500" />
         </div>
       ) : tree.length === 0 ? (
         <div className="rounded-lg border border-dashed py-12 text-center">
@@ -347,7 +347,7 @@ export function OrgChartPanel({ canEdit = false }: { canEdit?: boolean }) {
                           value={selectedManager}
                           onValueChange={(v) => setSelectedManager(v ?? "")}
                         >
-                          <SelectTrigger className="h-7 w-40 text-xs">
+                          <SelectTrigger className="h-7 min-h-[36px] w-40 text-xs" aria-label="Select manager">
                             <SelectValue placeholder="Select manager">
                               {(value: string) => {
                                 const staff = allStaff.find((s) => s.id === value);

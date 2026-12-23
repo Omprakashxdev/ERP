@@ -163,7 +163,7 @@ export function StaffTable({
     <div className="space-y-4">
       <div className="flex items-center justify-between">
         <div className="relative w-64">
-          <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-zinc-400" />
+          <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-zinc-500" />
           <Input
             value={search}
             onChange={(e) => setSearch(e.target.value)}
@@ -219,7 +219,7 @@ export function StaffTable({
           <TableBody>
             {filtered.length === 0 ? (
               <TableRow>
-                <TableCell colSpan={visibility.visibleCount} className="py-8 text-center text-zinc-400">
+                <TableCell colSpan={visibility.visibleCount} className="py-8 text-center text-zinc-500">
                   No staff found
                 </TableCell>
               </TableRow>
@@ -455,11 +455,11 @@ function StaffViewDialog({
                   </div>
                   <div>
                     <span className="text-xs text-zinc-500 font-medium block">Email ID</span>
-                    <span className="text-zinc-900">{staff.email ? <a href={`mailto:${staff.email}`} className="text-teal-600 hover:underline">{staff.email}</a> : "—"}</span>
+                    <span className="text-zinc-900">{staff.email ? <a href={`mailto:${staff.email}`} className="text-teal-700 hover:underline">{staff.email}</a> : "—"}</span>
                   </div>
                   <div>
                     <span className="text-xs text-zinc-500 font-medium block">Primary Phone</span>
-                    <span className="text-zinc-900">{staff.phone ? <a href={`tel:${staff.phone}`} className="text-teal-600 hover:underline">{staff.phone}</a> : "—"}</span>
+                    <span className="text-zinc-900">{staff.phone ? <a href={`tel:${staff.phone}`} className="text-teal-700 hover:underline">{staff.phone}</a> : "—"}</span>
                   </div>
                   <div>
                     <span className="text-xs text-zinc-500 font-medium block">Alternate Phone</span>
@@ -561,7 +561,7 @@ function StaffViewDialog({
                             {isUploaded ? (
                               <FileCheck className="h-4 w-4 text-emerald-600 flex-shrink-0" />
                             ) : (
-                              <FileX className="h-4 w-4 text-zinc-400 flex-shrink-0" />
+                              <FileX className="h-4 w-4 text-zinc-500 flex-shrink-0" />
                             )}
                             <div>
                               <span className="text-xs font-semibold text-zinc-800 block">

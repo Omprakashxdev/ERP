@@ -17,7 +17,7 @@ export function SidebarNav({
     <nav className="flex-1 overflow-y-auto px-3 py-4">
       {groups.map((group) => (
         <div key={group.label} className="mb-4">
-          <p className="mb-1.5 px-3 text-xs font-semibold uppercase tracking-wider text-white/40">
+          <p className="mb-1.5 px-3 text-xs font-semibold uppercase tracking-wider text-white/85">
             {group.label}
           </p>
           <div className="space-y-0.5">
@@ -31,10 +31,10 @@ export function SidebarNav({
                   className={`flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-all ${
                     isActive
                       ? "bg-white/15 text-white shadow-sm"
-                      : "text-white/70 hover:bg-white/10 hover:text-white"
+                      : "text-white/85 hover:bg-white/10 hover:text-white"
                   }`}
                 >
-                  <Icon className={`h-5 w-5 shrink-0 ${isActive ? "text-white" : "text-white/60"}`} />
+                  <Icon className={`h-5 w-5 shrink-0 ${isActive ? "text-white" : "text-white/80"}`} />
                   <span className="truncate">{item.label}</span>
                 </Link>
               );

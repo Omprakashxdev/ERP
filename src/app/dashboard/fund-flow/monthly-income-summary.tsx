@@ -1398,7 +1398,7 @@ function CumulativeBalancePanel({
               <div className="min-w-0">
                 <p className="text-sm font-medium text-zinc-500">
                   Closing Cumulative Balance
-                  <span className="text-zinc-400"> · as of {closingMonth}</span>
+                  <span className="text-zinc-500"> · as of {closingMonth}</span>
                 </p>
                 <p
                   className={`mt-2 text-4xl font-semibold tracking-tight sm:text-5xl ${

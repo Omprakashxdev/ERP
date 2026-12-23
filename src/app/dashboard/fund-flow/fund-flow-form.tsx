@@ -238,7 +238,7 @@ function CalcField({
           aria-hidden
           className={cn(
             "h-4 w-4 shrink-0",
-            recorded ? "text-zinc-400" : "text-emerald-600"
+            recorded ? "text-zinc-500" : "text-emerald-600"
           )}
         />
       </span>
@@ -1255,7 +1255,7 @@ export function FundFlowForm({ project, onClose, embedded }: FundFlowFormProps) 
                           }
                           return (
                             <div key={key} className="col-span-4 grid grid-cols-subgrid items-baseline">
-                              <span className="text-zinc-400">{idx + 1}</span>
+                              <span className="text-zinc-500">{idx + 1}</span>
                               <span className="font-medium text-zinc-700">
                                 {item.label}
                               </span>

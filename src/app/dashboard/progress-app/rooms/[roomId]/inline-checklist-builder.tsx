@@ -177,7 +177,7 @@ export function InlineChecklistBuilder({
                     disabled={added}
                     className={`rounded-full border px-3 py-1.5 text-xs font-medium transition-colors ${
                       added
-                        ? "border-zinc-200 bg-zinc-100 text-zinc-400"
+                        ? "border-zinc-200 bg-zinc-100 text-zinc-500"
                         : "border-zinc-300 bg-white text-zinc-700 hover:border-zinc-900 hover:text-zinc-900"
                     }`}
                   >
@@ -342,7 +342,7 @@ export function InlineChecklistBuilder({
         </div>
 
         <div className="flex items-center justify-between gap-2 border-t pt-4">
-          <Label className="text-xs font-normal text-zinc-400">
+          <Label className="text-xs font-normal text-zinc-500">
             {validCount} work item{validCount === 1 ? "" : "s"} ready
           </Label>
           <div className="flex gap-2">

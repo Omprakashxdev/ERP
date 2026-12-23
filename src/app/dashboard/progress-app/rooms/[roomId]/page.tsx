@@ -257,7 +257,7 @@ export default async function RoomDetailPage({ params }: RoomDetailPageProps) {
                   </span>
                 </div>
                 <ProgressBar percent={rollup.percent} />
-                <p className="text-[11px] text-zinc-400">
+                <p className="text-[11px] text-zinc-500">
                   Equal weight per activity. Updated by field staff via the
                   Android app.
                 </p>
@@ -287,7 +287,7 @@ export default async function RoomDetailPage({ params }: RoomDetailPageProps) {
               )}
             </CardTitle>
             {checklist && (
-              <span className="text-[11px] text-zinc-400">
+              <span className="text-[11px] text-zinc-500">
                 {checklist.template.name} · snapshot v
                 {checklist.templateVersion} · assigned{" "}
                 {new Date(checklist.assignedAt).toLocaleDateString("en-IN", {

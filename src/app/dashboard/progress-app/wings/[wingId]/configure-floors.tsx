@@ -265,7 +265,7 @@ export function ConfigureFloors({
               Generate / Sync Floors
             </Button>
           ) : (
-            <p className="text-xs text-zinc-400">
+            <p className="text-xs text-zinc-500">
               You need manage permissions to generate floors.
             </p>
           )}
@@ -291,7 +291,7 @@ export function ConfigureFloors({
             maxHeight={420}
             minBandHeight={40}
           />
-          <p className="mt-2 text-center text-xs text-zinc-400">
+          <p className="mt-2 text-center text-xs text-zinc-500">
             Live preview · {spec.length} level{spec.length === 1 ? "" : "s"}
           </p>
         </div>

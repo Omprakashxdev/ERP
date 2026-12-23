@@ -114,7 +114,7 @@ export function SiteSetupCard({
         <ol className="divide-y divide-zinc-100">
           {steps.map((step, i) => (
             <li key={step.label} className="flex items-center gap-3 py-2.5">
-              <span className="w-6 shrink-0 text-center text-xs font-semibold text-zinc-400">
+              <span className="w-6 shrink-0 text-center text-xs font-semibold text-zinc-500">
                 {i + 1}
               </span>
               {step.configured ? (
@@ -146,10 +146,10 @@ export function SiteSetupCard({
                     </Button>
                   </Link>
                 ) : (
-                  <span className="text-xs text-zinc-400">Not configured</span>
+                  <span className="text-xs text-zinc-500">Not configured</span>
                 )
               ) : (
-                <span className="text-xs text-zinc-400">
+                <span className="text-xs text-zinc-500">
                   {step.configured ? "—" : "Configure previous step"}
                 </span>
               )}

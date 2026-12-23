@@ -133,7 +133,7 @@ export function CopyChecklistDialog({
                       <span className="flex-1 text-sm text-zinc-800">
                         Wing {t.wingCode} · Floor {t.floorIdentifier} · Flat{" "}
                         {t.flatNumber}
-                        <span className="text-zinc-400"> — {t.roomName}</span>
+                        <span className="text-zinc-500"> — {t.roomName}</span>
                       </span>
                       {hasProgress ? (
                         <span className="flex items-center gap-1 text-xs font-medium text-amber-700">
@@ -141,7 +141,7 @@ export function CopyChecklistDialog({
                           {t.startedActivities}/{t.totalActivities} started
                         </span>
                       ) : t.hasChecklist ? (
-                        <span className="text-xs text-zinc-400">
+                        <span className="text-xs text-zinc-500">
                           has checklist
                         </span>
                       ) : (

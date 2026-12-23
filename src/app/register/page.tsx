@@ -267,7 +267,7 @@ export default function RegisterPage() {
               <button
                 type="button"
                 onClick={() => router.push("/login")}
-                className="font-medium text-teal-600 hover:underline"
+                className="min-h-[38px] px-2 font-medium text-teal-700 hover:underline"
               >
                 Sign in
               </button>

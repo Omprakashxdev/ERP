@@ -83,7 +83,7 @@ export function ColumnVisibilityMenu({ columns, visibility }: ColumnVisibilityMe
                   />
                   <span className="flex-1 truncate">{col.label}</span>
                   {col.locked && (
-                    <span className="flex items-center gap-0.5 text-[10px] text-zinc-400">
+                    <span className="flex items-center gap-0.5 text-[10px] text-zinc-500">
                       <Lock className="h-3 w-3" />
                       Required
                     </span>

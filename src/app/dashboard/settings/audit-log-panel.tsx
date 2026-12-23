@@ -126,7 +126,7 @@ export function AuditLogPanel() {
 
       <form onSubmit={handleSearch} className="flex gap-2">
         <div className="relative flex-1">
-          <Search className="absolute top-1/2 left-2.5 h-3.5 w-3.5 -translate-y-1/2 text-zinc-400" />
+          <Search className="absolute top-1/2 left-2.5 h-3.5 w-3.5 -translate-y-1/2 text-zinc-500" />
           <Input
             placeholder="Search by action, entity, user…"
             value={search}
@@ -142,7 +142,7 @@ export function AuditLogPanel() {
       <Card className="overflow-hidden shadow-sm">
         {loading ? (
           <CardContent className="flex items-center justify-center py-12">
-            <Loader2 className="h-5 w-5 animate-spin text-zinc-400" />
+            <Loader2 className="h-5 w-5 animate-spin text-zinc-500" />
           </CardContent>
         ) : rows.length === 0 ? (
           <CardContent className="flex flex-col items-center justify-center py-12 text-center">
@@ -180,12 +180,12 @@ export function AuditLogPanel() {
                           <span className="font-medium">
                             {row.user.name ?? row.user.email}
                           </span>
-                          <span className="ml-1 text-[10px] text-zinc-400">
+                          <span className="ml-1 text-[10px] text-zinc-500">
                             ({row.user.role})
                           </span>
                         </div>
                       ) : (
-                        <span className="text-zinc-400">System</span>
+                        <span className="text-zinc-500">System</span>
                       )}
                     </TableCell>
                     <TableCell className="whitespace-nowrap">
@@ -196,10 +196,10 @@ export function AuditLogPanel() {
                       </span>
                     </TableCell>
                     <TableCell className="whitespace-nowrap">{row.entity}</TableCell>
-                    <TableCell className="whitespace-nowrap font-mono text-[10px] text-zinc-400">
+                    <TableCell className="whitespace-nowrap font-mono text-[10px] text-zinc-500">
                       {row.entityId ? row.entityId.slice(0, 12) + "…" : "—"}
                     </TableCell>
-                    <TableCell className="whitespace-nowrap text-zinc-400">
+                    <TableCell className="whitespace-nowrap text-zinc-500">
                       {row.ipAddress ?? "—"}
                     </TableCell>
                   </TableRow>

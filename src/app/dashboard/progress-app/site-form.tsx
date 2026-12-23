@@ -291,7 +291,7 @@ export function SiteForm({ site, mode, projects, onClose }: SiteFormProps) {
                   required
                 />
                 {isEdit && (
-                  <p className="text-xs text-zinc-400">
+                  <p className="text-xs text-zinc-500">
                     Site code is permanent and cannot be changed.
                   </p>
                 )}
@@ -543,7 +543,7 @@ export function SiteForm({ site, mode, projects, onClose }: SiteFormProps) {
                         The saved cover will be removed when you save.
                       </p>
                     )}
-                    <p className="text-[11px] text-zinc-400">
+                    <p className="text-[11px] text-zinc-500">
                       JPEG, PNG or WebP, up to 5 MB.
                     </p>
                   </div>

@@ -43,7 +43,7 @@ export function ProgressBar({
 export function ProgressCell({ rollup }: { rollup?: RollupLike | null }) {
   if (!rollup || rollup.percent === null) {
     return (
-      <span className="text-[11px] text-zinc-400">Not configured</span>
+      <span className="text-[11px] text-zinc-500">Not configured</span>
     );
   }
   return (

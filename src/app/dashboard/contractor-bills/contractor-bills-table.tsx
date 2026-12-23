@@ -356,7 +356,7 @@ export function ContractorBillsTable({
                         row.attachments ?? []
                       );
                       if (copies.length === 0) {
-                        return <span className="text-zinc-400">—</span>;
+                        return <span className="text-zinc-500">—</span>;
                       }
                       return (
                         <a

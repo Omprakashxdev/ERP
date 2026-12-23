@@ -103,7 +103,9 @@ export function NotificationBell() {
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger
-        className="relative inline-flex h-9 w-9 items-center justify-center rounded-md text-zinc-600 transition-colors hover:bg-zinc-100 hover:text-zinc-900"
+        aria-label={unreadCount > 0 ? `Notifications, ${unreadCount} unread` : "Notifications"}
+        title="Notifications"
+        className="relative inline-flex h-9 min-h-[38px] w-9 min-w-[38px] items-center justify-center rounded-md text-zinc-600 transition-colors hover:bg-zinc-100 hover:text-zinc-900"
         onClick={() => {
           if (!fetchedRef.current) fetchNotifications();
         }}
@@ -126,7 +128,7 @@ export function NotificationBell() {
             <Button
               variant="ghost"
               size="sm"
-              className="h-7 text-xs"
+              className="h-7 min-h-[36px] text-xs"
               onClick={handleMarkAllRead}
               disabled={actionLoading === "all"}
             >

@@ -401,7 +401,7 @@ export function HierarchyChildren({
                             className="inline-flex items-center gap-1 text-zinc-900 hover:text-zinc-600 hover:underline"
                           >
                             {rowLabel(row)}
-                            <ChevronRight className="h-3 w-3 text-zinc-400" />
+                            <ChevronRight className="h-3 w-3 text-zinc-500" />
                           </Link>
                         ) : (
                           rowLabel(row)
@@ -542,7 +542,7 @@ export function HierarchyChildren({
                   />
                 )}
                 {editTarget !== null && f.key === cfg.idKey && (
-                  <p className="text-[11px] text-zinc-400">
+                  <p className="text-[11px] text-zinc-500">
                     The {cfg.singular} identifier cannot be changed after
                     creation.
                   </p>

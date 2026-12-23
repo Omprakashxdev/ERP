@@ -401,7 +401,7 @@ export function AssetsTable({
                         {row.images.length}
                       </button>
                     ) : (
-                      <span className="text-xs text-zinc-400">—</span>
+                      <span className="text-xs text-zinc-500">—</span>
                     )}
                   </TableCell>
 )}

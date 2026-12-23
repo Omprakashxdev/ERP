@@ -265,7 +265,7 @@ export function TadaClaimTable({
                         ? "text-amber-700"
                         : claim.approvedAmount != null
                         ? "text-emerald-700"
-                        : "text-zinc-400"
+                        : "text-zinc-500"
                     }`}
                     title={
                       claim.approvedAmount != null &&

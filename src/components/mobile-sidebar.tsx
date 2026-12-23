@@ -30,6 +30,8 @@ export function MobileSidebar({
         size="sm"
         className="lg:hidden"
         onClick={() => setOpen(true)}
+        aria-label="Open navigation menu"
+        title="Menu"
       >
         <Menu className="h-5 w-5" />
       </Button>
@@ -48,14 +50,16 @@ export function MobileSidebar({
                 </div>
                 <div>
                   <div className="font-bold tracking-tight text-sidebar-foreground">SAEC ERP</div>
-                  <div className="text-xs text-white/60">Enterprise Suite</div>
+                  <div className="text-xs text-white/85">Enterprise Suite</div>
                 </div>
               </div>
               <Button
                 variant="ghost"
                 size="sm"
-                className="h-8 w-8 p-0"
+                className="h-8 w-8 min-h-[38px] min-w-[38px] p-0"
                 onClick={() => setOpen(false)}
+                aria-label="Close navigation menu"
+                title="Close"
               >
                 <X className="h-4 w-4" />
               </Button>
@@ -64,7 +68,7 @@ export function MobileSidebar({
             <nav className="flex flex-1 flex-col gap-3 overflow-y-auto">
               {groups.map((group) => (
                 <div key={group.label}>
-                  <p className="mb-1 px-3 text-xs font-semibold uppercase tracking-wider text-white/40">
+                  <p className="mb-1 px-3 text-xs font-semibold uppercase tracking-wider text-white/85">
                     {group.label}
                   </p>
                   <div className="space-y-0.5">
@@ -79,10 +83,10 @@ export function MobileSidebar({
                           className={`flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-all ${
                             isActive
                               ? "bg-white/15 text-white shadow-sm"
-                              : "text-white/70 hover:bg-white/10 hover:text-white"
+                              : "text-white/85 hover:bg-white/10 hover:text-white"
                           }`}
                         >
-                          <Icon className={`h-5 w-5 shrink-0 ${isActive ? "text-white" : "text-white/60"}`} />
+                          <Icon className={`h-5 w-5 shrink-0 ${isActive ? "text-white" : "text-white/80"}`} />
                           <span className="truncate">{item.label}</span>
                         </Link>
                       );
@@ -94,7 +98,7 @@ export function MobileSidebar({
             <Separator className="my-4" />
             <Button
               variant="ghost"
-              className="w-full justify-start gap-3 text-white/70 hover:bg-white/10 hover:text-white"
+              className="w-full justify-start gap-3 text-white/85 hover:bg-white/10 hover:text-white"
               onClick={handleSignOut}
             >
               <LogOut className="h-4 w-4" />

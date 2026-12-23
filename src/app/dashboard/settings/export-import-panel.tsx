@@ -121,7 +121,7 @@ export function ExportImportPanel() {
         <div className="flex min-w-56 flex-col gap-1.5">
           <label className="text-xs font-medium text-zinc-600">Module</label>
           <Select value={module} onValueChange={(v) => setModule(v ?? "")}>
-            <SelectTrigger className="w-full min-w-56" size="sm">
+            <SelectTrigger className="w-full min-w-56" size="sm" aria-label="Select module">
               <SelectValue placeholder="Select module" />
             </SelectTrigger>
             <SelectContent>
@@ -137,7 +137,7 @@ export function ExportImportPanel() {
         <div className="flex min-w-32 flex-col gap-1.5">
           <label className="text-xs font-medium text-zinc-600">Format</label>
           <Select value={format} onValueChange={(v) => setFormat(v ?? "xlsx")}>
-            <SelectTrigger className="w-full min-w-56" size="sm">
+            <SelectTrigger className="w-full min-w-56" size="sm" aria-label="Export format">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -168,7 +168,7 @@ export function ExportImportPanel() {
       <Card className="shadow-sm">
         <CardContent className="p-4">
           <div className="flex items-center gap-2 text-sm font-medium text-zinc-700">
-            <FileDown className="h-4 w-4 text-zinc-400" />
+            <FileDown className="h-4 w-4 text-zinc-500" />
             Export Data
           </div>
           <p className="mt-1 text-xs text-zinc-500">
@@ -181,7 +181,7 @@ export function ExportImportPanel() {
       <Card className="shadow-sm">
         <CardContent className="space-y-3 p-4">
           <div className="flex items-center gap-2 text-sm font-medium text-zinc-700">
-            <FileUp className="h-4 w-4 text-zinc-400" />
+            <FileUp className="h-4 w-4 text-zinc-500" />
             Import Data
           </div>
           <p className="text-xs text-zinc-500">

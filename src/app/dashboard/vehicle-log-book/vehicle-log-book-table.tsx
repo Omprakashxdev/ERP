@@ -199,7 +199,7 @@ function JourneyLogViewDialog({
           <div className="flex items-start justify-between gap-4">
             <div>
               <DialogTitle className="text-xl font-bold text-zinc-900 flex items-center gap-2">
-                <Route className="h-5 w-5 text-teal-600" />
+                <Route className="h-5 w-5 text-teal-700" />
                 Journey Log Dossier
               </DialogTitle>
               <DialogDescription className="text-xs text-zinc-500 mt-1 flex items-center gap-2">
@@ -555,7 +555,7 @@ function VehicleViewDialog({
           <div className="flex items-start justify-between gap-4">
             <div>
               <DialogTitle className="text-xl font-bold text-zinc-900 flex items-center gap-2">
-                <Car className="h-5 w-5 text-teal-600" />
+                <Car className="h-5 w-5 text-teal-700" />
                 Vehicle Profile: {vehicle.registrationNumber}
               </DialogTitle>
               <DialogDescription className="text-xs text-zinc-500 mt-1">
@@ -1068,7 +1068,7 @@ export function VehicleLogBookTable({
                     <span className="font-medium text-zinc-900">{row.fromLocation}</span>
                     {(row.stops ?? []).map((s) => (
                       <span key={s.id}>
-                        <span className="text-zinc-400 mx-1">→</span>
+                        <span className="text-zinc-500 mx-1">→</span>
                         <span className="text-zinc-600">{s.location}</span>
                       </span>
                     ))}

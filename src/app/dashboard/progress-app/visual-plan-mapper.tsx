@@ -773,7 +773,7 @@ export function VisualPlanMapper(props: VisualPlanMapperProps) {
 
         {!plan ? (
           <div className="flex flex-col items-center gap-4 rounded-xl border-2 border-dashed border-zinc-300 bg-zinc-50 px-6 py-14 text-center">
-            <MapIcon className="h-12 w-12 text-zinc-400" />
+            <MapIcon className="h-12 w-12 text-zinc-500" />
             <div>
               <p className="text-lg font-semibold text-zinc-800">
                 No drawing assigned yet

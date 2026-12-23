@@ -81,7 +81,7 @@ export function TadaBillsFilters({
         value={searchParams.get("staffId") ?? ""}
         onValueChange={(v) => updateParam("staffId", v || undefined)}
       >
-        <SelectTrigger className="h-8 w-40" size="sm">
+        <SelectTrigger className="h-8 w-40" size="sm" aria-label="Filter by staff">
           <SelectValue placeholder="All staff">
             {(value: string) => value ? staff.find((s) => s.id === value)?.name ?? "All staff" : "All staff"}
           </SelectValue>
@@ -100,7 +100,7 @@ export function TadaBillsFilters({
         value={searchParams.get("status") ?? ""}
         onValueChange={(v) => updateParam("status", v || undefined)}
       >
-        <SelectTrigger className="h-8 w-40" size="sm">
+        <SelectTrigger className="h-8 w-40" size="sm" aria-label="Filter by status">
           <SelectValue placeholder="All statuses" />
         </SelectTrigger>
         <SelectContent>

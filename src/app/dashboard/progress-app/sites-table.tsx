@@ -283,7 +283,7 @@ export function SitesTable({
                           />
                         ) : (
                           <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md bg-zinc-100">
-                            <Building2 className="h-4 w-4 text-zinc-400" />
+                            <Building2 className="h-4 w-4 text-zinc-500" />
                           </span>
                         )}
                         <span className="hover:underline">

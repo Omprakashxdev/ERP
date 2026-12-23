@@ -263,6 +263,7 @@ export function TadaClaimFormDialog({
             <div className="col-span-2 space-y-1">
               <Label className="text-xs" htmlFor="tada-bills-tour-purpose">Exp Summary</Label>
               <Textarea
+                id="tada-bills-tour-purpose"
                 value={tourPurpose}
                 onChange={(e) => setTourPurpose(e.target.value)}
                 required
@@ -270,8 +271,8 @@ export function TadaClaimFormDialog({
               />
             </div>
             <div className="space-y-1">
-              <Label className="text-xs">From Date</Label>
-              <Input id="tada-bills-tour-purpose"
+              <Label className="text-xs" htmlFor="tada-bills-from-date">From Date</Label>
+              <Input id="tada-bills-from-date"
                 type="date"
                 min="2026-01-01"
                 max={toInputDate(new Date())}
@@ -714,6 +715,7 @@ export function TadaClaimEditForm({
             <div className="space-y-1">
               <Label className="text-xs" htmlFor="tada-bills-tour-purpose-2">Exp Summary</Label>
               <Textarea
+                id="tada-bills-tour-purpose-2"
                 value={form.tourPurpose}
                 onChange={(e) => updateField("tourPurpose", e.target.value)}
                 required
@@ -723,8 +725,8 @@ export function TadaClaimEditForm({
 
             <div className="grid grid-cols-2 gap-3">
               <div className="space-y-1">
-                <Label className="text-xs">From Date</Label>
-                <Input id="tada-bills-tour-purpose-2"
+                <Label className="text-xs" htmlFor="tada-bills-from-date-2">From Date</Label>
+                <Input id="tada-bills-from-date-2"
                   type="date"
                   min="2026-01-01"
                   max={toInputDate(new Date())}

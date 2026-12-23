@@ -159,7 +159,7 @@ function QaPanel({
               {ci.title}
             </span>
             {ci.isChecked && (
-              <span className="text-xs text-zinc-400">
+              <span className="text-xs text-zinc-500">
                 {ci.checkedByName ?? "site"} · {fmtDate(ci.checkedAt)}
                 {ci.remarks ? ` · ${ci.remarks}` : ""}
               </span>
@@ -177,7 +177,7 @@ function QaPanel({
           </li>
         ))}
         {activity.checkItems.length === 0 && (
-          <li className="text-xs text-zinc-400">
+          <li className="text-xs text-zinc-500">
             No checkpoints yet
             {canManage ? " — add the first one below." : "."}
           </li>
@@ -209,7 +209,7 @@ function QaPanel({
           </Button>
         </div>
       )}
-      <p className="mt-2 text-[11px] text-zinc-400">
+      <p className="mt-2 text-[11px] text-zinc-500">
         {checked}/{activity.checkItems.length} ticked — site engineers tick
         these from the mobile app once the item is Ongoing.
       </p>
@@ -315,7 +315,7 @@ function EditPlanDialog({
             />
           </div>
         </div>
-        <p className="text-[11px] text-zinc-400">
+        <p className="text-[11px] text-zinc-500">
           Dates also set themselves automatically when the item is started or
           completed on site — you can correct them here.
         </p>
@@ -505,14 +505,14 @@ export function RoomChecklistPanel({
           return (
             <li key={a.id} className="bg-white">
               <div className="flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-3">
-                <span className="w-6 text-right text-[15px] tabular-nums text-zinc-400">
+                <span className="w-6 text-right text-[15px] tabular-nums text-zinc-500">
                   {a.displayOrder + 1}
                 </span>
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-[15px] font-semibold text-zinc-900">
                     {a.activityNameSnapshot}
                   </p>
-                  <p className="mt-0.5 text-[13px] text-zinc-400">
+                  <p className="mt-0.5 text-[13px] text-zinc-500">
                     Started {fmtDate(a.startDate)} · Completed{" "}
                     {fmtDate(a.endDate)}
                   </p>

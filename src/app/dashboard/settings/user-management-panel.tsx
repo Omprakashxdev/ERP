@@ -412,7 +412,7 @@ export function UserManagementPanel() {
                       <TableCell className="whitespace-nowrap">
                         {reg.reportingManager?.name ?? "—"}
                       </TableCell>
-                      <TableCell className="whitespace-nowrap text-zinc-400">
+                      <TableCell className="whitespace-nowrap text-zinc-500">
                         {new Date(reg.createdAt).toLocaleDateString("en-IN")}
                       </TableCell>
                       <TableCell className="whitespace-nowrap text-right">
@@ -454,7 +454,7 @@ export function UserManagementPanel() {
       <Card className="overflow-hidden shadow-sm">
         {loading ? (
           <CardContent className="flex items-center justify-center py-12">
-            <Loader2 className="h-5 w-5 animate-spin text-zinc-400" />
+            <Loader2 className="h-5 w-5 animate-spin text-zinc-500" />
           </CardContent>
         ) : users.length === 0 ? (
           <CardContent className="flex flex-col items-center justify-center py-12 text-center">
@@ -485,8 +485,8 @@ export function UserManagementPanel() {
                           value={user.role}
                           onValueChange={(v) => handleRoleChange(user.id, v ?? user.role)}
                         >
-                          <SelectTrigger className="h-7 w-28" size="sm">
-                            <span className={`inline-flex rounded px-1.5 py-0.5 text-[10px] font-medium ${roleColor(user.role)}`}>
+                          <SelectTrigger className="h-7 min-h-[36px] w-28" size="sm" aria-label={`Role for ${user.name}`}>
+                            <span className={`inline-flex rounded px-1.5 py-0.5 text-xs font-medium ${roleColor(user.role)}`}>
                               {user.role}
                             </span>
                           </SelectTrigger>
@@ -500,7 +500,7 @@ export function UserManagementPanel() {
                         {(user._count?.modulePermissions ?? 0) > 0 && (
                           <Badge
                             variant="outline"
-                            className="text-[10px] text-zinc-500"
+                            className="text-xs text-zinc-500"
                             title="Has custom module overrides"
                           >
                             Custom
@@ -513,7 +513,7 @@ export function UserManagementPanel() {
                         {user.isActive ? "Active" : "Inactive"}
                       </Badge>
                     </TableCell>
-                    <TableCell className="whitespace-nowrap text-zinc-400">
+                    <TableCell className="whitespace-nowrap text-zinc-500">
                       {user.lastLoginAt
                         ? new Date(user.lastLoginAt).toLocaleDateString("en-IN")
                         : "Never"}
@@ -583,7 +583,7 @@ export function UserManagementPanel() {
                 <div className="space-y-1">
                   <Label className="text-xs">Role</Label>
                   <Select value={cuRole} onValueChange={(v) => setCuRole(v ?? "STAFF")}>
-                    <SelectTrigger className="w-full" size="sm">
+                    <SelectTrigger className="w-full" size="sm" aria-label="Select role">
                       <SelectValue placeholder="Select role" />
                     </SelectTrigger>
                     <SelectContent>
@@ -611,7 +611,7 @@ export function UserManagementPanel() {
                 <div className="space-y-1">
                   <Label className="text-xs">Region</Label>
                   <Select value={cuRegionId} onValueChange={(v) => setCuRegionId(v ?? "")}>
-                    <SelectTrigger className="w-full" size="sm">
+                    <SelectTrigger className="w-full" size="sm" aria-label="Select region">
                       <SelectValue placeholder="Select region">
                         {(value: string) =>
                           regions.find((r) => r.id === value)?.name ?? "Select region"
@@ -725,8 +725,8 @@ export function UserManagementPanel() {
                   onValueChange={(v) => handleEditRoleChange(v ?? editTarget.role)}
                   disabled={editRoleSaving}
                 >
-                  <SelectTrigger className="h-8 w-full" size="sm">
-                    <span className={`inline-flex rounded px-1.5 py-0.5 text-[10px] font-medium ${roleColor(editTarget.role)}`}>
+                  <SelectTrigger className="h-8 w-full" size="sm" aria-label={`Role for ${editTarget.name}`}>
+                    <span className={`inline-flex rounded px-1.5 py-0.5 text-xs font-medium ${roleColor(editTarget.role)}`}>
                       {editRoleSaving ? "Saving…" : editTarget.role}
                     </span>
                   </SelectTrigger>
@@ -750,9 +750,9 @@ export function UserManagementPanel() {
 
             <div className="space-y-3">
               <div>
-                <h4 className="text-sm font-medium text-zinc-700">
+                <h3 className="text-sm font-medium text-zinc-700">
                   Module Access
-                </h4>
+                </h3>
                 <p className="text-xs text-zinc-500">
                   Defaults come from the {editTarget.role} role. Changes here
                   apply to this user only.
@@ -765,7 +765,7 @@ export function UserManagementPanel() {
                 </p>
               ) : moduleLoading ? (
                 <div className="flex items-center justify-center py-10">
-                  <Loader2 className="h-5 w-5 animate-spin text-zinc-400" />
+                  <Loader2 className="h-5 w-5 animate-spin text-zinc-500" />
                 </div>
               ) : (
                 <>
@@ -850,7 +850,7 @@ export function UserManagementPanel() {
                     <label className="ml-auto flex cursor-pointer items-center gap-2 text-sm text-zinc-600">
                       <input
                         type="checkbox"
-                        className="h-4 w-4 accent-teal-600"
+                        className="h-5 w-5 accent-teal-600"
                         checked={showAdvanced}
                         onChange={(e) => setShowAdvanced(e.target.checked)}
                       />
@@ -885,12 +885,12 @@ export function UserManagementPanel() {
                                     <div className="text-[14px] font-medium text-zinc-800">
                                       {m.label}
                                     </div>
-                                    <div className="text-[11px] text-zinc-500">
+                                    <div className="text-xs text-zinc-500">
                                       {m.effective.length === 0
                                         ? "No access"
                                         : m.effective.join(", ")}
                                       {m.override !== null && (
-                                        <span className="ml-1 text-teal-600">
+                                        <span className="ml-1 text-teal-700">
                                           (custom override)
                                         </span>
                                       )}
@@ -946,7 +946,7 @@ export function UserManagementPanel() {
                                       {preset === "custom" && (
                                         <Badge
                                           variant="secondary"
-                                          className="text-[11px]"
+                                          className="text-xs"
                                         >
                                           Custom
                                         </Badge>
@@ -1001,7 +1001,7 @@ export function UserManagementPanel() {
                                               className={`h-6 w-6 rounded border text-[9px] font-semibold uppercase transition-colors disabled:opacity-50 ${
                                                 on
                                                   ? "border-teal-600 bg-teal-600 text-white"
-                                                  : "border-zinc-300 bg-white text-zinc-400 hover:border-zinc-400"
+                                                  : "border-zinc-300 bg-white text-zinc-500 hover:border-zinc-400"
                                               }`}
                                             >
                                               {action[0]}
