@@ -26,6 +26,7 @@ import {
   canAccessTadaClaim,
   canEditTadaClaim,
   canApproveTadaClaim,
+  isTadaAdmin,
   requireLinkedStaff,
   notifyTadaApprover,
 } from "@/lib/tada-visibility";
@@ -42,6 +43,26 @@ async function routeToApprover(claimId: string): Promise<string | undefined> {
 }
 import { TadaClaimStatus } from "@prisma/client";
 import { Prisma } from "@prisma/client";
+
+// Claims an employee may still edit or delete: drafts, plus claims returned
+// for correction. Once any approval stage has passed (or the claim is merely
+// submitted/in-payment), the record is locked server-side — the UI hiding the
+// button is not the only enforcement.
+const TADA_EMPLOYEE_EDITABLE: TadaClaimStatus[] = [
+  TadaClaimStatus.DRAFT,
+  TadaClaimStatus.MANAGER_REJECTED,
+  TadaClaimStatus.ACCOUNTS_QUERY,
+];
+
+// balanceAmount convention (existing): advance - approved-or-claimed.
+// Positive = Refundable to Company; negative = Net Payable to Employee.
+function balanceFor(
+  advance: Prisma.Decimal | null | undefined,
+  basis: Prisma.Decimal
+): Prisma.Decimal | null {
+  if (advance === null || advance === undefined) return null;
+  return new Prisma.Decimal((Number(advance) - Number(basis)).toFixed(2));
+}
 
 function computeTotal(data: TadaClaimCreateInput): Prisma.Decimal {
   const total = Number(data.travelExpense) + Number(data.accommodationExp) +
@@ -180,10 +201,18 @@ export async function updateTadaClaim(
     if (!existing || !canEditTadaClaim(scope, existing)) {
       throw new Error("TADA claim not found");
     }
+    if (!TADA_EMPLOYEE_EDITABLE.includes(existing.status)) {
+      throw new Error(
+        `This claim is ${existing.status.replace(/_/g, " ")} ` +
+        "and can no longer be edited."
+      );
+    }
     if (scope) data.staffId = requireLinkedStaff(scope);
 
-    if (data.travelExpense || data.accommodationExp || data.foodExpense ||
-        data.localConveyance || data.otherExpense) {
+    const expensesChanged =
+      data.travelExpense || data.accommodationExp || data.foodExpense ||
+      data.localConveyance || data.otherExpense;
+    if (expensesChanged) {
       const travel = data.travelExpense as Prisma.Decimal ?? existing.travelExpense;
       const accom = data.accommodationExp as Prisma.Decimal ?? existing.accommodationExp;
       const food = data.foodExpense as Prisma.Decimal ?? existing.foodExpense;
@@ -195,14 +224,28 @@ export async function updateTadaClaim(
       );
     }
 
+    // Balance tracks the latest basis (claimed amount pre-approval) whenever
+    // the expense fields or the advance change.
+    if (expensesChanged || data.advanceAmount !== undefined) {
+      const advance = data.advanceAmount !== undefined
+        ? (data.advanceAmount as Prisma.Decimal | null)
+        : existing.advanceAmount;
+      data.balanceAmount = balanceFor(
+        advance,
+        (data.totalClaimAmount as Prisma.Decimal) ?? existing.totalClaimAmount
+      );
+    }
+
     // Returned claims (manager reject or accounts query) go back to the
     // queue when the employee corrects and saves them — matching the
-    // workbook's "Return to Employee" loop.
+    // workbook's "Return to Employee" loop. Any amount an approver had
+    // previously settled is discarded along with the correction.
     if (
       existing.status === "MANAGER_REJECTED" ||
       existing.status === "ACCOUNTS_QUERY"
     ) {
       data.status = "SUBMITTED";
+      data.approvedAmount = null;
     }
 
     const claim = await prisma.tadaClaim.update({
@@ -226,10 +269,21 @@ export async function deleteTadaClaim(
   return withPermission("tadaBills", "delete", async (user) => {
     const existing = await prisma.tadaClaim.findUnique({
       where: { id },
-      select: { staffId: true },
+      select: { staffId: true, status: true },
     });
     if (!existing || !canEditTadaClaim(await resolveTadaScope(user), existing)) {
       throw new Error("TADA claim not found");
+    }
+    // Approved-or-paid claims are financial records and can never be deleted.
+    // Admins may additionally remove a merely-submitted claim.
+    const deletable = isTadaAdmin(user)
+      ? [...TADA_EMPLOYEE_EDITABLE, TadaClaimStatus.SUBMITTED]
+      : TADA_EMPLOYEE_EDITABLE;
+    if (!deletable.includes(existing.status)) {
+      throw new Error(
+        `This claim is ${existing.status.replace(/_/g, " ")} ` +
+        "and can no longer be deleted."
+      );
     }
     await prisma.tadaClaim.delete({ where: { id } });
 
@@ -312,6 +366,9 @@ export async function processTadaApproval(
       select: {
         status: true,
         staffId: true,
+        totalClaimAmount: true,
+        advanceAmount: true,
+        approvedAmount: true,
         staff: { select: { reportingManagerId: true } },
       },
     });
@@ -353,6 +410,45 @@ export async function processTadaApproval(
     const now = new Date();
     let status: TadaClaimStatus = TadaClaimStatus.DRAFT;
     const data: Record<string, unknown> = {};
+
+    // Approving actions settle the payable amount: full claim by default,
+    // optionally reduced by the approver (never below 0 or above claimed).
+    // A reject or query returns the claim to the employee, so the settled
+    // amount is discarded and the balance reverts to the claimed basis.
+    const settlesAmount =
+      parsed.action === "manager_approve" ||
+      parsed.action === "accounts_verify" ||
+      parsed.action === "finance_approve";
+    const returnsToEmployee =
+      parsed.action === "manager_reject" || parsed.action === "accounts_query";
+    if (settlesAmount) {
+      const approved = new Prisma.Decimal(
+        Number(
+          parsed.approvedAmount ??
+            existing.approvedAmount ??
+            existing.totalClaimAmount
+        ).toFixed(2)
+      );
+      if (
+        Number(approved) < 0 ||
+        Number(approved) > Number(existing.totalClaimAmount)
+      ) {
+        return {
+          success: false,
+          error:
+            `Approved amount must be between ₹0.00 and the claimed ` +
+            `₹${Number(existing.totalClaimAmount).toFixed(2)}.`,
+        };
+      }
+      data.approvedAmount = approved;
+      data.balanceAmount = balanceFor(existing.advanceAmount, approved);
+    } else if (returnsToEmployee) {
+      data.approvedAmount = null;
+      data.balanceAmount = balanceFor(
+        existing.advanceAmount,
+        existing.totalClaimAmount
+      );
+    }
 
     switch (parsed.action) {
       case "manager_approve":
@@ -399,6 +495,7 @@ export async function processTadaApproval(
     await audit(user.id, "approve", "TadaClaim", claim.id, {
       action: parsed.action,
       status,
+      approvedAmount: claim.approvedAmount?.toString() ?? null,
     });
 
     revalidatePath("/dashboard/tada-bills");

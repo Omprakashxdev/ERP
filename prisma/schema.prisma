@@ -1190,6 +1190,7 @@ model TadaClaim {
   advanceAmount     Decimal?        @db.Decimal(19, 2)
   adjustedAmount    Decimal?        @db.Decimal(19, 2)
   balanceAmount     Decimal?        @db.Decimal(19, 2)
+  approvedAmount    Decimal?        @db.Decimal(19, 2)
 
   status            TadaClaimStatus @default(DRAFT)
 

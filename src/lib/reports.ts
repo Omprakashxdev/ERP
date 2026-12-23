@@ -1442,7 +1442,7 @@ async function runTadaClaim(params?: { dateFrom?: Date; dateTo?: Date }, tadaSco
     take: 500,
   }));
   return {
-    columns: ["Employee", "Designation", "From", "To", "Location", "Exp Summary", "Total ₹", "Status"],
+    columns: ["Employee", "Designation", "From", "To", "Location", "Exp Summary", "Claimed ₹", "Approved ₹", "Status"],
     rows: claims.map((c) => ({
       Employee: c.staff.name,
       Designation: c.staff.designation ?? "—",
@@ -1450,12 +1450,14 @@ async function runTadaClaim(params?: { dateFrom?: Date; dateTo?: Date }, tadaSco
       To: c.toDate,
       Location: c.location,
       "Exp Summary": c.tourPurpose,
-      "Total ₹": Number(c.totalClaimAmount),
+      "Claimed ₹": Number(c.totalClaimAmount),
+      "Approved ₹": c.approvedAmount != null ? Number(c.approvedAmount) : "—",
       Status: c.status,
     })),
     summary: {
       "Total claims": claims.length,
-      "Total amount": claims.reduce((s, c) => s + Number(c.totalClaimAmount), 0),
+      "Total claimed": claims.reduce((s, c) => s + Number(c.totalClaimAmount), 0),
+      "Total approved": claims.reduce((s, c) => s + Number(c.approvedAmount ?? c.totalClaimAmount), 0),
     },
   };
 }
@@ -1469,11 +1471,11 @@ async function runTadaPendingApproval(_params?: { dateFrom?: Date; dateTo?: Date
     take: 500,
   }));
   return {
-    columns: ["Employee", "Exp Summary", "Total ₹", "Status", "Submitted"],
+    columns: ["Employee", "Exp Summary", "Claimed ₹", "Status", "Submitted"],
     rows: claims.map((c) => ({
       Employee: c.staff.name,
       "Exp Summary": c.tourPurpose,
-      "Total ₹": Number(c.totalClaimAmount),
+      "Claimed ₹": Number(c.totalClaimAmount),
       Status: c.status,
       Submitted: c.createdAt,
     })),
@@ -2343,12 +2345,12 @@ async function runTadaRejected(_params?: { dateFrom?: Date; dateTo?: Date }, tad
     take: 500,
   }));
   return {
-    columns: ["Employee", "Designation", "Exp Summary", "Total ₹", "Rejected Reason", "Date"],
+    columns: ["Employee", "Designation", "Exp Summary", "Claimed ₹", "Rejected Reason", "Date"],
     rows: claims.map((c) => ({
       Employee: c.staff.name,
       Designation: c.staff.designation ?? "—",
       "Exp Summary": c.tourPurpose,
-      "Total ₹": Number(c.totalClaimAmount),
+      "Claimed ₹": Number(c.totalClaimAmount),
       "Rejected Reason": c.rejectedReason ?? "—",
       Date: c.createdAt,
     })),
@@ -2366,15 +2368,20 @@ async function runTadaApproved(_params?: { dateFrom?: Date; dateTo?: Date }, tad
     orderBy: { managerApprovedAt: "desc" },
   }));
   return {
-    columns: ["Employee", "Exp Summary", "Total ₹", "Status", "Approved At"],
+    columns: ["Employee", "Exp Summary", "Claimed ₹", "Approved ₹", "Status", "Approved At"],
     rows: claims.map((c) => ({
       Employee: c.staff.name,
       "Exp Summary": c.tourPurpose,
-      "Total ₹": Number(c.totalClaimAmount),
+      "Claimed ₹": Number(c.totalClaimAmount),
+      "Approved ₹": Number(c.approvedAmount ?? c.totalClaimAmount),
       Status: c.status,
       "Approved At": c.managerApprovedAt ?? "—",
     })),
-    summary: { "Approved count": claims.length, "Total amount": claims.reduce((s, c) => s + Number(c.totalClaimAmount), 0) },
+    summary: {
+      "Approved count": claims.length,
+      "Total claimed": claims.reduce((s, c) => s + Number(c.totalClaimAmount), 0),
+      "Total approved": claims.reduce((s, c) => s + Number(c.approvedAmount ?? c.totalClaimAmount), 0),
+    },
   };
 }
 
@@ -2387,16 +2394,22 @@ async function runTadaAdvanceAdjustment(_params?: { dateFrom?: Date; dateTo?: Da
     take: 500,
   }));
   return {
-    columns: ["Employee", "Exp Summary", "Advance", "Adjusted", "Balance"],
+    columns: ["Employee", "Exp Summary", "Advance", "Approved", "Adjusted", "Balance"],
     rows: claims.map((c) => ({
       Employee: c.staff.name,
       "Exp Summary": c.tourPurpose,
       Advance: c.advanceAmount ? Number(c.advanceAmount) : 0,
+      Approved: c.approvedAmount != null ? Number(c.approvedAmount) : "—",
       Adjusted: c.adjustedAmount ? Number(c.adjustedAmount) : 0,
-      Balance: c.balanceAmount ? Number(c.balanceAmount) : (c.advanceAmount ? Number(c.advanceAmount) - (c.adjustedAmount ? Number(c.adjustedAmount) : 0) : 0),
+      Balance: c.balanceAmount != null
+        ? Number(c.balanceAmount)
+        : (c.advanceAmount
+          ? Number(c.advanceAmount) - Number(c.approvedAmount ?? c.totalClaimAmount)
+          : 0),
     })),
     summary: {
       "Total advance": claims.reduce((s, c) => s + (c.advanceAmount ? Number(c.advanceAmount) : 0), 0),
+      "Total approved": claims.reduce((s, c) => s + Number(c.approvedAmount ?? c.totalClaimAmount), 0),
       "Total adjusted": claims.reduce((s, c) => s + (c.adjustedAmount ? Number(c.adjustedAmount) : 0), 0),
     },
   };
@@ -2412,15 +2425,16 @@ async function runTadaPayment(_params?: { dateFrom?: Date; dateTo?: Date }, tada
     orderBy: { paidAt: "desc" },
   }));
   return {
-    columns: ["Payment Date", "Employee", "Exp Summary", "Amount", "Payment Mode"],
+    columns: ["Payment Date", "Employee", "Exp Summary", "Claimed ₹", "Approved ₹", "Payment Mode"],
     rows: claims.map((c) => ({
       "Payment Date": c.paidAt ?? "—",
       Employee: c.staff.name,
       "Exp Summary": c.tourPurpose,
-      Amount: Number(c.totalClaimAmount),
+      "Claimed ₹": Number(c.totalClaimAmount),
+      "Approved ₹": Number(c.approvedAmount ?? c.totalClaimAmount),
       "Payment Mode": c.paymentMode ?? "—",
     })),
-    summary: { "Total paid": claims.reduce((s, c) => s + Number(c.totalClaimAmount), 0) },
+    summary: { "Total paid": claims.reduce((s, c) => s + Number(c.approvedAmount ?? c.totalClaimAmount), 0) },
   };
 }
 
@@ -2436,7 +2450,7 @@ async function runTadaTravelSummary(_params?: { dateFrom?: Date; dateTo?: Date }
     const loc = c.location;
     if (!byLocation[loc]) byLocation[loc] = { trips: 0, amount: 0 };
     byLocation[loc].trips++;
-    byLocation[loc].amount += Number(c.totalClaimAmount);
+    byLocation[loc].amount += Number(c.approvedAmount ?? c.totalClaimAmount);
   }
   return {
     columns: ["City/Location", "Trips", "Total Amount"],
@@ -2456,12 +2470,12 @@ async function runTadaBudgetVsActual(_params?: { dateFrom?: Date; dateTo?: Date 
   for (const c of claims) {
     const dept = c.staff.designation ?? "General";
     if (!byDept[dept]) byDept[dept] = { budget: 0, actual: 0 };
-    byDept[dept].actual += Number(c.totalClaimAmount);
+    byDept[dept].actual += Number(c.approvedAmount ?? c.totalClaimAmount);
     byDept[dept].budget += Number(c.advanceAmount ?? 0);
   }
   return {
-    columns: ["Department/Role", "Budget (Advance)", "Actual (Claimed)", "Variance"],
-    rows: Object.entries(byDept).map(([dept, v]) => ({ "Department/Role": dept, "Budget (Advance)": v.budget, "Actual (Claimed)": v.actual, Variance: v.budget - v.actual })),
+    columns: ["Department/Role", "Budget (Advance)", "Actual (Approved)", "Variance"],
+    rows: Object.entries(byDept).map(([dept, v]) => ({ "Department/Role": dept, "Budget (Advance)": v.budget, "Actual (Approved)": v.actual, Variance: v.budget - v.actual })),
   };
 }
 
@@ -2478,9 +2492,9 @@ async function runTadaEmployeeLedger(_params?: { dateFrom?: Date; dateTo?: Date 
     if (!byEmp[name]) byEmp[name] = { opening: 0, claimed: 0, approved: 0, paid: 0 };
     byEmp[name].claimed += Number(c.totalClaimAmount);
     if (["MANAGER_APPROVED", "ACCOUNTS_VERIFIED", "FINANCE_APPROVED", "PAID"].includes(c.status)) {
-      byEmp[name].approved += Number(c.totalClaimAmount);
+      byEmp[name].approved += Number(c.approvedAmount ?? c.totalClaimAmount);
     }
-    if (c.status === "PAID") byEmp[name].paid += Number(c.totalClaimAmount);
+    if (c.status === "PAID") byEmp[name].paid += Number(c.approvedAmount ?? c.totalClaimAmount);
   }
   return {
     columns: ["Employee", "Opening Balance", "Claimed", "Approved", "Paid", "Balance"],

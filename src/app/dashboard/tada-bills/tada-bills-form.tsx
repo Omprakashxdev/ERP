@@ -60,6 +60,8 @@ interface TadaClaimEditData {
   foodExpense: unknown;
   localConveyance: unknown;
   otherExpense: unknown;
+  totalClaimAmount: unknown;
+  approvedAmount: unknown;
   advanceAmount: unknown;
   status: string;
   staff: { name: string };
@@ -456,6 +458,12 @@ export function TadaClaimEditForm({
   onClose: () => void;
 }) {
   const employeeLocked = !isAdmin;
+  // Only drafts and claims returned for correction stay editable — the
+  // server enforces the same statuses.
+  const locked =
+    claim.status !== "DRAFT" &&
+    claim.status !== "MANAGER_REJECTED" &&
+    claim.status !== "ACCOUNTS_QUERY";
   const router = useRouter();
   const [submitting, setSubmitting] = useState(false);
   const [dupMatches, setDupMatches] = useState<DuplicateMatch[] | null>(null);
@@ -600,11 +608,21 @@ export function TadaClaimEditForm({
     <Dialog open onOpenChange={(open) => !open && onClose()}>
       <DialogContent className="sm:max-w-lg max-h-[90vh] overflow-hidden flex flex-col">
         <DialogHeader>
-          <DialogTitle>Edit TADA Claim</DialogTitle>
+          <DialogTitle>{locked ? "TADA Claim" : "Edit TADA Claim"}</DialogTitle>
           <DialogDescription>
-            Update claim for {claim.staff?.name ?? "employee"}
+            {locked
+              ? `Claim for ${claim.staff?.name ?? "employee"} — ${
+                  claim.status.replace(/_/g, " ")
+                }`
+              : `Update claim for ${claim.staff?.name ?? "employee"}`}
           </DialogDescription>
         </DialogHeader>
+        {locked && (
+          <p className="rounded-md bg-zinc-50 border border-zinc-200 px-2.5 py-1.5 text-xs text-zinc-500">
+            This claim is {claim.status.replace(/_/g, " ")} and can no longer be
+            edited.
+          </p>
+        )}
 
         <form onSubmit={handleSubmit} className="flex flex-col overflow-hidden">
           <div className="max-h-[60vh] overflow-y-auto space-y-3 py-2">
@@ -799,14 +817,32 @@ export function TadaClaimEditForm({
 
             <div className="rounded-md bg-zinc-50 p-2.5 text-sm space-y-1.5 border border-zinc-200">
               <div className="flex justify-between items-center">
-                <span className="text-xs text-zinc-500 font-medium">Total Claim Amount</span>
+                <span className="text-xs text-zinc-500 font-medium">Amount Claimed</span>
                 <span className="font-mono font-semibold text-zinc-900">
                   ₹{totalClaim.toLocaleString("en-IN", { minimumFractionDigits: 2 })}
                 </span>
               </div>
+              {claim.approvedAmount != null && (
+                <div className="flex justify-between items-center">
+                  <span className="text-xs text-zinc-500 font-medium">Amount Approved</span>
+                  <span
+                    className={`font-mono font-semibold ${
+                      Number(claim.approvedAmount) < totalClaim
+                        ? "text-amber-700"
+                        : "text-emerald-700"
+                    }`}
+                  >
+                    ₹{Number(claim.approvedAmount).toLocaleString("en-IN", { minimumFractionDigits: 2 })}
+                  </span>
+                </div>
+              )}
               {(() => {
                 const adv = Number(form.advanceAmount) || 0;
-                const net = totalClaim - adv;
+                const basis =
+                  claim.approvedAmount != null
+                    ? Number(claim.approvedAmount)
+                    : totalClaim;
+                const net = basis - adv;
                 return (
                   <div className="flex justify-between items-center pt-1 border-t border-zinc-200/60">
                     <span className="text-xs font-medium text-zinc-600">
@@ -854,10 +890,12 @@ export function TadaClaimEditForm({
             >
               Cancel
             </Button>
-            <Button type="submit" size="sm" disabled={submitting}>
-              {submitting && <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />}
-              Save Changes
-            </Button>
+            {!locked && (
+              <Button type="submit" size="sm" disabled={submitting}>
+                {submitting && <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />}
+                Save Changes
+              </Button>
+            )}
             {claim.status === "DRAFT" && (
               <Button
                 type="button"
@@ -889,12 +927,10 @@ export function TadaClaimEditForm({
 }
 
 export function TadaApprovalActions({
-  claimId,
-  status,
+  claim,
   onClose,
 }: {
-  claimId: string;
-  status: string;
+  claim: TadaClaimEditData;
   onClose: () => void;
 }) {
   const router = useRouter();
@@ -902,6 +938,27 @@ export function TadaApprovalActions({
   const { error, setError, askAi, askingAi, aiResponse } = useErrorHandler();
   const [remarks, setRemarks] = useState("");
   const [paymentMode, setPaymentMode] = useState("");
+  const claimed = Number(claim.totalClaimAmount) || 0;
+  const advance = Number(claim.advanceAmount) || 0;
+  const [approvedInput, setApprovedInput] = useState(
+    toMoneyString(claim.approvedAmount) || claimed.toFixed(2)
+  );
+
+  // Stages that settle the payable amount — the approver may type a lower
+  // figure for partial approval. Reject/query and mark-paid stages keep the
+  // already-settled amount untouched.
+  const settlesAmount =
+    claim.status === "SUBMITTED" ||
+    claim.status === "MANAGER_APPROVED" ||
+    claim.status === "ACCOUNTS_VERIFIED";
+
+  const approvedNum = Number(approvedInput);
+  const approvedInvalid =
+    approvedInput.trim() === "" ||
+    Number.isNaN(approvedNum) ||
+    approvedNum < 0 ||
+    approvedNum > claimed;
+  const settlement = approvedNum - advance;
 
   async function handleAction(
     action:
@@ -917,8 +974,15 @@ export function TadaApprovalActions({
 
     const { processTadaApproval } = await import("@/lib/actions/tada-bills");
     const res = await processTadaApproval({
-      id: claimId,
+      id: claim.id,
       action,
+      approvedAmount:
+        settlesAmount &&
+        (action === "manager_approve" ||
+          action === "accounts_verify" ||
+          action === "finance_approve")
+          ? approvedInput
+          : undefined,
       remarks: remarks || undefined,
       paymentMode: paymentMode || undefined,
     } as never);
@@ -936,34 +1000,109 @@ export function TadaApprovalActions({
     onClose();
   }
 
-  const actions: { label: string; action: typeof handleAction extends (a: infer A) => void ? A : never; variant: "default" | "outline" | "destructive" }[] = [];
+  const actions: { label: string; action: Parameters<typeof handleAction>[0]; variant: "default" | "outline" | "destructive"; needsAmount?: boolean }[] = [];
 
-  if (status === "SUBMITTED") {
-    actions.push({ label: "Manager Approve", action: "manager_approve", variant: "default" });
+  if (claim.status === "SUBMITTED") {
+    actions.push({ label: "Manager Approve", action: "manager_approve", variant: "default", needsAmount: true });
     actions.push({ label: "Manager Reject", action: "manager_reject", variant: "destructive" });
-  } else if (status === "MANAGER_APPROVED") {
-    actions.push({ label: "Accounts Verify", action: "accounts_verify", variant: "default" });
+  } else if (claim.status === "MANAGER_APPROVED") {
+    actions.push({ label: "Accounts Verify", action: "accounts_verify", variant: "default", needsAmount: true });
     actions.push({ label: "Accounts Query", action: "accounts_query", variant: "outline" });
-  } else if (status === "ACCOUNTS_VERIFIED") {
-    actions.push({ label: "Finance Approve", action: "finance_approve", variant: "default" });
-  } else if (status === "FINANCE_APPROVED") {
+  } else if (claim.status === "ACCOUNTS_VERIFIED") {
+    actions.push({ label: "Finance Approve", action: "finance_approve", variant: "default", needsAmount: true });
+  } else if (claim.status === "FINANCE_APPROVED") {
     actions.push({ label: "Mark Paid", action: "mark_paid", variant: "default" });
   }
 
   if (actions.length === 0) return null;
 
+  const inr = (n: number) =>
+    `₹${n.toLocaleString("en-IN", { minimumFractionDigits: 2 })}`;
+
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
-          <DialogTitle>Approval Actions</DialogTitle>
+          <DialogTitle>Approval — {claim.staff?.name ?? "Employee"}</DialogTitle>
           <DialogDescription>
-            Current status: <span className="font-medium">{status.replace(/_/g, " ")}</span>
+            Current status: <span className="font-medium">{claim.status.replace(/_/g, " ")}</span>
           </DialogDescription>
         </DialogHeader>
 
         <div className="space-y-3 py-2">
-          {status === "FINANCE_APPROVED" && (
+          <div className="rounded-md bg-zinc-50 p-3 text-sm space-y-1.5 border border-zinc-200">
+            <div className="flex justify-between items-start gap-2">
+              <span className="text-xs text-zinc-500 font-medium">Expense Summary</span>
+              <span className="text-xs text-zinc-700 text-right max-w-56 truncate">
+                {claim.tourPurpose}
+              </span>
+            </div>
+            <div className="flex justify-between items-center pt-1 border-t border-zinc-200/60">
+              <span className="text-xs text-zinc-500 font-medium">Amount Claimed</span>
+              <span className="font-mono font-semibold text-zinc-900">{inr(claimed)}</span>
+            </div>
+            <div className="flex justify-between items-center">
+              <span className="text-xs text-zinc-500 font-medium">Advance Taken</span>
+              <span className="font-mono font-semibold text-zinc-900">
+                {claim.advanceAmount != null ? inr(advance) : "—"}
+              </span>
+            </div>
+          </div>
+
+          {settlesAmount ? (
+            <>
+              <div className="space-y-1">
+                <Label className="text-xs font-medium" htmlFor="tada-approved-amount">
+                  Amount Approved (₹)
+                </Label>
+                <Input
+                  id="tada-approved-amount"
+                  type="number"
+                  step="0.01"
+                  min="0"
+                  max={claimed}
+                  className="min-h-[40px] text-base font-mono"
+                  value={approvedInput}
+                  onChange={(e) => setApprovedInput(nonNegative(e.target.value))}
+                />
+                {approvedInvalid ? (
+                  <p className="text-xs text-red-600">
+                    Enter an amount between ₹0.00 and the claimed {inr(claimed)}.
+                  </p>
+                ) : (
+                  <p className="text-xs text-zinc-500">
+                    Pre-filled with the full claimed amount — lower it for a
+                    partial approval.
+                  </p>
+                )}
+              </div>
+
+              {!approvedInvalid && (
+                <div className="flex justify-between items-center rounded-md bg-zinc-50 border border-zinc-200 px-3 py-2">
+                  <span className="text-xs font-medium text-zinc-600">
+                    {settlement >= 0 ? "Net Payable to Employee" : "Refundable to Company"}
+                  </span>
+                  <span
+                    className={`font-mono font-semibold text-sm ${
+                      settlement >= 0 ? "text-emerald-700" : "text-amber-700"
+                    }`}
+                  >
+                    {inr(Math.abs(settlement))}
+                    {settlement < 0 ? " (Employee to Refund)" : ""}
+                  </span>
+                </div>
+              )}
+            </>
+          ) : (
+            <div className="flex justify-between items-center rounded-md bg-zinc-50 border border-zinc-200 px-3 py-2">
+              <span className="text-xs font-medium text-zinc-600">Final Approved Amount</span>
+              <span className="font-mono font-semibold text-sm text-zinc-900">
+                {claim.approvedAmount != null ? inr(Number(claim.approvedAmount)) : inr(claimed)}
+              </span>
+            </div>
+          )}
+
+          {claim.status === "FINANCE_APPROVED" && (
             <div className="space-y-1">
               <Label className="text-xs" htmlFor="tada-bills-payment-mode">Payment Mode</Label>
               <Input id="tada-bills-payment-mode"
@@ -992,7 +1131,7 @@ export function TadaApprovalActions({
                 key={a.action}
                 variant={a.variant}
                 size="sm"
-                disabled={submitting}
+                disabled={submitting || (a.needsAmount && approvedInvalid)}
                 onClick={() => handleAction(a.action)}
               >
                 {submitting && <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />}

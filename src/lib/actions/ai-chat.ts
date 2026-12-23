@@ -101,9 +101,9 @@ Document tracking. Fields: direction, documentDate, receivedDate, documentRefNo,
 Links to clients and staff. Tracks deadlines and CC assignments.
 
 ### TADA Bills (/dashboard/tada-bills)
-Travel & daily allowance claims. Fields: staff, tourPurpose, fromDate, toDate, location, travelExpense, accommodationExp, foodExpense, localConveyance, otherExpense, totalClaimAmount, advanceAmount, status.
+Travel & daily allowance claims. Fields: staff, tourPurpose, fromDate, toDate, location, travelExpense, accommodationExp, foodExpense, localConveyance, otherExpense, totalClaimAmount (amount claimed), approvedAmount (final approved amount, NULL until approved — may be lower than claimed for partial approvals), advanceAmount, balanceAmount (advance - approved-or-claimed; positive = refundable to company), status.
 Approval workflow: DRAFT → SUBMITTED → MANAGER_APPROVED → ACCOUNTS_VERIFIED → FINANCE_APPROVED → PAID.
-Can also be REJECTED at any stage.
+Can also be MANAGER_REJECTED or ACCOUNTS_QUERY (returned to employee for correction).
 
 ### Tasks (/dashboard/tasks)
 Task management. Fields: title, description, status, priority, assignedTo, project, dueDate.

@@ -28,6 +28,7 @@ interface TadaClaimRow {
   toDate: Date;
   location: string;
   totalClaimAmount: unknown;
+  approvedAmount: unknown;
   status: string;
   advanceAmount: unknown;
   travelExpense: unknown;
@@ -86,7 +87,11 @@ const TADA_COLUMNS: GridColumnDef[] = [
   },
   {
     key: "total",
-    label: "Total ₹"
+    label: "Claimed ₹"
+  },
+  {
+    key: "approved",
+    label: "Approved ₹"
   },
   {
     key: "advance",
@@ -201,7 +206,10 @@ export function TadaClaimTable({
 <TableHead className="whitespace-nowrap">Location</TableHead>
 )}
                 {visibility.isVisible("total") && (
-<TableHead className="whitespace-nowrap">Total ₹</TableHead>
+<TableHead className="whitespace-nowrap">Claimed ₹</TableHead>
+)}
+                {visibility.isVisible("approved") && (
+<TableHead className="whitespace-nowrap">Approved ₹</TableHead>
 )}
                 {visibility.isVisible("advance") && (
 <TableHead className="whitespace-nowrap">Advance ₹</TableHead>
@@ -247,6 +255,31 @@ export function TadaClaimTable({
                   {visibility.isVisible("total") && (
 <TableCell className="whitespace-nowrap font-medium">
                     {Number(claim.totalClaimAmount).toLocaleString("en-IN", { minimumFractionDigits: 2 })}
+                  </TableCell>
+)}
+                  {visibility.isVisible("approved") && (
+<TableCell
+                    className={`whitespace-nowrap font-medium ${
+                      claim.approvedAmount != null &&
+                      Number(claim.approvedAmount) < Number(claim.totalClaimAmount)
+                        ? "text-amber-700"
+                        : claim.approvedAmount != null
+                        ? "text-emerald-700"
+                        : "text-zinc-400"
+                    }`}
+                    title={
+                      claim.approvedAmount != null &&
+                      Number(claim.approvedAmount) < Number(claim.totalClaimAmount)
+                        ? `Partial approval — ₹${(
+                            Number(claim.totalClaimAmount) -
+                            Number(claim.approvedAmount)
+                          ).toFixed(2)} disallowed`
+                        : undefined
+                    }
+                  >
+                    {claim.approvedAmount != null
+                      ? Number(claim.approvedAmount).toLocaleString("en-IN", { minimumFractionDigits: 2 })
+                      : "—"}
                   </TableCell>
 )}
                   {visibility.isVisible("advance") && (
@@ -378,8 +411,7 @@ export function TadaClaimTable({
 
       {approvalClaim && (
         <TadaApprovalActions
-          claimId={approvalClaim.id}
-          status={approvalClaim.status}
+          claim={approvalClaim}
           onClose={() => setApprovalClaim(null)}
         />
       )}

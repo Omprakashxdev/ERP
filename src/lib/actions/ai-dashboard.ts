@@ -139,10 +139,10 @@ export async function loadDashboardMetrics(): Promise<DashboardMetrics> {
     gated("taskManagement", prisma.task.groupBy({ by: ["status"], _count: true }), []),
     gated("taskManagement", prisma.task.count({ where: { priority: "HIGH", status: { in: ["OPEN", "IN_PROGRESS"] } } }), 0),
     gated("tadaBills", prisma.tadaClaim.count({ where: withTadaScope({ status: { in: ["DRAFT", "SUBMITTED", "MANAGER_APPROVED", "ACCOUNTS_VERIFIED", "FINANCE_APPROVED"] } }, tadaScope) }), 0),
-    gated("tadaBills", prisma.tadaClaim.aggregate({
-      _sum: { totalClaimAmount: true },
+    gated("tadaBills", prisma.tadaClaim.findMany({
       where: withTadaScope({ status: { in: ["DRAFT", "SUBMITTED", "MANAGER_APPROVED", "ACCOUNTS_VERIFIED", "FINANCE_APPROVED"] } }, tadaScope),
-    }), { _sum: { totalClaimAmount: null } }),
+      select: { totalClaimAmount: true, approvedAmount: true },
+    }), [] as { totalClaimAmount: unknown; approvedAmount: unknown }[]),
     gated("tenders", prisma.tender.count({ where: { status: { in: ["UNDER_PREPARATION", "SUBMITTED", "UNDER_EVALUATION"] } } }), 0),
     gated("tenders", prisma.tender.findMany({
       where: {
@@ -224,7 +224,10 @@ export async function loadDashboardMetrics(): Promise<DashboardMetrics> {
     },
     tadaClaims: {
       pending: pendingTadaClaims,
-      totalAmount: Number(tadaTotalAmount._sum.totalClaimAmount ?? 0),
+      totalAmount: tadaTotalAmount.reduce(
+        (s, c) => s + Number(c.approvedAmount ?? c.totalClaimAmount),
+        0
+      ),
     },
     tenders: {
       active: activeTenders,

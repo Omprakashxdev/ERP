@@ -33,7 +33,7 @@ vi.mock("@/lib/prisma", () => ({
     },
     tadaClaim: {
       count: vi.fn(),
-      aggregate: vi.fn(),
+      findMany: vi.fn(),
     },
     tender: {
       count: vi.fn(),
@@ -87,9 +87,7 @@ function mockPrismaForMinimalMetrics() {
   vi.mocked(prisma.task.count).mockResolvedValue(0);
   vi.mocked(prisma.task.groupBy).mockResolvedValue([]);
   vi.mocked(prisma.tadaClaim.count).mockResolvedValue(0);
-  vi.mocked(prisma.tadaClaim.aggregate).mockResolvedValue({
-    _sum: { totalClaimAmount: null },
-  } as any);
+  vi.mocked(prisma.tadaClaim.findMany).mockResolvedValue([]);
   vi.mocked(prisma.tender.count).mockResolvedValue(0);
   vi.mocked(prisma.tender.findMany).mockResolvedValue([]);
   vi.mocked(prisma.fundFlow.findMany).mockResolvedValue([]);

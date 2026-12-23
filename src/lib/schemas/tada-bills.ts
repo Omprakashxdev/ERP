@@ -79,6 +79,7 @@ export const tadaApprovalSchema = z.object({
     "finance_approve",
     "mark_paid",
   ]),
+  approvedAmount: positiveMoney.optional().nullable(),
   remarks: cleanedString(1000).optional().nullable(),
   paymentMode: cleanedString(100).optional().nullable(),
 });
