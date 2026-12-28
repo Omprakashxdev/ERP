@@ -323,7 +323,7 @@ remote_sh "$LINK_PERSIST"'
 link_persist "'$DEPLOY_DIR'/.next/standalone/private_uploads" "'$DEPLOY_DIR'/private_uploads"
 link_persist "'$DEPLOY_DIR'/.next/standalone/public/uploads" "'$DEPLOY_DIR'/public/uploads"
 '
-remote "cd $DEPLOY_DIR && npm ci && npx prisma generate && npm run build"
+remote "cd $DEPLOY_DIR && npm ci && npx prisma generate && NODE_OPTIONS='--max-old-space-size=3072' npm run build"
 remote "cd $DEPLOY_DIR && cp -r .next/static .next/standalone/.next/static && cp -r public/. .next/standalone/public/"
 # PM2 runs from .next/standalone, so process.cwd()-relative storage dirs land
 # inside a wiped build dir — this is the original missing-PDF root cause.

@@ -668,20 +668,29 @@ export function RoomChecklistPanel({
                           On hold
                         </Button>
                       )}
-                    {a.status !== "COMPLETED" && (
-                      <Button
-                        type="button"
-                        variant="outline"
-                        size="sm"
-                        className="h-9 border-green-600 px-2.5 text-[13px] font-semibold text-green-700 hover:bg-green-50"
-                        disabled={statusBusy !== null}
-                        onClick={() =>
-                          changeStatus(a, "COMPLETED")
-                        }
-                      >
-                        Completed
-                      </Button>
-                    )}
+                    {a.status !== "COMPLETED" &&
+                      (a.checkItems.length > 0 ? (
+                        <span
+                          className="max-w-[200px] text-right text-[11px] leading-tight text-zinc-400"
+                          title={`Auto-completes at 100% once all ${a.checkItems.length} sub-checks are done`}
+                        >
+                          Auto-completes at 100% once all{" "}
+                          {a.checkItems.length} sub-checks are done
+                        </span>
+                      ) : (
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          className="h-9 border-green-600 px-2.5 text-[13px] font-semibold text-green-700 hover:bg-green-50"
+                          disabled={statusBusy !== null}
+                          onClick={() =>
+                            changeStatus(a, "COMPLETED")
+                          }
+                        >
+                          Completed
+                        </Button>
+                      ))}
                     {(a.status === "COMPLETED" ||
                       a.status === "ON_HOLD") && (
                       <Button
@@ -721,7 +730,7 @@ export function RoomChecklistPanel({
                     <ChevronRight className="h-4 w-4" />
                   )}
                   <ListChecks className="h-3.5 w-3.5" />
-                  {checked}/{a.checkItems.length} checks
+                  Sub-Checklist ({checked}/{a.checkItems.length})
                   {pct !== null && ` · ${pct}%`}
                 </button>
               </div>

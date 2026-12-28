@@ -213,4 +213,123 @@ void main() {
     expect(find.text('On Hold'), findsWidgets);
     expect(find.text('Completed'), findsWidgets);
   });
+
+  testWidgets(
+      'checklisted NOT_STARTED picker hides manual Completed and shows the hint',
+      (tester) async {
+    await _pump(tester,
+        activity: _activity(const [
+          CheckItem(
+              id: 'c1', title: 'Line levels', sortOrder: 0, isChecked: false),
+          CheckItem(
+              id: 'c2', title: 'Surface finish', sortOrder: 1, isChecked: false),
+          CheckItem(
+              id: 'c3', title: 'Curing check', sortOrder: 2, isChecked: false),
+        ]),
+        updater: _FakeUpdater());
+
+    expect(find.text('Start Work (Ongoing)'), findsOneWidget);
+    expect(find.text('Put On Hold'), findsOneWidget);
+    // The "Current: No Work" status chip stays — only the manual status
+    // options must be gone.
+    expect(find.text('Completed'), findsNothing);
+    expect(find.text('Save Progress'), findsNothing);
+    expect(
+        find.text('Complete all 3 checklist steps to mark 100% done'),
+        findsOneWidget);
+  });
+
+  testWidgets(
+      'checklisted ON_HOLD item shows the guided picker, not the manual options',
+      (tester) async {
+    await _pump(tester,
+        activity: _activity(const [
+          CheckItem(
+              id: 'c1', title: 'Line levels', sortOrder: 0, isChecked: false),
+        ], status: ActivityStatus.onHold),
+        updater: _FakeUpdater());
+
+    expect(find.text('Start Work (Ongoing)'), findsOneWidget);
+    expect(find.text('Put On Hold'), findsOneWidget);
+    expect(find.text('Completed'), findsNothing);
+    expect(find.text('Save Progress'), findsNothing);
+  });
+
+  testWidgets(
+      'completed item keeps all checked steps visible and unticking reverts to Ongoing',
+      (tester) async {
+    final updater = _FakeUpdater()
+      ..nextCheck = CheckItemResult(
+        id: 'c1',
+        isChecked: false,
+        checkedAt: null,
+        activity: CheckItemActivityResult(
+          status: ActivityStatus.inProgress,
+          revision: 8,
+          checkedCount: 1,
+          totalCheckItems: 2,
+          autoCompleted: false,
+          startDate: DateTime.now(),
+        ),
+      );
+    await _pump(tester,
+        activity: _activity(const [
+          CheckItem(
+              id: 'c1', title: 'Line levels', sortOrder: 0, isChecked: true),
+          CheckItem(
+              id: 'c2', title: 'Surface finish', sortOrder: 1, isChecked: true),
+        ], status: ActivityStatus.completed),
+        updater: updater);
+
+    // Done phase: banner + every checked step stays visible + CTAs.
+    expect(find.textContaining('Plaster 100% Completed'), findsOneWidget);
+    expect(find.text('Line levels'), findsOneWidget);
+    expect(find.text('Surface finish'), findsOneWidget);
+    expect(find.text('+ Add Geo-Tagged Photo'), findsOneWidget);
+    expect(find.text('Done'), findsOneWidget);
+
+    await tester.runAsync(() async {
+      await tester.tap(find.text('Line levels'));
+      await tester.pump();
+      await Future.delayed(const Duration(milliseconds: 150));
+      await tester.pump();
+    });
+    await tester.pumpAndSettle();
+
+    // Untick hit the API and the sheet reverted to the checklist phase.
+    expect(updater.checkCalls, ['c1:false']);
+    expect(find.textContaining('1 of 2 steps done'), findsOneWidget);
+    expect(find.text('Put On Hold'), findsOneWidget);
+  });
+
+  testWidgets(
+      'locked completed item shows steps read-only (untick is a no-op)',
+      (tester) async {
+    final updater = _FakeUpdater();
+    await _pump(tester,
+        activity: RoomActivity(
+          id: 'act1',
+          name: 'Plaster',
+          description: '',
+          status: ActivityStatus.completed,
+          revision: 5,
+          updatedAt: DateTime.now(),
+          checkItems: const [
+            CheckItem(
+                id: 'c1', title: 'Line levels', sortOrder: 0, isChecked: true),
+          ],
+          isLockedForUser: true,
+        ),
+        updater: updater);
+
+    expect(find.text('Line levels'), findsOneWidget);
+
+    await tester.runAsync(() async {
+      await tester.tap(find.text('Line levels'));
+      await tester.pump();
+    });
+    await tester.pumpAndSettle();
+
+    expect(updater.checkCalls, isEmpty);
+  });
 }

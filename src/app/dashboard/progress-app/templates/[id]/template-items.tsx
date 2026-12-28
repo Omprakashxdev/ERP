@@ -48,6 +48,7 @@ interface ItemRow {
   description?: string | null;
   displayOrder: number;
   isActive: boolean;
+  defaultCheckItems?: string[] | null;
 }
 
 interface TemplateItemsProps {
@@ -68,6 +69,7 @@ export function TemplateItems({
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
   const [order, setOrder] = useState("0");
+  const [steps, setSteps] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
   const [toggleError, setToggleError] = useState<string | null>(null);
@@ -80,6 +82,7 @@ export function TemplateItems({
     setName("");
     setDescription("");
     setOrder("0");
+    setSteps("");
     setFormError(null);
     setFormOpen(true);
   }
@@ -89,6 +92,7 @@ export function TemplateItems({
     setName(item.activityName);
     setDescription(item.description ?? "");
     setOrder(String(item.displayOrder));
+    setSteps((item.defaultCheckItems ?? []).join("\n"));
     setFormError(null);
     setFormOpen(true);
   }
@@ -97,18 +101,24 @@ export function TemplateItems({
     e.preventDefault();
     setSubmitting(true);
     setFormError(null);
+    const checkSteps = steps
+      .split("\n")
+      .map((s) => s.trim())
+      .filter(Boolean);
     const res = editTarget
       ? await updateProgressTemplateItem({
           id: editTarget.id,
           activityName: name,
           description: description || null,
           displayOrder: Number(order) || 0,
+          defaultCheckItems: checkSteps.length > 0 ? checkSteps : null,
         })
       : await createProgressTemplateItem({
           templateId,
           activityName: name,
           description: description || null,
           displayOrder: Number(order) || 0,
+          defaultCheckItems: checkSteps.length > 0 ? checkSteps : null,
         });
     setSubmitting(false);
     if (!res.success) {
@@ -224,6 +234,14 @@ export function TemplateItems({
                     </TableCell>
                     <TableCell className="whitespace-nowrap font-medium">
                       {item.activityName}
+                      {(item.defaultCheckItems?.length ?? 0) > 0 && (
+                        <span
+                          className="ml-2 rounded bg-zinc-100 px-1.5 py-0.5 text-[10px] font-medium text-zinc-600"
+                          title={item.defaultCheckItems!.join("\n")}
+                        >
+                          {item.defaultCheckItems!.length} sub-checks
+                        </span>
+                      )}
                     </TableCell>
                     <TableCell className="max-w-52 truncate">
                       {item.description ?? "—"}
@@ -355,6 +373,23 @@ export function TemplateItems({
                 value={order}
                 onChange={(e) => setOrder(sanitizeNonNegativeValue(e.target.value))}
               />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="ti-steps">Sub-checklist steps</Label>
+              <Textarea
+                id="ti-steps"
+                value={steps}
+                onChange={(e) => setSteps(e.target.value)}
+                placeholder={
+                  "One step per line, e.g.\nSurface hacking & cleaning\nChicken mesh at RCC-masonry joints"
+                }
+                rows={5}
+              />
+              <p className="text-[11px] text-zinc-500">
+                These become the sub-checklist on every room activity created
+                from this template — engineers tick them in the app, and the
+                item auto-completes at 100%.
+              </p>
             </div>
             <div className="flex justify-end gap-2 border-t pt-4">
               <Button

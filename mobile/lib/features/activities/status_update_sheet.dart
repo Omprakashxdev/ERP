@@ -81,13 +81,14 @@ class _StatusUpdateSheetState extends ConsumerState<StatusUpdateSheet> {
 
   bool get _hasChecklist => widget.activity.checkItems.isNotEmpty;
 
+  /// Server-computed lock — covers edit-deadline locks and Client
+  /// view-only (`canUpdate=false` arrives as `isLockedForUser=true`).
+  bool get _canEditChecks => !widget.activity.isLockedForUser;
+
   _SheetPhase _initialPhase() {
     if (!_hasChecklist) return _SheetPhase.pick;
     if (_current == ActivityStatus.completed) return _SheetPhase.done;
-    if (_current == ActivityStatus.inProgress ||
-        _current == ActivityStatus.onHold) {
-      return _SheetPhase.checklist;
-    }
+    if (_current == ActivityStatus.inProgress) return _SheetPhase.checklist;
     return _SheetPhase.pick;
   }
 
@@ -210,7 +211,13 @@ class _StatusUpdateSheetState extends ConsumerState<StatusUpdateSheet> {
           _revision = act.revision;
           _startDate = act.startDate ?? _startDate;
           _endDate = act.endDate;
-          if (act.autoCompleted) _phase = _SheetPhase.done;
+          if (act.autoCompleted || act.status == ActivityStatus.completed) {
+            _phase = _SheetPhase.done;
+          } else if (act.status == ActivityStatus.inProgress) {
+            _phase = _SheetPhase.checklist;
+          } else {
+            _phase = _SheetPhase.pick;
+          }
         });
       } else {
         // Same-transition tick — still apply the local mirror in case
@@ -466,8 +473,11 @@ class _StatusUpdateSheetState extends ConsumerState<StatusUpdateSheet> {
           ),
         const SizedBox(height: 16),
         if (_hasChecklist &&
-            _current == ActivityStatus.notStarted) ...[
-          // Guided entry — one obvious primary action.
+            _current != ActivityStatus.inProgress &&
+            _current != ActivityStatus.completed) ...[
+          // Guided entry — one obvious primary action. With a
+          // sub-checklist the manual Completed option stays hidden:
+          // 100% is reached by ticking every step.
           SizedBox(
             height: 56,
             child: FilledButton.icon(
@@ -509,6 +519,13 @@ class _StatusUpdateSheetState extends ConsumerState<StatusUpdateSheet> {
                     borderRadius: BorderRadius.circular(14)),
               ),
             ),
+          ),
+          const SizedBox(height: 8),
+          Text(
+            'Complete all ${_checkItems.length} checklist steps to mark 100% done',
+            textAlign: TextAlign.center,
+            style: const TextStyle(
+                fontSize: 12.5, color: AppColors.muted),
           ),
         ] else ...[
           for (final s in const [
@@ -558,8 +575,7 @@ class _StatusUpdateSheetState extends ConsumerState<StatusUpdateSheet> {
               ),
             ),
           ),
-        if (!_hasChecklist ||
-            _current != ActivityStatus.notStarted)
+        if (!_hasChecklist)
           SizedBox(
             height: 54,
             child: FilledButton.icon(
@@ -661,8 +677,9 @@ class _StatusUpdateSheetState extends ConsumerState<StatusUpdateSheet> {
           if (i > 0) const SizedBox(height: 8),
           _SheetCheckCard(
             item: _checkItems[i],
-            enabled:
-                !_saving && !_toggling.contains(_checkItems[i].id),
+            enabled: _canEditChecks &&
+                !_saving &&
+                !_toggling.contains(_checkItems[i].id),
             onToggle: _toggleCheck,
           ),
         ],
@@ -734,6 +751,19 @@ class _StatusUpdateSheetState extends ConsumerState<StatusUpdateSheet> {
             ],
           ),
         ),
+        const SizedBox(height: 10),
+        // The completed steps stay visible — managers and engineers can
+        // review what was ticked, and untick (when unlocked) to reopen.
+        for (var i = 0; i < _checkItems.length; i++) ...[
+          if (i > 0) const SizedBox(height: 8),
+          _SheetCheckCard(
+            item: _checkItems[i],
+            enabled: _canEditChecks &&
+                !_saving &&
+                !_toggling.contains(_checkItems[i].id),
+            onToggle: _toggleCheck,
+          ),
+        ],
         const SizedBox(height: 14),
         SizedBox(
           height: 56,
