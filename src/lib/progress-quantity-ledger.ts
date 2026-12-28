@@ -92,6 +92,17 @@ export async function loadQuantityLedger(scope: Scope): Promise<QtyLedgerRow[]> 
     return 0;
   });
 
+  // Geo photo counts per room — ProgressPhoto.roomId is populated for
+  // both ROOM and ACTIVITY targets, so one grouped count covers both.
+  const photoCounts = await prisma.progressPhoto.groupBy({
+    by: ["roomId"],
+    where: { roomId: { in: sorted.map((r) => r.id) }, deletedAt: null },
+    _count: { _all: true },
+  });
+  const photosByRoom = new Map(
+    photoCounts.map((p) => [p.roomId, p._count._all] as const)
+  );
+
   const rows: QtyLedgerRow[] = [];
   for (const room of sorted) {
     const { flat } = room;
@@ -121,6 +132,7 @@ export async function loadQuantityLedger(scope: Scope): Promise<QtyLedgerRow[]> 
         endDate: a.endDate,
         checksDone: a.checkItems.filter((c) => c.isChecked).length,
         checksTotal: a.checkItems.length,
+        photoCount: photosByRoom.get(room.id) ?? 0,
       });
     }
   }

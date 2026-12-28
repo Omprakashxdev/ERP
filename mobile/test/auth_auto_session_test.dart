@@ -79,8 +79,12 @@ ProviderContainer _container(
   ]);
 }
 
-Future<void> _settle() =>
-    Future<void>.delayed(const Duration(milliseconds: 20));
+Future<void> _settle(ProviderContainer c) async {
+  for (var i = 0; i < 100; i++) {
+    if (c.read(authControllerProvider) is! AuthUnknown) return;
+    await Future<void>.delayed(const Duration(milliseconds: 10));
+  }
+}
 
 void main() {
   group('AuthController — bypass login (kBypassLoginScreen)', () {
@@ -100,7 +104,7 @@ void main() {
       addTearDown(c.dispose);
 
       expect(c.read(authControllerProvider), isA<AuthUnknown>());
-      await _settle();
+      await _settle(c);
 
       final state = c.read(authControllerProvider);
       expect(state, isA<AuthSignedIn>());
@@ -129,7 +133,7 @@ void main() {
       addTearDown(c.dispose);
       c.read(authControllerProvider); // trigger build → _restore
 
-      await _settle();
+      await _settle(c);
       expect(c.read(authControllerProvider), isA<AuthSignedOut>());
     });
 
@@ -146,7 +150,7 @@ void main() {
       addTearDown(c.dispose);
       c.read(authControllerProvider); // trigger build → _restore
 
-      await _settle();
+      await _settle(c);
       expect(c.read(authControllerProvider), isA<AuthSignedOut>());
     });
 
@@ -169,7 +173,7 @@ void main() {
       addTearDown(c.dispose);
       c.read(authControllerProvider); // trigger build → _restore
 
-      await _settle();
+      await _settle(c);
       expect(c.read(authControllerProvider), isA<AuthSignedIn>());
       expect(autoCalls, 0);
     });
@@ -196,7 +200,7 @@ void main() {
       addTearDown(c.dispose);
       c.read(authControllerProvider); // trigger build → _restore
 
-      await _settle();
+      await _settle(c);
       expect(c.read(authControllerProvider), isA<AuthSignedIn>());
 
       await c.read(authControllerProvider.notifier).sessionExpired();

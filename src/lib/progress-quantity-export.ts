@@ -2,8 +2,10 @@ import * as XLSX from "xlsx";
 import { csvEscapeCell } from "@/lib/report-csv";
 import {
   filterRows,
+  itemMatrix,
   LEDGER_COLUMNS,
   ledgerRecord,
+  MATRIX_ITEM_COLUMNS,
   neutralizeCell,
   rollupBy,
   summarizeItems,
@@ -62,9 +64,41 @@ function summaryRow(i: ItemSummary): (string | number | null)[] {
   ];
 }
 
+const MATRIX_FIXED_COLUMNS = [
+  "Client",
+  "Work",
+  "Type of Work",
+  "Type of Services",
+  "Component",
+  "Floor",
+  "Unit",
+  "Room",
+] as const;
+
+/** FLOW.xlsx Sheet 3 — one row per room, one 5-column block per item. */
+function matrixSheet(rows: QtyLedgerRow[], f: QtyFilters): XLSX.WorkSheet {
+  const m = itemMatrix(rows, f);
+  const head: (string | number | null)[] = [...MATRIX_FIXED_COLUMNS];
+  const sub: (string | number | null)[] = MATRIX_FIXED_COLUMNS.map(() => "");
+  for (const item of m.items) {
+    head.push(item.itemName, ...MATRIX_ITEM_COLUMNS.slice(1).map(() => ""));
+    sub.push(...MATRIX_ITEM_COLUMNS);
+  }
+  head.push("Geo Photo Count");
+  sub.push("");
+  const body = m.rows.map((r) => [
+    ...r.identity,
+    ...r.cells.flatMap((c) =>
+      c ? [c.startDate, c.status, c.endDate, c.quantity, c.unit] : ["", "", "", "", ""]
+    ),
+    r.photoCount,
+  ]);
+  return sheet([head, sub, ...body]);
+}
+
 /**
- * Three-sheet workbook matching FLOW.xlsx: Summary_By_Item,
- * Wing_Floor_Rollup and Detailed_Room_Ledger.
+ * Four-sheet workbook matching FLOW.xlsx: Summary_By_Item,
+ * Wing_Floor_Rollup, Detailed_Room_Ledger and Sheet3_Item_Matrix.
  */
 export function buildQuantityWorkbook(
   rows: QtyLedgerRow[],
@@ -94,5 +128,6 @@ export function buildQuantityWorkbook(
     sheet([[...LEDGER_COLUMNS], ...ledger]),
     "Detailed_Room_Ledger"
   );
+  XLSX.utils.book_append_sheet(wb, matrixSheet(rows, f), "Sheet3_Item_Matrix");
   return XLSX.write(wb, { type: "buffer", bookType: "xlsx" }) as Buffer;
 }

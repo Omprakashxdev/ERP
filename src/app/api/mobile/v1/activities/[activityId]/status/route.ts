@@ -110,6 +110,9 @@ export async function PATCH(
       if (e.code === "VIEW_ONLY") {
         return apiError(403, e.code, e.message);
       }
+      if (e.code === "SUBCHECK_INCOMPLETE") {
+        return apiError(400, e.code, e.message);
+      }
       return apiError(404, "NOT_FOUND", e.message);
     }
     throw e;

@@ -36,6 +36,7 @@ function row(p: Partial<QtyLedgerRow>): QtyLedgerRow {
     endDate: null,
     checksDone: 0,
     checksTotal: 0,
+    photoCount: 0,
     ...p,
   };
 }
@@ -176,9 +177,9 @@ describe("exports", () => {
     );
   });
 
-  it("XLSX has the three FLOW.xlsx sheets with neutralized text", () => {
+  it("XLSX has the four FLOW.xlsx sheets with neutralized text", () => {
     const wb = XLSX.read(buildQuantityWorkbook([...ledger, ...evil]), { type: "buffer" });
-    expect(wb.SheetNames).toEqual(["Summary_By_Item", "Wing_Floor_Rollup", "Detailed_Room_Ledger"]);
+    expect(wb.SheetNames).toEqual(["Summary_By_Item", "Wing_Floor_Rollup", "Detailed_Room_Ledger", "Sheet3_Item_Matrix"]);
     const rows = XLSX.utils.sheet_to_json<string[]>(wb.Sheets.Detailed_Room_Ledger, { header: 1 });
     expect(rows[0][0]).toBe("Client");
     const flat = rows.flat().map(String);
@@ -187,5 +188,34 @@ describe("exports", () => {
     // Formulas must never be stored as formula cells.
     const ws = wb.Sheets.Detailed_Room_Ledger;
     expect(Object.values(ws).some((c) => typeof c === "object" && c !== null && "f" in c)).toBe(false);
+  });
+
+  it("Sheet3_Item_Matrix lays out one row per room with a per-item block and photo count", () => {
+    const wb = XLSX.read(buildQuantityWorkbook(ledger), { type: "buffer" });
+    const ws = wb.Sheets.Sheet3_Item_Matrix;
+    const rows = XLSX.utils.sheet_to_json<(string | number | null)[]>(ws, { header: 1 });
+
+    // Fixed identity headers, then each distinct item opens a block.
+    const head = rows[0].map(String);
+    expect(head.slice(0, 8)).toEqual([
+      "Client", "Work", "Type of Work", "Type of Services",
+      "Component", "Floor", "Unit", "Room",
+    ]);
+    expect(head).toContain("Plaster");
+    expect(head).toContain("Flooring");
+    expect(head[head.length - 1]).toBe("Geo Photo Count");
+
+    // Second header row carries the per-item sub-columns.
+    const sub = rows[1].map(String);
+    expect(sub).toContain("Start Date");
+    expect(sub).toContain("Status");
+    expect(sub).toContain("End Date");
+    expect(sub).toContain("Quantity");
+
+    // One body row per room; a room's own item fills its block, others blank.
+    const hall = rows.find((r) => r[7] === "Hall" && r[6] === "Flat 31")!;
+    const plasterIdx = head.indexOf("Plaster");
+    expect(hall[plasterIdx + 1]).toBe("Completed"); // Status sub-column
+    expect(hall[plasterIdx + 3]).toBe(120.5);      // Quantity sub-column
   });
 });

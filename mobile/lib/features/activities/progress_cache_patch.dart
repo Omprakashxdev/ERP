@@ -27,8 +27,37 @@ import '../sites/site_providers.dart';
 /// [ProviderContainer] — callers pass their `.read` directly.
 typedef ProviderReader = T Function<T>(ProviderListenable<T> provider);
 
+/// Mirrors the server's sub-checklist state machine
+/// (progress-subchecklist-flow.ts) so queued/offline ticks flip the
+/// parent locally exactly as the backend will on replay.
+enum SubchecklistTransition { none, autoStart, autoComplete, autoRevert }
+
+/// Which parent transition a check-item toggle implies — `checkedCount`
+/// is the count AFTER the toggle is applied.
+SubchecklistTransition evaluateSubchecklistTransition(
+  ActivityStatus status,
+  int checkedCount,
+  int totalCheckItems,
+) {
+  if (totalCheckItems <= 0) return SubchecklistTransition.none;
+  if (checkedCount == totalCheckItems) {
+    return status == ActivityStatus.completed
+        ? SubchecklistTransition.none
+        : SubchecklistTransition.autoComplete;
+  }
+  if (status == ActivityStatus.completed) {
+    return SubchecklistTransition.autoRevert;
+  }
+  if (status == ActivityStatus.notStarted && checkedCount > 0) {
+    return SubchecklistTransition.autoStart;
+  }
+  return SubchecklistTransition.none;
+}
+
 /// Flips one QA checkpoint inside the cached `room:<roomId>:activities`
-/// payload so a queued/offline toggle shows instantly. Missing or
+/// payload so a queued/offline toggle shows instantly — and, when the
+/// toggle implies a parent transition (auto-start / auto-complete /
+/// auto-revert), stamps the parent status + dates too. Missing or
 /// unshaped entries are skipped — the patcher never invents data.
 Future<void> patchCheckItemCache(
   ProviderReader read, {
@@ -53,6 +82,37 @@ Future<void> patchCheckItemCache(
           ci['isChecked'] = isChecked;
           ci['checkedAt'] =
               isChecked ? DateTime.now().toUtc().toIso8601String() : null;
+        }
+      }
+      // Apply the same auto-transition the server would — badges and
+      // statuses stay truthful even while the toggle is still queued.
+      final total = (items ?? const [])
+          .whereType<Map>()
+          .length;
+      final checked = (items ?? const [])
+          .whereType<Map>()
+          .where((ci) => ci['isChecked'] == true)
+          .length;
+      final transition = evaluateSubchecklistTransition(
+        activityStatusFrom(a['status'] as String?),
+        checked,
+        total,
+      );
+      if (transition != SubchecklistTransition.none) {
+        final now = DateTime.now().toUtc().toIso8601String();
+        switch (transition) {
+          case SubchecklistTransition.autoComplete:
+            a['status'] = 'COMPLETED';
+            a['startDate'] = a['startDate'] ?? now;
+            a['endDate'] = now;
+          case SubchecklistTransition.autoRevert:
+            a['status'] = 'IN_PROGRESS';
+            a['endDate'] = null;
+          case SubchecklistTransition.autoStart:
+            a['status'] = 'IN_PROGRESS';
+            a['startDate'] = a['startDate'] ?? now;
+          case SubchecklistTransition.none:
+            break;
         }
       }
     }

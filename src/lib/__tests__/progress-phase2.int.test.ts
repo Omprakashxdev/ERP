@@ -322,7 +322,20 @@ RUN("Phase 2 — client view-only, next-day lock, bill check", () => {
 
   it("engineer completes work: stamps field fields + window anchor, returns a deadline", async () => {
     expect((await patchStatus(engineerToken, acts[0].id, "IN_PROGRESS")).status).toBe(200);
-    expect((await patchStatus(engineerToken, acts[0].id, "COMPLETED")).status).toBe(200);
+    // Sub-checked items can no longer skip the checklist — the direct
+    // COMPLETED write is rejected for Site Engineers…
+    expect((await patchStatus(engineerToken, acts[0].id, "COMPLETED")).status).toBe(400);
+    // …completion comes by ticking the sub-checklist instead (auto-100%).
+    const tick = await checkItemPatch(
+      req(`/api/mobile/v1/activities/${acts[0].id}/check-items/${checkItemId}`, {
+        method: "PATCH",
+        token: engineerToken,
+        body: { isChecked: true },
+      }),
+      p({ activityId: acts[0].id, checkItemId })
+    );
+    expect(tick.status).toBe(200);
+    expect((await tick.json()).activity.status).toBe("COMPLETED");
     const row = await prisma.progressRoomActivity.findUniqueOrThrow({ where: { id: acts[0].id } });
     expect(row.lastFieldUpdatedById).toBe(engineer.id);
     expect(row.lastFieldUpdatedAt).not.toBeNull();
@@ -434,11 +447,11 @@ RUN("Phase 2 — client view-only, next-day lock, bill check", () => {
     expect(rows.find((r) => r.itemName === "Flooring")?.quantity).toBeNull();
   });
 
-  it("exports a 3-sheet workbook and a BOM CSV", async () => {
+  it("exports a 4-sheet workbook and a BOM CSV", async () => {
     const xlsx = await exportQuantityRollup({ scope: { siteId: site.id }, format: "xlsx" });
     expect(xlsx.success).toBe(true);
     const wb = XLSX.read(Buffer.from(xlsx.data!.content, "base64"), { type: "buffer" });
-    expect(wb.SheetNames).toEqual(["Summary_By_Item", "Wing_Floor_Rollup", "Detailed_Room_Ledger"]);
+    expect(wb.SheetNames).toEqual(["Summary_By_Item", "Wing_Floor_Rollup", "Detailed_Room_Ledger", "Sheet3_Item_Matrix"]);
     const summary = XLSX.utils.sheet_to_json<unknown[]>(wb.Sheets.Summary_By_Item, { header: 1 });
     const plaster = summary.find((r) => r[0] === "Plaster" && r[1] === "SQM")!;
     expect(plaster[2]).toBe(160.75); // planned

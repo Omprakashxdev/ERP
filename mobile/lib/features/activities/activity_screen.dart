@@ -48,6 +48,13 @@ class _ActivityDetailScreenState extends ConsumerState<ActivityDetailScreen> {
   late int _revision = widget.args.activity.revision;
   late ActivityStatus _selected = _current;
   late List<CheckItem> _checkItems = List.of(widget.args.activity.checkItems);
+  // Locally-confirmed schedule stamps — mirror the server's auto-stamps
+  // until a room-detail refresh confirms them.
+  late DateTime? _localStart = widget.args.activity.startDate;
+  late DateTime? _localEnd = widget.args.activity.endDate;
+  // Set when this screen watched the last checkpoint flip the item to
+  // COMPLETED — drives the green "100% Completed" banner + photo CTA.
+  bool _autoCompleted = false;
   final Set<String> _toggling = {};
   final _note = TextEditingController();
   String? _eventId;
@@ -106,11 +113,46 @@ class _ActivityDetailScreenState extends ConsumerState<ActivityDetailScreen> {
     return true;
   }
 
+  /// Local mirror of the server sub-checklist state machine — flips the
+  /// parent status + dates and recolours badges exactly as the backend
+  /// will on replay, so queued ticks behave identically offline.
+  void _applyLocalCheckTransition(ActivityStatus previousStatus) {
+    final checked = _checkItems.where((c) => c.isChecked).length;
+    final transition = evaluateSubchecklistTransition(
+        _current, checked, _checkItems.length);
+    if (transition == SubchecklistTransition.none) return;
+    final now = DateTime.now();
+    setState(() {
+      _current = transition == SubchecklistTransition.autoComplete
+          ? ActivityStatus.completed
+          : ActivityStatus.inProgress;
+      _selected = _current;
+      if (transition == SubchecklistTransition.autoComplete) {
+        _autoCompleted = true;
+        _localStart ??= now;
+        _localEnd = now;
+      } else if (transition == SubchecklistTransition.autoRevert) {
+        _localEnd = null;
+      } else {
+        _localStart ??= now;
+      }
+    });
+    patchProgressCaches(
+      ref.read,
+      roomId: widget.args.roomId,
+      activityId: widget.args.activity.id,
+      previous: previousStatus,
+      next: _current,
+      context_: widget.args.context_,
+    );
+  }
+
   /// Toggle one QA checkpoint — optimistic locally, confirmed online or
   /// queued through the durable offline chain on a dead link.
   Future<void> _toggleCheck(CheckItem ci, bool value) async {
     if (_toggling.contains(ci.id)) return;
     final before = _checkItems;
+    final previousStatus = _current;
     setState(() {
       _toggling.add(ci.id);
       _checkItems = [
@@ -122,7 +164,7 @@ class _ActivityDetailScreenState extends ConsumerState<ActivityDetailScreen> {
       ];
     });
     try {
-      await ref.read(activityUpdaterProvider).updateCheckItem(
+      final res = await ref.read(activityUpdaterProvider).updateCheckItem(
             activityId: widget.args.activity.id,
             checkItemId: ci.id,
             isChecked: value,
@@ -135,6 +177,30 @@ class _ActivityDetailScreenState extends ConsumerState<ActivityDetailScreen> {
         isChecked: value,
       );
       if (!mounted) return;
+      final act = res.activity;
+      if (act != null && act.status != previousStatus) {
+        // Server auto-transitioned the parent — recolour badges and
+        // adopt confirmed status/dates/revision.
+        await patchProgressCaches(
+          ref.read,
+          roomId: widget.args.roomId,
+          activityId: widget.args.activity.id,
+          previous: previousStatus,
+          next: act.status,
+          context_: widget.args.context_,
+        );
+        if (!mounted) return;
+        setState(() {
+          _current = act.status;
+          _selected = act.status;
+          _revision = act.revision;
+          if (act.startDate != null) _localStart = act.startDate;
+          _localEnd = act.endDate;
+          if (act.autoCompleted) _autoCompleted = true;
+        });
+      } else {
+        _applyLocalCheckTransition(previousStatus);
+      }
       ref.invalidate(roomDetailProvider(widget.args.roomId));
     } on ApiException catch (e) {
       if (!mounted) return;
@@ -154,6 +220,7 @@ class _ActivityDetailScreenState extends ConsumerState<ActivityDetailScreen> {
           isChecked: value,
         );
         if (!mounted) return;
+        _applyLocalCheckTransition(previousStatus);
         ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
           content:
               Text('Saved on device — will sync when you are back online.'),
@@ -197,6 +264,8 @@ class _ActivityDetailScreenState extends ConsumerState<ActivityDetailScreen> {
         _selected = res.status;
         _eventId = null;
         _note.clear();
+        if (res.startDate != null) _localStart = res.startDate;
+        _localEnd = res.endDate;
       });
       // Recolour map zones instantly: room gets the server's
       // authoritative rollup; ancestors get the same ±1 delta —
@@ -399,15 +468,15 @@ class _ActivityDetailScreenState extends ConsumerState<ActivityDetailScreen> {
                                 color: AppColors.ink)),
                       ),
                     ),
-                  if (a.startDate != null || a.endDate != null)
+                  if (_localStart != null || _localEnd != null)
                     Padding(
                       padding: const EdgeInsets.only(top: 6),
                       child: Text(
                         [
-                          if (a.startDate != null)
-                            'Started ${_day(a.startDate!)}',
-                          if (a.endDate != null)
-                            'Completed ${_day(a.endDate!)}',
+                          if (_localStart != null)
+                            'Started ${_day(_localStart!)}',
+                          if (_localEnd != null)
+                            'Completed ${_day(_localEnd!)}',
                         ].join('  ·  '),
                         style: const TextStyle(
                             fontSize: 12, color: AppColors.muted),
@@ -443,6 +512,17 @@ class _ActivityDetailScreenState extends ConsumerState<ActivityDetailScreen> {
               Padding(
                 padding: const EdgeInsets.only(top: 12),
                 child: _FailedOpCard(op: o),
+              ),
+            if (_autoCompleted || _current == ActivityStatus.completed)
+              Padding(
+                padding: const EdgeInsets.only(top: 16),
+                child: _CompletedBanner(
+                  name: a.name,
+                  endDate: _localEnd,
+                  showPhotoCta: _autoCompleted,
+                  onAddPhoto: () => openPhotoUpload(
+                      context, ref, PhotoTarget.activity, a.id),
+                ),
               ),
             if (_checkItems.isNotEmpty) ...[
               const SizedBox(height: 20),
@@ -759,9 +839,75 @@ String _day(DateTime t) {
   return '${l.day} ${months[l.month - 1]}';
 }
 
+/// Green 100%-completion banner — shown when the last sub-check flips
+/// the item to COMPLETED (auto or manual), with the geo-photo CTA the
+/// FLOW.xlsx flow expects right after finishing an item.
+class _CompletedBanner extends StatelessWidget {
+  const _CompletedBanner({
+    required this.name,
+    required this.endDate,
+    required this.showPhotoCta,
+    required this.onAddPhoto,
+  });
+
+  final String name;
+  final DateTime? endDate;
+  final bool showPhotoCta;
+  final VoidCallback onAddPhoto;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: AppColors.greenBg,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: AppColors.green.withValues(alpha: 0.4)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(children: [
+            const Icon(Icons.check_circle, size: 30, color: AppColors.green),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Text(
+                '✓ $name 100% Completed'
+                '${endDate != null ? ' · End Date: ${_day(endDate!)}' : ''}',
+                style: const TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w800,
+                    color: AppColors.green),
+              ),
+            ),
+          ]),
+          if (showPhotoCta) ...[
+            const SizedBox(height: 12),
+            SizedBox(
+              height: 52,
+              child: FilledButton.icon(
+                onPressed: onAddPhoto,
+                icon: const Icon(Icons.add_a_photo_outlined, size: 20),
+                label: const Text('+ Add Geo-Tagged Photo',
+                    style: TextStyle(
+                        fontSize: 15, fontWeight: FontWeight.w800)),
+                style: FilledButton.styleFrom(
+                  backgroundColor: AppColors.green,
+                  shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12)),
+                ),
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
 /// Item-level QA sub-checklist (FLOW.xlsx rule):
 /// - NOT_STARTED → subtle read-only hint to start the item first.
-/// - IN_PROGRESS / ON_HOLD → big 48dp checkboxes for canUpdate users;
+/// - IN_PROGRESS / ON_HOLD → big 56dp checkboxes for canUpdate users;
 ///   queued/offline toggles show a small "queued" note.
 /// - COMPLETED → clean read-only summary.
 class _CheckItemSection extends StatelessWidget {
@@ -784,6 +930,8 @@ class _CheckItemSection extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final done = items.where((c) => c.isChecked).length;
+    final pct =
+        items.isEmpty ? 0 : (done / items.length * 100).round();
     final interactive = canUpdate && status != ActivityStatus.notStarted;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -793,6 +941,23 @@ class _CheckItemSection extends StatelessWidget {
                 fontSize: 15,
                 fontWeight: FontWeight.w800,
                 color: AppColors.ink)),
+        const SizedBox(height: 6),
+        ClipRRect(
+          borderRadius: BorderRadius.circular(6),
+          child: LinearProgressIndicator(
+            value: items.isEmpty ? 0 : done / items.length,
+            minHeight: 8,
+            backgroundColor: AppColors.hairline,
+            valueColor:
+                const AlwaysStoppedAnimation<Color>(AppColors.green),
+          ),
+        ),
+        const SizedBox(height: 4),
+        Text('$done of ${items.length} steps done · $pct%',
+            style: const TextStyle(
+                fontSize: 12.5,
+                fontWeight: FontWeight.w700,
+                color: AppColors.muted)),
         const SizedBox(height: 8),
         if (status == ActivityStatus.notStarted)
           Padding(
@@ -849,14 +1014,14 @@ class _CheckItemRow extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.center,
           children: [
             SizedBox(
-              width: 48,
-              height: 48,
+              width: 56,
+              height: 56,
               child: Center(
                 child: Icon(
                   item.isChecked
                       ? Icons.check_box
                       : Icons.check_box_outline_blank,
-                  size: 30,
+                  size: 32,
                   color: item.isChecked ? AppColors.green : AppColors.faint,
                 ),
               ),
@@ -868,7 +1033,7 @@ class _CheckItemRow extends StatelessWidget {
                 children: [
                   Text(item.title,
                       style: TextStyle(
-                          fontSize: 14.5,
+                          fontSize: 16,
                           fontWeight: FontWeight.w600,
                           color:
                               item.isChecked ? AppColors.muted : AppColors.ink,

@@ -115,6 +115,15 @@ export const progressCheckItemUpdateSchema = z.object({
   remarks: cleanedString(300).optional().nullable(),
 });
 
+/** Site-style tick/untick of a QA checkpoint — same contract as the
+ * mobile PATCH (parent auto-start / auto-complete / auto-revert). */
+export const progressCheckItemToggleSchema = z.object({
+  activityId: cuid,
+  checkItemId: cuid,
+  isChecked: z.boolean(),
+  remarks: cleanedString(300).optional().nullable(),
+});
+
 /* ─────────────────── Copy checklist to sibling rooms ─────────────── */
 
 export const progressCopyChecklistSchema = z.object({
@@ -171,6 +180,9 @@ export type ProgressCheckItemCreateInput = z.input<
 >;
 export type ProgressCheckItemUpdateInput = z.input<
   typeof progressCheckItemUpdateSchema
+>;
+export type ProgressCheckItemToggleInput = z.input<
+  typeof progressCheckItemToggleSchema
 >;
 export type ProgressCopyChecklistInput = z.input<
   typeof progressCopyChecklistSchema

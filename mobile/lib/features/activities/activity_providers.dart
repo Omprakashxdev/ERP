@@ -58,6 +58,51 @@ class StatusUpdateResult {
       );
 }
 
+/// Parent activity state returned with a check-item PATCH — the server
+/// may have auto-started / auto-completed / auto-reopened the item.
+class CheckItemActivityResult {
+  const CheckItemActivityResult({
+    required this.status,
+    required this.revision,
+    required this.checkedCount,
+    required this.totalCheckItems,
+    required this.autoCompleted,
+    this.startDate,
+    this.endDate,
+    this.isLockedForUser = false,
+    this.editableUntil,
+  });
+
+  final ActivityStatus status;
+  final int revision;
+  final int checkedCount;
+  final int totalCheckItems;
+  final bool autoCompleted;
+  final DateTime? startDate;
+  final DateTime? endDate;
+  final bool isLockedForUser;
+  final DateTime? editableUntil;
+
+  factory CheckItemActivityResult.fromJson(Map<String, dynamic> j) =>
+      CheckItemActivityResult(
+        status: activityStatusFrom(j['status'] as String?),
+        revision: (j['revision'] as num?)?.toInt() ?? 0,
+        checkedCount: (j['checkedCount'] as num?)?.toInt() ?? 0,
+        totalCheckItems: (j['totalCheckItems'] as num?)?.toInt() ?? 0,
+        autoCompleted: j['autoCompleted'] as bool? ?? false,
+        startDate: j['startDate'] == null
+            ? null
+            : DateTime.tryParse(j['startDate'] as String),
+        endDate: j['endDate'] == null
+            ? null
+            : DateTime.tryParse(j['endDate'] as String),
+        isLockedForUser: j['isLockedForUser'] as bool? ?? false,
+        editableUntil: j['editableUntil'] == null
+            ? null
+            : DateTime.tryParse(j['editableUntil'] as String),
+      );
+}
+
 /// Confirmed result of PATCH /activities/:id/check-items/:checkItemId.
 class CheckItemResult {
   const CheckItemResult({
@@ -65,12 +110,17 @@ class CheckItemResult {
     required this.isChecked,
     this.checkedAt,
     this.remarks,
+    this.activity,
   });
 
   final String id;
   final bool isChecked;
   final DateTime? checkedAt;
   final String? remarks;
+
+  /// Updated parent activity — status/startDate/endDate reflect any
+  /// server-side auto transition; null on older payloads.
+  final CheckItemActivityResult? activity;
 
   factory CheckItemResult.fromJson(Map<String, dynamic> j) =>
       CheckItemResult(
@@ -80,6 +130,10 @@ class CheckItemResult {
             ? null
             : DateTime.tryParse(j['checkedAt'] as String),
         remarks: j['remarks'] as String?,
+        activity: j['activity'] is Map<String, dynamic>
+            ? CheckItemActivityResult.fromJson(
+                j['activity'] as Map<String, dynamic>)
+            : null,
       );
 }
 

@@ -9,18 +9,24 @@ import {
   progressRoomActivityPlanUpdateSchema,
   progressCheckItemCreateSchema,
   progressCheckItemUpdateSchema,
+  progressCheckItemToggleSchema,
   progressCopyChecklistSchema,
   ProgressInlineChecklistCreateInput,
   ProgressRoomWorkItemCreateInput,
   ProgressRoomActivityPlanUpdateInput,
   ProgressCheckItemCreateInput,
   ProgressCheckItemUpdateInput,
+  ProgressCheckItemToggleInput,
   ProgressCopyChecklistInput,
 } from "@/lib/schemas/progress-activity";
 import { cuid } from "@/lib/schemas/shared";
 import { defaultCheckTitles } from "@/lib/progress-checkitems";
+import { applyCheckItemToggle } from "@/lib/progress-subchecklist-flow";
+import { webLockActor } from "@/lib/progress-access";
+import { siteIdOf } from "@/lib/mobile/api";
 import {
   withPermission,
+  checkRateLimit,
   audit,
   sanitizeForAudit,
   ActionResult,
@@ -325,6 +331,59 @@ export async function updateActivityCheckItem(
       input: await sanitizeForAudit(parsed as Record<string, unknown>),
     });
     return { id };
+  });
+}
+
+/**
+ * Web twin of the mobile check-item PATCH — same shared state machine:
+ * first tick auto-starts NOT_STARTED work, ticking every checkpoint
+ * auto-completes it, unticking a completed item reopens it. Field-staff
+ * lock rules apply to the signed-in web user exactly as on mobile.
+ */
+export async function toggleActivityCheckItem(
+  input: ProgressCheckItemToggleInput
+): Promise<ActionResult<unknown>> {
+  return withProgressPermission("update", async (user) => {
+    const parsed = progressCheckItemToggleSchema.parse(input);
+    await checkRateLimit(user.id);
+    const siteId = await siteIdOf("activity", parsed.activityId);
+    if (!siteId) throw new Error("Activity not found.");
+    const result = await applyCheckItemToggle(
+      user.id,
+      parsed,
+      await webLockActor(user, siteId)
+    );
+    await audit(
+      user.id,
+      "check-item-toggle",
+      "ProgressActivityCheckItem",
+      result.item.id,
+      {
+        activityId: parsed.activityId,
+        isChecked: parsed.isChecked,
+        transition: result.activity.transition,
+      }
+    );
+    revalidatePath(`${BASE}/rooms`);
+    return {
+      item: {
+        id: result.item.id,
+        isChecked: result.item.isChecked,
+        checkedAt: result.item.checkedAt?.toISOString() ?? null,
+      },
+      activity: {
+        id: result.activity.id,
+        status: result.activity.status,
+        startDate: result.activity.startDate?.toISOString() ?? null,
+        endDate: result.activity.endDate?.toISOString() ?? null,
+        checkedCount: result.activity.checkedCount,
+        totalCheckItems: result.activity.totalCheckItems,
+        autoCompleted: result.activity.autoCompleted,
+        transition: result.activity.transition,
+        isLockedForUser: result.activity.isLockedForUser,
+        editableUntil: result.activity.editableUntil,
+      },
+    };
   });
 }
 

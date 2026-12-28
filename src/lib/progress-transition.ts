@@ -35,7 +35,8 @@ export type TransitionErrorCode =
   | "STALE"
   | "EVENT_CONFLICT"
   | "VIEW_ONLY"
-  | "EDIT_WINDOW_EXPIRED";
+  | "EDIT_WINDOW_EXPIRED"
+  | "SUBCHECK_INCOMPLETE";
 
 export class ProgressTransitionError extends Error {
   constructor(
@@ -61,7 +62,7 @@ export interface TransitionOutcome {
 
 export type ParsedTransition = z.infer<typeof progressActivityTransitionSchema>;
 
-const chainSelect = {
+export const chainSelect = {
   id: true,
   status: true,
   revision: true,
@@ -237,6 +238,27 @@ export async function applyActivityStatusTransition(
           currentStatus: activity.status,
         }
       );
+    }
+
+    // Site Engineers cannot bypass a sub-checklist: with QA points on the
+    // item, 100% is reached by ticking them all (which auto-completes the
+    // activity), never by a direct COMPLETED write. PMs/Admins keep the
+    // manual override.
+    if (
+      parsed.status === ProgressActivityStatus.COMPLETED &&
+      actor &&
+      actorKind(actor) === "SITE_ENGINEER"
+    ) {
+      const pendingChecks = await tx.progressActivityCheckItem.count({
+        where: { activityId: activity.id, isChecked: false },
+      });
+      if (pendingChecks > 0) {
+        throw new ProgressTransitionError(
+          "SUBCHECK_INCOMPLETE",
+          `Complete all ${pendingChecks} sub-checklist item${pendingChecks === 1 ? "" : "s"} to mark this work 100% completed.`,
+          { pendingChecks }
+        );
+      }
     }
 
     // Atomic conditional write — fails if revision moved between the read

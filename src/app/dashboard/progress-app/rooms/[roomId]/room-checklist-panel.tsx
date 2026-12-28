@@ -27,7 +27,9 @@ import {
   updateRoomActivityPlan,
   addActivityCheckItem,
   removeActivityCheckItem,
+  toggleActivityCheckItem,
 } from "@/lib/actions/progress-room-work";
+import { transitionRoomActivityStatus } from "@/lib/actions/progress-activity";
 import { CopyChecklistDialog } from "./copy-checklist-dialog";
 import { toast } from "sonner";
 import { CheckSquare, Square, ChevronDown, ChevronRight, ClipboardList, Copy, ListChecks, Loader2, Pencil, Plus, X, Lock } from "lucide-react";
@@ -63,6 +65,8 @@ export interface ActivityData {
   descriptionSnapshot: string | null;
   displayOrder: number;
   status: ProgressActivityStatus;
+  /** Optimistic concurrency token for status transitions. */
+  revision: number;
   quantity: string | null;
   unit: string | null;
   startDate: string | null;
@@ -111,7 +115,44 @@ function QaPanel({
 }) {
   const [newTitle, setNewTitle] = useState("");
   const [pending, startTransition] = useTransition();
+  const [toggling, setToggling] = useState<Set<string>>(new Set());
   const checked = activity.checkItems.filter((c) => c.isChecked).length;
+  const canToggle = canManage && !activity.isLockedForUser;
+
+  function toggle(ci: CheckItemData) {
+    if (toggling.has(ci.id)) return;
+    setToggling((prev) => new Set(prev).add(ci.id));
+    startTransition(async () => {
+      const res = await toggleActivityCheckItem({
+        activityId: activity.id,
+        checkItemId: ci.id,
+        isChecked: !ci.isChecked,
+      });
+      setToggling((prev) => {
+        const next = new Set(prev);
+        next.delete(ci.id);
+        return next;
+      });
+      if (!res.success) {
+        toast.error(res.error ?? "Could not update checkpoint.");
+        return;
+      }
+      const act = (res.data as { activity?: { autoCompleted?: boolean; transition?: string; checkedCount?: number; totalCheckItems?: number } })
+        ?.activity;
+      if (act?.autoCompleted) {
+        toast.success(
+          `${activity.activityNameSnapshot} marked 100% Completed — all ${act.totalCheckItems} sub-checks done`
+        );
+      } else if (act?.transition === "AUTO_START") {
+        toast.success(`${activity.activityNameSnapshot} is now Ongoing`);
+      } else if (act?.transition === "AUTO_REVERT") {
+        toast.success(
+          `${activity.activityNameSnapshot} reopened — ${act.checkedCount}/${act.totalCheckItems} sub-checks ticked`
+        );
+      }
+      onChanged();
+    });
+  }
 
   function addPoint() {
     const title = newTitle.trim();
@@ -144,7 +185,21 @@ function QaPanel({
       <ul className="space-y-1.5">
         {activity.checkItems.map((ci) => (
           <li key={ci.id} className="flex items-center gap-2.5 text-sm">
-            {ci.isChecked ? (
+            {canToggle ? (
+              <button
+                type="button"
+                onClick={() => toggle(ci)}
+                disabled={pending}
+                className="-m-1 shrink-0 rounded p-1 hover:bg-zinc-100 disabled:opacity-50"
+                aria-label={`${ci.isChecked ? "Untick" : "Tick"} ${ci.title}`}
+              >
+                {ci.isChecked ? (
+                  <CheckSquare className="h-5 w-5 text-green-600" />
+                ) : (
+                  <Square className="h-5 w-5 text-zinc-400" />
+                )}
+              </button>
+            ) : ci.isChecked ? (
               <CheckSquare className="h-5 w-5 shrink-0 text-green-600" />
             ) : (
               <Square className="h-5 w-5 shrink-0 text-zinc-300" />
@@ -472,7 +527,38 @@ export function RoomChecklistPanel({
   const [editTarget, setEditTarget] = useState<ActivityData | null>(null);
   const [addOpen, setAddOpen] = useState(false);
   const [copyOpen, setCopyOpen] = useState(false);
+  const [statusBusy, setStatusBusy] = useState<string | null>(null);
+  const [, startTransition] = useTransition();
   const refresh = () => router.refresh();
+
+  function changeStatus(a: ActivityData, status: ProgressActivityStatus) {
+    if (status === a.status || statusBusy === a.id) return;
+    setStatusBusy(a.id);
+    startTransition(async () => {
+      const res = await transitionRoomActivityStatus({
+        roomActivityId: a.id,
+        status,
+        expectedRevision: a.revision,
+        eventId: `web-${crypto.randomUUID()}`,
+      });
+      setStatusBusy(null);
+      if (!res.success) {
+        toast.error(res.error ?? "Could not update status.");
+        return;
+      }
+      // Ongoing → the sub-checklist is where the work happens next —
+      // open it under the row without another click.
+      if (status === "IN_PROGRESS" && a.checkItems.length > 0) {
+        setExpanded((prev) => new Set(prev).add(a.id));
+      }
+      if (status === "COMPLETED") {
+        toast.success(`${a.activityNameSnapshot} marked Completed.`);
+      } else {
+        toast.success(`${a.activityNameSnapshot} → ${ACTIVITY_STATUS_LABELS[status]}`);
+      }
+      refresh();
+    });
+  }
 
   function toggle(id: string) {
     setExpanded((prev) => {
@@ -502,6 +588,11 @@ export function RoomChecklistPanel({
         {activities.map((a) => {
           const isOpen = expanded.has(a.id);
           const checked = a.checkItems.filter((c) => c.isChecked).length;
+          const pct =
+            a.checkItems.length > 0
+              ? Math.round((checked / a.checkItems.length) * 100)
+              : null;
+          const canEditStatus = canManage && !a.isLockedForUser;
           return (
             <li key={a.id} className="bg-white">
               <div className="flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-3">
@@ -543,6 +634,71 @@ export function RoomChecklistPanel({
                 >
                   {ACTIVITY_STATUS_LABELS[a.status]}
                 </Badge>
+                {canEditStatus && (
+                  <span className="flex items-center gap-1">
+                    {statusBusy === a.id && (
+                      <Loader2 className="h-4 w-4 animate-spin text-zinc-400" />
+                    )}
+                    {a.status !== "IN_PROGRESS" && (
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        className="h-9 border-amber-600 px-2.5 text-[13px] font-semibold text-amber-700 hover:bg-amber-50"
+                        disabled={statusBusy !== null}
+                        onClick={() =>
+                          changeStatus(a, "IN_PROGRESS")
+                        }
+                      >
+                        Ongoing
+                      </Button>
+                    )}
+                    {a.status !== "ON_HOLD" &&
+                      a.status !== "NOT_STARTED" && (
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          className="h-9 border-red-600 px-2.5 text-[13px] font-semibold text-red-700 hover:bg-red-50"
+                          disabled={statusBusy !== null}
+                          onClick={() =>
+                            changeStatus(a, "ON_HOLD")
+                          }
+                        >
+                          On hold
+                        </Button>
+                      )}
+                    {a.status !== "COMPLETED" && (
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        className="h-9 border-green-600 px-2.5 text-[13px] font-semibold text-green-700 hover:bg-green-50"
+                        disabled={statusBusy !== null}
+                        onClick={() =>
+                          changeStatus(a, "COMPLETED")
+                        }
+                      >
+                        Completed
+                      </Button>
+                    )}
+                    {(a.status === "COMPLETED" ||
+                      a.status === "ON_HOLD") && (
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        className="h-9 px-2.5 text-[13px] text-zinc-500"
+                        disabled={statusBusy !== null}
+                        onClick={() =>
+                          changeStatus(a, "NOT_STARTED")
+                        }
+                      >
+                        No work
+                      </Button>
+                    )}
+                  </span>
+                )}
                 {canManage && (
                   <Button
                     variant="ghost"
@@ -565,7 +721,8 @@ export function RoomChecklistPanel({
                     <ChevronRight className="h-4 w-4" />
                   )}
                   <ListChecks className="h-3.5 w-3.5" />
-                  {checked}/{a.checkItems.length}
+                  {checked}/{a.checkItems.length} checks
+                  {pct !== null && ` · ${pct}%`}
                 </button>
               </div>
               {isOpen && (

@@ -35,6 +35,9 @@ export interface QtyLedgerRow {
   endDate: Date | null;
   checksDone: number;
   checksTotal: number;
+  /** Geo-tagged photo evidence count for this room (room + activity
+   *  targets, non-deleted) — repeated on every row of the room. */
+  photoCount: number;
 }
 
 export interface QtyFilters {
@@ -273,6 +276,91 @@ export function ledgerRecord(r: QtyLedgerRow): Record<string, string | number | 
     "Qty Unit": r.unit ?? "",
     "QA Checks": r.checksTotal > 0 ? `${r.checksDone}/${r.checksTotal}` : "",
   };
+}
+
+/* ─────────────── Sheet3_Item_Matrix (FLOW.xlsx Sheet 3) ─────────────── */
+
+/** Per-item column block in the matrix sheet. */
+export const MATRIX_ITEM_COLUMNS = [
+  "Start Date",
+  "Status",
+  "End Date",
+  "Quantity",
+  "Unit",
+] as const;
+
+export interface ItemMatrixCell {
+  startDate: string;
+  status: string;
+  endDate: string;
+  quantity: number | null;
+  unit: string;
+}
+
+export interface ItemMatrix {
+  /** Distinct work items, in first-occurrence (ledger) order. */
+  items: { key: string; itemName: string }[];
+  /** One row per room — fixed identity cols + a cell per item + photos. */
+  rows: {
+    roomId: string;
+    identity: (string | number | null)[];
+    cells: (ItemMatrixCell | null)[];
+    photoCount: number;
+  }[];
+}
+
+/**
+ * FLOW.xlsx Sheet 3 layout: one row per room, and for every distinct
+ * work item a Start/Status/End/Qty/Unit column group (a cell is blank
+ * when the room has no such item), ending with the room's geo photo
+ * count. The date-range filter does not apply — the matrix is a state
+ * snapshot for the work-vs-bill check; only the item filter narrows it.
+ */
+export function itemMatrix(rows: QtyLedgerRow[], f: QtyFilters = {}): ItemMatrix {
+  const filtered = filterRows(rows, f);
+  const items: ItemMatrix["items"] = [];
+  const seen = new Map<string, number>();
+  for (const r of filtered) {
+    const key = itemKey(r.itemName, r.unit);
+    if (!seen.has(key)) {
+      seen.set(key, items.length);
+      items.push({ key, itemName: r.itemName.trim().replace(/\s+/g, " ") });
+    }
+  }
+  const rooms = new Map<string, ItemMatrix["rows"][number]>();
+  const order: string[] = [];
+  for (const r of filtered) {
+    let room = rooms.get(r.roomId);
+    if (!room) {
+      room = {
+        roomId: r.roomId,
+        identity: [
+          r.clientName ?? "",
+          r.siteName,
+          r.workType,
+          r.serviceType,
+          r.wingName,
+          r.floorName,
+          r.flatName,
+          r.roomName,
+        ],
+        cells: items.map(() => null),
+        photoCount: r.photoCount,
+      };
+      rooms.set(r.roomId, room);
+      order.push(r.roomId);
+    }
+    const col = seen.get(itemKey(r.itemName, r.unit))!;
+    room.cells[col] = {
+      startDate: r.startDate ? istDay(r.startDate) : "",
+      status: STATUS_LABELS[r.status],
+      endDate: r.endDate ? istDay(r.endDate) : "",
+      quantity: r.quantity,
+      unit: r.unit ?? "",
+    };
+    if (r.photoCount > room.photoCount) room.photoCount = r.photoCount;
+  }
+  return { items, rows: order.map((id) => rooms.get(id)!) };
 }
 
 const FORMULA_PREFIX = /^[=+\-@\t\r]/;

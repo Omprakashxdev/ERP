@@ -125,6 +125,9 @@ export default async function RoomDetailPage({ params }: RoomDetailPageProps) {
         displayOrder: number;
         status: ProgressActivityStatus;
         revision: number;
+        isLockedForUser?: boolean;
+        editableUntil?: string | null;
+        lockReason?: string | null;
         quantity: { toString(): string } | null;
         unit: string | null;
         startDate: string | Date | null;
@@ -328,6 +331,10 @@ export default async function RoomDetailPage({ params }: RoomDetailPageProps) {
                   descriptionSnapshot: a.descriptionSnapshot,
                   displayOrder: a.displayOrder,
                   status: a.status,
+                  revision: a.revision,
+                  isLockedForUser: a.isLockedForUser,
+                  editableUntil: a.editableUntil,
+                  lockReason: a.lockReason,
                   quantity: a.quantity?.toString() ?? null,
                   unit: a.unit,
                   startDate: a.startDate

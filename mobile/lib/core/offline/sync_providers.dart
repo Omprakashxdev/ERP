@@ -119,17 +119,19 @@ se.StatusSubmitter _buildSubmitter(Ref ref) {
   return (op) async {
     if (op.opType == OpType.checkItem) {
       // Checkpoint toggles are idempotent sets — no revision token.
-      await updater.updateCheckItem(
+      final res = await updater.updateCheckItem(
         activityId: op.activityId,
         checkItemId: op.checkItemId!,
         isChecked: op.isChecked ?? false,
         remarks: op.remarks,
       );
-      // revision -1 keeps follower-rebase a no-op; status is not
-      // affected by checkpoint toggles.
-      return const se.StatusUpdateResult(
-        status: ActivityStatus.unknown,
-        revision: -1,
+      // The server may have auto-transitioned the parent (auto-start /
+      // auto-complete / auto-revert) — report its real status + revision
+      // so queued status followers rebase onto confirmed state.
+      final act = res.activity;
+      return se.StatusUpdateResult(
+        status: act?.status ?? ActivityStatus.unknown,
+        revision: act?.revision ?? -1,
         alreadyApplied: false,
       );
     }

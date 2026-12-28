@@ -9,6 +9,7 @@ import '../../core/offline/sync_providers.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/widgets/app_widgets.dart';
 import '../hierarchy/hierarchy_providers.dart';
+import '../photos/photo_widgets.dart';
 import '../reports/reports_screen.dart' show summaryProvider;
 import '../sites/site_providers.dart';
 import 'activity_providers.dart';
@@ -19,6 +20,11 @@ import 'progress_cache_patch.dart';
 /// PATCH + `revision` + offline-queue + `patchProgressCaches` contract
 /// as [ActivityDetailScreen], so the flat split-view sheet can update a
 /// room's zone colour instantly without leaving the plan.
+///
+/// Items WITH a sub-checklist get the guided flow instead: tapping
+/// "Start Work (Ongoing)" keeps the sheet open and walks the engineer
+/// through the item's checkpoints; ticking the last one flips to a
+/// green "100% Completed" banner with a photo-evidence CTA.
 ///
 /// Returns `true` when the sheet closed after a save (online or queued).
 Future<bool> showStatusUpdateSheet(
@@ -41,6 +47,8 @@ Future<bool> showStatusUpdateSheet(
   return saved == true;
 }
 
+enum _SheetPhase { pick, checklist, done }
+
 class StatusUpdateSheet extends ConsumerStatefulWidget {
   const StatusUpdateSheet({
     super.key,
@@ -61,10 +69,29 @@ class _StatusUpdateSheetState extends ConsumerState<StatusUpdateSheet> {
   late ActivityStatus _current = widget.activity.status;
   late int _revision = widget.activity.revision;
   late ActivityStatus _selected = _current;
+  late List<CheckItem> _checkItems = List.of(widget.activity.checkItems);
+  late _SheetPhase _phase = _initialPhase();
+  late DateTime? _startDate = widget.activity.startDate;
+  late DateTime? _endDate = widget.activity.endDate;
+  final Set<String> _toggling = {};
   final _note = TextEditingController();
   String? _eventId;
   bool _saving = false;
   String? _conflict;
+
+  bool get _hasChecklist => widget.activity.checkItems.isNotEmpty;
+
+  _SheetPhase _initialPhase() {
+    if (!_hasChecklist) return _SheetPhase.pick;
+    if (_current == ActivityStatus.completed) return _SheetPhase.done;
+    if (_current == ActivityStatus.inProgress ||
+        _current == ActivityStatus.onHold) {
+      return _SheetPhase.checklist;
+    }
+    return _SheetPhase.pick;
+  }
+
+  int get _checkedCount => _checkItems.where((c) => c.isChecked).length;
 
   @override
   void dispose() {
@@ -97,6 +124,134 @@ class _StatusUpdateSheetState extends ConsumerState<StatusUpdateSheet> {
   void _done() {
     _refreshRelated();
     if (mounted) Navigator.of(context).pop(true);
+  }
+
+  /// Local mirror of the server auto-transition — decides the parent's
+  /// next status after a checkpoint toggle and applies it to sheet state
+  /// so the UI flips instantly, online or queued.
+  void _applyLocalTransition(ActivityStatus previousStatus) {
+    final transition = evaluateSubchecklistTransition(
+        _current, _checkedCount, _checkItems.length);
+    if (transition == SubchecklistTransition.none) return;
+    final now = DateTime.now();
+    setState(() {
+      if (transition == SubchecklistTransition.autoComplete) {
+        _current = ActivityStatus.completed;
+        _startDate = _startDate ?? now;
+        _endDate = now;
+        _phase = _SheetPhase.done;
+      } else if (transition == SubchecklistTransition.autoRevert) {
+        _current = ActivityStatus.inProgress;
+        _endDate = null;
+      } else {
+        _current = ActivityStatus.inProgress;
+        _startDate = _startDate ?? now;
+        _phase = _SheetPhase.checklist;
+      }
+      _selected = _current;
+    });
+    // Recolour zone badges — same ±1 delta the server will confirm.
+    patchProgressCaches(
+      ref.read,
+      roomId: widget.roomId,
+      activityId: widget.activity.id,
+      previous: previousStatus,
+      next: _current,
+      context_: widget.context_,
+    );
+  }
+
+  /// Toggle one QA checkpoint — optimistic locally, confirmed online or
+  /// queued through the durable offline chain on a dead link. The server
+  /// auto-starts / auto-completes / auto-reverts the parent inside the
+  /// same transaction and returns it in the response.
+  Future<void> _toggleCheck(CheckItem ci, bool value) async {
+    if (_toggling.contains(ci.id)) return;
+    final before = _checkItems;
+    final previousStatus = _current;
+    setState(() {
+      _toggling.add(ci.id);
+      _checkItems = [
+        for (final c in _checkItems)
+          c.id == ci.id
+              ? c.copy(
+                  isChecked: value, checkedAt: value ? DateTime.now() : null)
+              : c,
+      ];
+    });
+    try {
+      final res = await ref.read(activityUpdaterProvider).updateCheckItem(
+            activityId: widget.activity.id,
+            checkItemId: ci.id,
+            isChecked: value,
+          );
+      await patchCheckItemCache(
+        ref.read,
+        roomId: widget.roomId,
+        activityId: widget.activity.id,
+        checkItemId: ci.id,
+        isChecked: value,
+      );
+      if (!mounted) return;
+      final act = res.activity;
+      if (act != null && act.status != previousStatus) {
+        await patchProgressCaches(
+          ref.read,
+          roomId: widget.roomId,
+          activityId: widget.activity.id,
+          previous: previousStatus,
+          next: act.status,
+          context_: widget.context_,
+        );
+        if (!mounted) return;
+        setState(() {
+          _current = act.status;
+          _selected = act.status;
+          _revision = act.revision;
+          _startDate = act.startDate ?? _startDate;
+          _endDate = act.endDate;
+          if (act.autoCompleted) _phase = _SheetPhase.done;
+        });
+      } else {
+        // Same-transition tick — still apply the local mirror in case
+        // the server version raced a cache refresh.
+        _applyLocalTransition(previousStatus);
+      }
+      ref.invalidate(roomDetailProvider(widget.roomId));
+    } on ApiException catch (e) {
+      if (!mounted) return;
+      if (e.code == 'NETWORK') {
+        await ref.read(syncServiceProvider).enqueueCheckItem(
+              activityId: widget.activity.id,
+              checkItemId: ci.id,
+              isChecked: value,
+              roomId: widget.roomId,
+              siteId: widget.context_.siteId,
+            );
+        await patchCheckItemCache(
+          ref.read,
+          roomId: widget.roomId,
+          activityId: widget.activity.id,
+          checkItemId: ci.id,
+          isChecked: value,
+        );
+        if (!mounted) return;
+        _applyLocalTransition(previousStatus);
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+          content:
+              Text('Saved on device — will sync when you are back online.'),
+          behavior: SnackBarBehavior.floating,
+        ));
+      } else {
+        setState(() => _checkItems = before);
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content: Text(e.message),
+          behavior: SnackBarBehavior.floating,
+        ));
+      }
+    } finally {
+      if (mounted) setState(() => _toggling.remove(ci.id));
+    }
   }
 
   Future<void> _save() async {
@@ -135,6 +290,17 @@ class _StatusUpdateSheetState extends ConsumerState<StatusUpdateSheet> {
         _revision = res.revision;
         _selected = res.status;
         _eventId = null;
+        _startDate = res.startDate ?? _startDate;
+        _endDate = res.endDate;
+        // Ongoing + checkpoints → glide into the guided checklist
+        // instead of dropping back to the room list.
+        if (_hasChecklist &&
+            (res.status == ActivityStatus.inProgress ||
+                res.status == ActivityStatus.onHold)) {
+          _phase = _SheetPhase.checklist;
+        } else if (res.status == ActivityStatus.completed) {
+          _phase = _SheetPhase.done;
+        }
       });
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(
         content: Text(res.alreadyApplied
@@ -142,7 +308,7 @@ class _StatusUpdateSheetState extends ConsumerState<StatusUpdateSheet> {
             : 'Progress saved.'),
         behavior: SnackBarBehavior.floating,
       ));
-      _done();
+      if (_phase == _SheetPhase.pick) _done();
     } on ApiException catch (e) {
       if (!mounted) return;
       if (e.code == 'NETWORK') {
@@ -165,13 +331,24 @@ class _StatusUpdateSheetState extends ConsumerState<StatusUpdateSheet> {
           context_: widget.context_,
         );
         if (!mounted) return;
-        setState(() => _eventId = null);
+        setState(() {
+          _eventId = null;
+          final queued = _selected;
+          _current = queued;
+          if (queued == ActivityStatus.inProgress) {
+            _startDate = _startDate ?? DateTime.now();
+            if (_hasChecklist) _phase = _SheetPhase.checklist;
+          } else if (queued == ActivityStatus.completed) {
+            _endDate = DateTime.now();
+            _phase = _SheetPhase.done;
+          }
+        });
         ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
           content: Text(
               'Saved on device — will sync when you are back online.'),
           behavior: SnackBarBehavior.floating,
         ));
-        _done();
+        if (_phase == _SheetPhase.pick) _done();
         return;
       }
       setState(() => _saving = false);
@@ -201,6 +378,13 @@ class _StatusUpdateSheetState extends ConsumerState<StatusUpdateSheet> {
         ));
       }
     }
+  }
+
+  /// Quick-path for the guided flow — "Start Work (Ongoing)" and
+  /// "Put On Hold" set the selection and save in one tap.
+  Future<void> _saveStatus(ActivityStatus s) {
+    _pick(s);
+    return _save();
   }
 
   @override
@@ -237,99 +421,426 @@ class _StatusUpdateSheetState extends ConsumerState<StatusUpdateSheet> {
                 ),
               ),
               const SizedBox(height: 14),
-              Text(widget.activity.name,
+              if (_phase == _SheetPhase.done)
+                _buildDonePhase()
+              else if (_phase == _SheetPhase.checklist)
+                _buildChecklistPhase(pending)
+              else
+                _buildPickPhase(pending, dirty),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  // ── Phase 1: status picker ──────────────────────────────────────────
+
+  Widget _buildPickPhase(List<PendingOp> pending, bool dirty) {
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(widget.activity.name,
+            style: const TextStyle(
+                fontSize: 17,
+                fontWeight: FontWeight.w800,
+                color: AppColors.ink)),
+        const SizedBox(height: 4),
+        Row(children: [
+          const Text('Current: ',
+              style:
+                  TextStyle(fontSize: 13, color: AppColors.muted)),
+          StatusChip.activity(_current),
+        ]),
+        if (pending.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: Wrap(
+              spacing: 8,
+              runSpacing: 6,
+              children: [
+                for (final o in pending) PendingSyncChip(op: o),
+              ],
+            ),
+          ),
+        const SizedBox(height: 16),
+        if (_hasChecklist &&
+            _current == ActivityStatus.notStarted) ...[
+          // Guided entry — one obvious primary action.
+          SizedBox(
+            height: 56,
+            child: FilledButton.icon(
+              onPressed: _saving
+                  ? null
+                  : () => _saveStatus(ActivityStatus.inProgress),
+              icon: _saving
+                  ? const SizedBox(
+                      width: 18,
+                      height: 18,
+                      child: CircularProgressIndicator(
+                          strokeWidth: 2, color: Colors.white))
+                  : const Icon(Icons.play_arrow_rounded, size: 26),
+              label: Text(_saving ? 'Starting…' : 'Start Work (Ongoing)',
                   style: const TextStyle(
-                      fontSize: 17,
-                      fontWeight: FontWeight.w800,
-                      color: AppColors.ink)),
-              const SizedBox(height: 4),
-              Row(children: [
-                const Text('Current: ',
-                    style:
-                        TextStyle(fontSize: 13, color: AppColors.muted)),
-                StatusChip.activity(_current),
-              ]),
-              if (pending.isNotEmpty)
-                Padding(
-                  padding: const EdgeInsets.only(top: 8),
-                  child: Wrap(
-                    spacing: 8,
-                    runSpacing: 6,
-                    children: [
-                      for (final o in pending) PendingSyncChip(op: o),
-                    ],
-                  ),
-                ),
-              const SizedBox(height: 16),
-              for (final s in const [
-                ActivityStatus.notStarted,
-                ActivityStatus.inProgress,
-                ActivityStatus.completed,
-                ActivityStatus.onHold,
-              ])
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 8),
-                  child: _SheetStatusOption(
-                    status: s,
-                    selected: _selected == s,
-                    onTap: _saving ? null : () => _pick(s),
-                  ),
-                ),
-              TextField(
-                controller: _note,
-                enabled: !_saving,
-                maxLines: 2,
-                minLines: 2,
-                maxLength: 500,
-                onChanged: (_) => setState(() {}),
-                decoration: const InputDecoration(
-                  hintText: 'Progress note (optional)',
-                  alignLabelWithHint: true,
-                ),
+                      fontSize: 16, fontWeight: FontWeight.w800)),
+              style: FilledButton.styleFrom(
+                backgroundColor: AppColors.amberText,
+                shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(14)),
               ),
-              if (_conflict != null)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 10),
-                  child: AppCard(
-                    padding: const EdgeInsets.all(12),
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        const Icon(Icons.warning_amber_rounded,
-                            color: AppColors.amberText, size: 20),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: Text(_conflict!,
-                              style: const TextStyle(
-                                  fontSize: 13, color: AppColors.ink)),
-                        ),
-                      ],
-                    ),
+            ),
+          ),
+          const SizedBox(height: 8),
+          SizedBox(
+            height: 48,
+            child: OutlinedButton.icon(
+              onPressed: _saving
+                  ? null
+                  : () => _saveStatus(ActivityStatus.onHold),
+              icon: const Icon(Icons.pause_circle_outline, size: 20),
+              label: const Text('Put On Hold',
+                  style: TextStyle(
+                      fontSize: 15, fontWeight: FontWeight.w700)),
+              style: OutlinedButton.styleFrom(
+                foregroundColor: AppColors.red,
+                side: const BorderSide(color: AppColors.red, width: 1.2),
+                shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(14)),
+              ),
+            ),
+          ),
+        ] else ...[
+          for (final s in const [
+            ActivityStatus.notStarted,
+            ActivityStatus.inProgress,
+            ActivityStatus.completed,
+            ActivityStatus.onHold,
+          ])
+            Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: _SheetStatusOption(
+                status: s,
+                selected: _selected == s,
+                onTap: _saving ? null : () => _pick(s),
+              ),
+            ),
+          TextField(
+            controller: _note,
+            enabled: !_saving,
+            maxLines: 2,
+            minLines: 2,
+            maxLength: 500,
+            onChanged: (_) => setState(() {}),
+            decoration: const InputDecoration(
+              hintText: 'Progress note (optional)',
+              alignLabelWithHint: true,
+            ),
+          ),
+        ],
+        if (_conflict != null)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 10),
+            child: AppCard(
+              padding: const EdgeInsets.all(12),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Icon(Icons.warning_amber_rounded,
+                      color: AppColors.amberText, size: 20),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text(_conflict!,
+                        style: const TextStyle(
+                            fontSize: 13, color: AppColors.ink)),
                   ),
+                ],
+              ),
+            ),
+          ),
+        if (!_hasChecklist ||
+            _current != ActivityStatus.notStarted)
+          SizedBox(
+            height: 54,
+            child: FilledButton.icon(
+              onPressed: dirty && !_saving ? _save : null,
+              icon: _saving
+                  ? const SizedBox(
+                      width: 18,
+                      height: 18,
+                      child: CircularProgressIndicator(
+                          strokeWidth: 2, color: Colors.white))
+                  : const Icon(Icons.check, size: 22),
+              label: Text(_saving ? 'Saving…' : 'Save Progress',
+                  style: const TextStyle(
+                      fontSize: 16, fontWeight: FontWeight.w800)),
+              style: FilledButton.styleFrom(
+                backgroundColor: AppColors.navy,
+                shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(14)),
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+
+  // ── Phase 2: guided sub-checklist ───────────────────────────────────
+
+  Widget _buildChecklistPhase(List<PendingOp> pending) {
+    final done = _checkedCount;
+    final total = _checkItems.length;
+    final pct = total > 0 ? (done / total * 100).round() : 0;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(
+          '${widget.activity.name} · ${activityStatusLabel(_current)}'
+          '${_startDate != null ? ' · Started ${_day(_startDate!)}' : ''}',
+          style: const TextStyle(
+              fontSize: 16,
+              fontWeight: FontWeight.w800,
+              color: AppColors.ink),
+        ),
+        const SizedBox(height: 8),
+        Row(children: [
+          Expanded(
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(6),
+              child: LinearProgressIndicator(
+                value: total > 0 ? done / total : 0,
+                minHeight: 10,
+                backgroundColor: AppColors.hairline,
+                valueColor: const AlwaysStoppedAnimation<Color>(
+                    AppColors.green),
+              ),
+            ),
+          ),
+          const SizedBox(width: 10),
+          Text('$done of $total steps done · $pct%',
+              style: const TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w700,
+                  color: AppColors.muted)),
+        ]),
+        if (widget.activity.quantityLabel != null)
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: Container(
+                padding: const EdgeInsets.symmetric(
+                    horizontal: 10, vertical: 4),
+                decoration: BoxDecoration(
+                  color: AppColors.card,
+                  borderRadius: BorderRadius.circular(8),
+                  border: Border.all(color: AppColors.hairline),
                 ),
-              SizedBox(
-                height: 54,
-                child: FilledButton.icon(
-                  onPressed: dirty && !_saving ? _save : null,
-                  icon: _saving
-                      ? const SizedBox(
-                          width: 18,
-                          height: 18,
-                          child: CircularProgressIndicator(
-                              strokeWidth: 2, color: Colors.white))
-                      : const Icon(Icons.check, size: 22),
-                  label: Text(_saving ? 'Saving…' : 'Save Progress',
+                child: Text('BOQ: ${widget.activity.quantityLabel}',
+                    style: const TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w700,
+                        color: AppColors.ink)),
+              ),
+            ),
+          ),
+        if (pending.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: Wrap(
+              spacing: 8,
+              runSpacing: 6,
+              children: [
+                for (final o in pending) PendingSyncChip(op: o),
+              ],
+            ),
+          ),
+        const SizedBox(height: 14),
+        for (var i = 0; i < _checkItems.length; i++) ...[
+          if (i > 0) const SizedBox(height: 8),
+          _SheetCheckCard(
+            item: _checkItems[i],
+            enabled:
+                !_saving && !_toggling.contains(_checkItems[i].id),
+            onToggle: _toggleCheck,
+          ),
+        ],
+        const SizedBox(height: 16),
+        SizedBox(
+          height: 48,
+          child: OutlinedButton.icon(
+            onPressed: _saving
+                ? null
+                : () => _saveStatus(ActivityStatus.onHold),
+            icon: const Icon(Icons.pause_circle_outline, size: 20),
+            label: const Text('Put On Hold',
+                style: TextStyle(
+                    fontSize: 15, fontWeight: FontWeight.w700)),
+            style: OutlinedButton.styleFrom(
+              foregroundColor: AppColors.red,
+              side: const BorderSide(color: AppColors.red, width: 1.2),
+              shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(14)),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  // ── Phase 3: 100% completed ─────────────────────────────────────────
+
+  Widget _buildDonePhase() {
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Container(
+          padding: const EdgeInsets.all(16),
+          decoration: BoxDecoration(
+            color: AppColors.greenBg,
+            borderRadius: BorderRadius.circular(16),
+            border:
+                Border.all(color: AppColors.green.withValues(alpha: 0.4)),
+          ),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Icon(Icons.check_circle,
+                  size: 30, color: AppColors.green),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      '${widget.activity.name} 100% Completed'
+                      '${_endDate != null ? ' · End Date: ${_day(_endDate!)}' : ''}',
                       style: const TextStyle(
-                          fontSize: 16, fontWeight: FontWeight.w800)),
-                  style: FilledButton.styleFrom(
-                    backgroundColor: AppColors.navy,
-                    shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(14)),
-                  ),
+                          fontSize: 16,
+                          fontWeight: FontWeight.w800,
+                          color: AppColors.green),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      'All ${_checkItems.length} steps done.',
+                      style: const TextStyle(
+                          fontSize: 13, color: AppColors.ink),
+                    ),
+                  ],
                 ),
               ),
             ],
           ),
+        ),
+        const SizedBox(height: 14),
+        SizedBox(
+          height: 56,
+          child: FilledButton.icon(
+            onPressed: () => openPhotoUpload(
+                context, ref, PhotoTarget.activity, widget.activity.id),
+            icon: const Icon(Icons.add_a_photo_outlined, size: 22),
+            label: const Text('+ Add Geo-Tagged Photo',
+                style: TextStyle(
+                    fontSize: 16, fontWeight: FontWeight.w800)),
+            style: FilledButton.styleFrom(
+              backgroundColor: AppColors.green,
+              shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(14)),
+            ),
+          ),
+        ),
+        const SizedBox(height: 8),
+        SizedBox(
+          height: 52,
+          child: OutlinedButton(
+            onPressed: _done,
+            style: OutlinedButton.styleFrom(
+              foregroundColor: AppColors.ink,
+              side: const BorderSide(color: AppColors.hairline, width: 1.4),
+              shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(14)),
+            ),
+            child: const Text('Done',
+                style: TextStyle(
+                    fontSize: 16, fontWeight: FontWeight.w800)),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// 56dp+ tappable checkpoint card — senior-friendly target with a green
+/// tint + timestamp once ticked.
+class _SheetCheckCard extends StatelessWidget {
+  const _SheetCheckCard({
+    required this.item,
+    required this.enabled,
+    required this.onToggle,
+  });
+
+  final CheckItem item;
+  final bool enabled;
+  final Future<void> Function(CheckItem item, bool value) onToggle;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: item.isChecked
+          ? AppColors.greenBg
+          : AppColors.card,
+      borderRadius: BorderRadius.circular(14),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(14),
+        onTap: enabled ? () => onToggle(item, !item.isChecked) : null,
+        child: Container(
+          constraints: const BoxConstraints(minHeight: 56),
+          padding:
+              const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(
+              color: item.isChecked
+                  ? AppColors.green.withValues(alpha: 0.5)
+                  : AppColors.hairline,
+              width: item.isChecked ? 1.4 : 1,
+            ),
+          ),
+          child: Row(children: [
+            Icon(
+              item.isChecked
+                  ? Icons.check_box
+                  : Icons.check_box_outline_blank,
+              size: 32,
+              color:
+                  item.isChecked ? AppColors.green : AppColors.faint,
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(item.title,
+                      style: TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.w600,
+                          color: item.isChecked
+                              ? AppColors.muted
+                              : AppColors.ink)),
+                  if (item.isChecked && item.checkedAt != null)
+                    Text('Ticked ${_day(item.checkedAt!)}',
+                        style: const TextStyle(
+                            fontSize: 12, color: AppColors.faint))
+                  else if ((item.remarks ?? '').isNotEmpty)
+                    Text(item.remarks!,
+                        style: const TextStyle(
+                            fontSize: 12, color: AppColors.muted)),
+                ],
+              ),
+            ),
+          ]),
         ),
       ),
     );
@@ -381,4 +892,23 @@ class _SheetStatusOption extends StatelessWidget {
       ),
     );
   }
+}
+
+String _day(DateTime t) {
+  final l = t.toLocal();
+  const months = [
+    'Jan',
+    'Feb',
+    'Mar',
+    'Apr',
+    'May',
+    'Jun',
+    'Jul',
+    'Aug',
+    'Sep',
+    'Oct',
+    'Nov',
+    'Dec',
+  ];
+  return '${l.day} ${months[l.month - 1]}';
 }

@@ -1524,34 +1524,28 @@ RUN("Brick 4 — mobile backend", () => {
         p({ activityId: activities[2].id, checkItemId: ci.id })
       );
 
-    // NOT_STARTED → 400 with plain-wording message
-    const blocked = await patchCi(fieldToken, true);
-    expect(blocked.status).toBe(400);
-    expect((await json(blocked)).error.code).toBe("NOT_STARTED");
+    // First tick on NOT_STARTED auto-starts the parent (single
+    // checkpoint → that tick also completes it to 100%).
+    const autoStarted = await patchCi(fieldToken, true);
+    expect(autoStarted.status).toBe(200);
+    const asb = await json(autoStarted);
+    expect(asb.isChecked).toBe(true);
+    expect(asb.activity.transition).toBe("AUTO_COMPLETE");
+    expect(asb.activity.status).toBe("COMPLETED");
+    expect(asb.activity.autoCompleted).toBe(true);
+    expect(asb.activity.endDate).not.toBeNull();
+    const autoRow = await prisma.progressRoomActivity.findUniqueOrThrow({
+      where: { id: activities[2].id },
+    });
+    expect(autoRow.status).toBe("COMPLETED");
+    expect(autoRow.startDate).not.toBeNull();
+    expect(autoRow.editWindowAnchorAt).not.toBeNull();
 
     // view-only user → 403; unassigned → 404
     const forbidden = await patchCi(viewerToken, true);
     expect(forbidden.status).toBe(403);
     const missing = await patchCi(unassignedToken, true);
     expect(missing.status).toBe(404);
-
-    // move the item to ONGOING, then toggle succeeds
-    const act = await prisma.progressRoomActivity.findUniqueOrThrow({
-      where: { id: activities[2].id },
-    });
-    const sres = await statusPatch(
-      req(`/api/mobile/v1/activities/${act.id}/status`, {
-        method: "PATCH",
-        token: fieldToken,
-        body: {
-          status: "IN_PROGRESS",
-          expectedRevision: act.revision,
-          eventId: `mob-evt-ci-${Date.now()}`,
-        },
-      }),
-      p({ activityId: act.id })
-    );
-    expect(sres.status).toBe(200);
 
     const ticked = await patchCi(fieldToken, true);
     expect(ticked.status).toBe(200);
@@ -1565,5 +1559,166 @@ RUN("Brick 4 — mobile backend", () => {
     const ub = await json(unticked);
     expect(ub.isChecked).toBe(false);
     expect(ub.checkedAt).toBeNull();
+  });
+
+  it("sub-checklist flow: partial ticks stay IN_PROGRESS, last tick auto-completes, untick auto-reverts", async () => {
+    const target = activities[3].id;
+    await prisma.progressRoomActivity.update({
+      where: { id: target },
+      data: {
+        status: "NOT_STARTED",
+        startDate: null,
+        endDate: null,
+        editWindowAnchorAt: null,
+      },
+    });
+    const cis = await Promise.all(
+      ["Rough-in", "Level check", "Final polish"].map((title, i) =>
+        prisma.progressActivityCheckItem.create({
+          data: { activityId: target, title, sortOrder: i },
+        })
+      )
+    );
+    const tick = (ci: { id: string }, isChecked: boolean) =>
+      checkItemPatch(
+        req(`/api/mobile/v1/activities/${target}/check-items/${ci.id}`, {
+          method: "PATCH",
+          token: fieldToken,
+          body: { isChecked },
+        }),
+        p({ activityId: target, checkItemId: ci.id })
+      );
+
+    // 1/3 → AUTO_START
+    const t1 = await tick(cis[0], true);
+    expect(t1.status).toBe(200);
+    let b = await json(t1);
+    expect(b.activity.transition).toBe("AUTO_START");
+    expect(b.activity.status).toBe("IN_PROGRESS");
+    expect(b.activity.startDate).not.toBeNull();
+    expect(b.activity.endDate).toBeNull();
+    expect(b.activity.checkedCount).toBe(1);
+    expect(b.activity.totalCheckItems).toBe(3);
+
+    // 2/3 → still IN_PROGRESS, no transition
+    const t2 = await tick(cis[1], true);
+    b = await json(t2);
+    expect(b.activity.transition).toBe("NONE");
+    expect(b.activity.status).toBe("IN_PROGRESS");
+    expect(b.activity.checkedCount).toBe(2);
+
+    // Direct manual COMPLETED with pending checks → SITE_ENGINEER blocked
+    const cur = await prisma.progressRoomActivity.findUniqueOrThrow({
+      where: { id: target },
+    });
+    const manualDone = await statusPatch(
+      req(`/api/mobile/v1/activities/${target}/status`, {
+        method: "PATCH",
+        token: fieldToken,
+        body: {
+          status: "COMPLETED",
+          expectedRevision: cur.revision,
+          eventId: `mob-evt-skip-${Date.now()}`,
+        },
+      }),
+      p({ activityId: target })
+    );
+    expect(manualDone.status).toBe(400);
+    expect((await json(manualDone)).error.code).toBe("SUBCHECK_INCOMPLETE");
+
+    // 3/3 → AUTO_COMPLETE: COMPLETED + endDate + anchor + history note
+    const t3 = await tick(cis[2], true);
+    b = await json(t3);
+    expect(b.activity.transition).toBe("AUTO_COMPLETE");
+    expect(b.activity.status).toBe("COMPLETED");
+    expect(b.activity.autoCompleted).toBe(true);
+    expect(b.activity.endDate).not.toBeNull();
+    const row = await prisma.progressRoomActivity.findUniqueOrThrow({
+      where: { id: target },
+    });
+    expect(row.status).toBe("COMPLETED");
+    expect(row.startDate).not.toBeNull();
+    expect(row.endDate).not.toBeNull();
+    expect(row.editWindowAnchorAt).not.toBeNull();
+    const hist = await prisma.progressActivityHistory.findFirst({
+      where: { roomActivityId: target, newStatus: "COMPLETED" },
+      orderBy: { createdAt: "desc" },
+    });
+    expect(hist?.notes).toContain("Auto-completed");
+
+    // Untick 3/3 → 2/3 while unlocked → AUTO_REVERT to IN_PROGRESS
+    const t4 = await tick(cis[2], false);
+    b = await json(t4);
+    expect(b.activity.transition).toBe("AUTO_REVERT");
+    expect(b.activity.status).toBe("IN_PROGRESS");
+    const reverted = await prisma.progressRoomActivity.findUniqueOrThrow({
+      where: { id: target },
+    });
+    expect(reverted.endDate).toBeNull();
+    expect(reverted.startDate).not.toBeNull();
+  });
+
+  it("item with zero sub-checks still completes manually", async () => {
+    const target = activities[4]?.id ?? activities[1].id;
+    const count = await prisma.progressActivityCheckItem.count({
+      where: { activityId: target },
+    });
+    expect(count).toBe(0);
+    await prisma.progressRoomActivity.update({
+      where: { id: target },
+      data: { status: "NOT_STARTED", startDate: null, endDate: null },
+    });
+    const act = await prisma.progressRoomActivity.findUniqueOrThrow({
+      where: { id: target },
+    });
+    const res = await statusPatch(
+      req(`/api/mobile/v1/activities/${target}/status`, {
+        method: "PATCH",
+        token: fieldToken,
+        body: {
+          status: "COMPLETED",
+          expectedRevision: act.revision,
+          eventId: `mob-evt-zero-${Date.now()}`,
+        },
+      }),
+      p({ activityId: target })
+    );
+    expect(res.status).toBe(200);
+    const b = await json(res);
+    expect(b.status).toBe("COMPLETED");
+    expect(b.endDate).not.toBeNull();
+  });
+
+  it("next-day IST lock rejects check-item edits with 423", async () => {
+    const target = activities[3].id;
+    await prisma.progressActivityCheckItem.deleteMany({
+      where: { activityId: target },
+    });
+    const ci = await prisma.progressActivityCheckItem.create({
+      data: { activityId: target, title: "Locked check", sortOrder: 0 },
+    });
+    // Anchor three days in the past — the IST next-day window is closed.
+    const stale = new Date(Date.now() - 3 * 24 * 60 * 60 * 1000);
+    await prisma.progressRoomActivity.update({
+      where: { id: target },
+      data: {
+        status: "COMPLETED",
+        endDate: stale,
+        editWindowAnchorAt: stale,
+        lastFieldUpdatedAt: stale,
+      },
+    });
+    const res = await checkItemPatch(
+      req(`/api/mobile/v1/activities/${target}/check-items/${ci.id}`, {
+        method: "PATCH",
+        token: fieldToken,
+        body: { isChecked: true },
+      }),
+      p({ activityId: target, checkItemId: ci.id })
+    );
+    expect(res.status).toBe(423);
+    const b = await json(res);
+    expect(b.error.code).toBe("EDIT_WINDOW_EXPIRED");
+    expect(b.error.editableUntil).not.toBeNull();
   });
 });
