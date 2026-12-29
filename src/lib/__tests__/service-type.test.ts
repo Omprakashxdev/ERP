@@ -251,6 +251,20 @@ describe("contractors/tenders bulk import — non-blocking serviceType warning",
     );
   });
 
+  it("other modules: stray serviceType column gets no serviceType warning", async () => {
+    vi.spyOn(prisma.staff, "findMany").mockResolvedValue([] as any);
+    vi.spyOn(prisma.staff, "upsert").mockResolvedValue({ id: "st-1" } as any);
+    const res = await previewBulkImport({
+      module: "staff",
+      format: "csv",
+      data: `name,email,serviceType\nJohn,john@x.test,AUTO`,
+    });
+    expect(res.success).toBe(true);
+    expect(res.data!.previewRows[0]?.warnings.join(" ") ?? "").not.toContain(
+      "Unrecognized service type"
+    );
+  });
+
   it("tenders: recognized serviceType normalizes without warning", async () => {
     vi.spyOn(prisma.tender, "findMany").mockResolvedValue([] as any);
     vi.spyOn(prisma.tender, "upsert").mockResolvedValue({ id: "ten-1" } as any);

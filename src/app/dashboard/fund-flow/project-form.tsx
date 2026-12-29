@@ -1,10 +1,12 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import { useSession } from "next-auth/react";
 import { useRouter } from "next/navigation";
 import {
   ProjectStatus,
   ProjectRole,
+  Role,
 } from "@prisma/client";
 import {
   Dialog,
@@ -199,6 +201,7 @@ function excelDatePlusMonths(dateStr: string, months: number): string {
 
 export function ProjectForm({ project, mode, onClose, embedded }: ProjectFormProps) {
   const router = useRouter();
+  const { data: session } = useSession();
   const isEdit = mode === "edit";
 
   const [master, setMaster] = useState<MasterData>({
@@ -669,13 +672,15 @@ export function ProjectForm({ project, mode, onClose, embedded }: ProjectFormPro
                   <div className="space-y-1.5">
                     <div className="flex items-center justify-between">
                       <Label htmlFor="serviceType">Service type</Label>
-                      <a
-                        href="/dashboard/masters?tab=typeMaster"
-                        target="_blank"
-                        className="text-xs text-zinc-500 hover:text-zinc-900 hover:underline"
-                      >
-                        Manage options in Masters → Type Master
-                      </a>
+                      {session?.user?.role === Role.ADMIN && (
+                        <a
+                          href="/dashboard/masters?tab=typeMaster"
+                          target="_blank"
+                          className="text-xs text-zinc-500 hover:text-zinc-900 hover:underline"
+                        >
+                          Manage options in Masters → Type Master
+                        </a>
+                      )}
                     </div>
                     <Select
                       value={form.serviceType || "none"}

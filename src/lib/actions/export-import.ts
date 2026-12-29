@@ -405,10 +405,12 @@ export async function importModule(
       dedupIndex = null;
     }
     let typeMasterNames: string[] = [];
-    try {
-      typeMasterNames = await listTypeMasterNames();
-    } catch {
-      typeMasterNames = [];
+    if (SERVICE_TYPE_IMPORT_MODULES.has(parsed.module)) {
+      try {
+        typeMasterNames = await listTypeMasterNames();
+      } catch {
+        typeMasterNames = [];
+      }
     }
 
     for (let i = 0; i < rows.length; i++) {
@@ -416,7 +418,9 @@ export async function importModule(
       try {
         const row = rows[i];
         const data = parseImportRow(parsed.module, row, config, corrections, rowNum);
-        applyServiceTypeCheck(data, typeMasterNames, corrections, rowNum);
+        if (SERVICE_TYPE_IMPORT_MODULES.has(parsed.module)) {
+          applyServiceTypeCheck(data, typeMasterNames, corrections, rowNum);
+        }
 
         // Resolve relation fields by name lookup
         await resolveRelations(parsed.module, data, row as Record<string, string>, corrections, rowNum - 1);
@@ -1787,6 +1791,8 @@ async function resolveRelations(
   }
 }
 
+const SERVICE_TYPE_IMPORT_MODULES = new Set(["projects", "contractors", "tenders"]);
+
 function applyServiceTypeCheck(
   data: Record<string, unknown>,
   typeMasterNames: string[],
@@ -2016,10 +2022,12 @@ export async function previewBulkImport(
     }
 
     let typeMasterNames: string[] = [];
-    try {
-      typeMasterNames = await listTypeMasterNames();
-    } catch {
-      typeMasterNames = [];
+    if (SERVICE_TYPE_IMPORT_MODULES.has(parsed.module)) {
+      try {
+        typeMasterNames = await listTypeMasterNames();
+      } catch {
+        typeMasterNames = [];
+      }
     }
     const fillCounts = new Map<string, number>();
     const bump = (msg: string) => fillCounts.set(msg, (fillCounts.get(msg) ?? 0) + 1);
@@ -2041,7 +2049,9 @@ export async function previewBulkImport(
       try {
         const rowCorrections: string[] = [];
         data = parseImportRow(parsed.module, row, config, rowCorrections, rowNum);
-        applyServiceTypeCheck(data, typeMasterNames, rowCorrections, rowNum);
+        if (SERVICE_TYPE_IMPORT_MODULES.has(parsed.module)) {
+          applyServiceTypeCheck(data, typeMasterNames, rowCorrections, rowNum);
+        }
         for (const c of rowCorrections) warnings.push(c.replace(`Row ${rowNum}: `, ""));
 
         await previewResolveRelations(parsed.module, data, row as Record<string, string>, warnings);
