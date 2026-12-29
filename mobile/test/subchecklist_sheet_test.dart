@@ -106,6 +106,48 @@ Future<void> _pump(WidgetTester tester,
   await tester.pump();
 }
 
+/// Pumps the sheet through a real modal route so `Done`/`pop` behaviour
+/// is exercised exactly like production (`showModalBottomSheet`).
+Future<void> _pumpModal(WidgetTester tester,
+    {required RoomActivity activity, required _FakeUpdater updater}) async {
+  final store = (await tester.runAsync(() => _store()))!;
+  await tester.pumpWidget(ProviderScope(
+    overrides: [
+      activityUpdaterProvider.overrideWithValue(updater),
+      authControllerProvider.overrideWith(_FakeAuth.new),
+      netStatusProvider.overrideWith(_FakeNet.new),
+      cacheStoreProvider.overrideWith((ref) async => store),
+      activityOpsProvider.overrideWith((ref, arg) async => <PendingOp>[]),
+    ],
+    child: MaterialApp(
+      home: Scaffold(
+        body: Builder(
+          builder: (ctx) => Center(
+            child: ElevatedButton(
+              onPressed: () => showStatusUpdateSheet(
+                ctx,
+                activity: activity,
+                roomId: 'room1',
+                context_: const HierarchyContext(
+                    siteId: 's1',
+                    siteName: 'Orchid Harmony',
+                    canUpdate: true),
+              ),
+              child: const Text('open'),
+            ),
+          ),
+        ),
+      ),
+    ),
+  ));
+  await tester.runAsync(() async {
+    await tester.tap(find.text('open'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+  });
+  await tester.pumpAndSettle();
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   sqfliteFfiInit();
@@ -299,7 +341,9 @@ void main() {
     // Untick hit the API and the sheet reverted to the checklist phase.
     expect(updater.checkCalls, ['c1:false']);
     expect(find.textContaining('1 of 2 steps done'), findsOneWidget);
-    expect(find.text('Put On Hold'), findsOneWidget);
+    expect(find.text('Done'), findsOneWidget);
+    expect(find.text('Hold'), findsOneWidget);
+    expect(find.text('Put On Hold'), findsNothing);
   });
 
   testWidgets(
@@ -331,5 +375,119 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(updater.checkCalls, isEmpty);
+  });
+
+  testWidgets(
+      'checklist phase: Done is the bottom action, Hold is the top pill — Done closes without ON_HOLD',
+      (tester) async {
+    final updater = _FakeUpdater();
+    await _pumpModal(tester,
+        activity: _activity(const [
+          CheckItem(
+              id: 'c1', title: 'Line levels', sortOrder: 0, isChecked: true),
+          CheckItem(
+              id: 'c2', title: 'Surface finish', sortOrder: 1, isChecked: false),
+        ], status: ActivityStatus.inProgress),
+        updater: updater);
+
+    expect(find.byType(StatusUpdateSheet), findsOneWidget);
+    expect(find.text('Line levels'), findsOneWidget);
+    // Safe bottom action + top-area Hold pill; no bottom Put On Hold.
+    expect(find.text('Done'), findsOneWidget);
+    expect(find.text('Ticks save automatically'), findsOneWidget);
+    expect(find.text('Hold'), findsOneWidget);
+    expect(find.text('Put On Hold'), findsNothing);
+
+    await tester.runAsync(() async {
+      await tester.tap(find.text('Done'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
+    });
+    await tester.pumpAndSettle();
+
+    expect(find.byType(StatusUpdateSheet), findsNothing);
+    expect(updater.statusCalls, isEmpty);
+  });
+
+  testWidgets(
+      'Hold pill requires confirmation — Cancel keeps Ongoing, Yes puts On Hold and closes',
+      (tester) async {
+    final updater = _FakeUpdater()
+      ..nextStatus = StatusUpdateResult(
+        status: ActivityStatus.onHold,
+        revision: 6,
+        alreadyApplied: false,
+        roomProgress: null,
+        startDate: DateTime.now(),
+      );
+    await _pumpModal(tester,
+        activity: _activity(const [
+          CheckItem(
+              id: 'c1', title: 'Line levels', sortOrder: 0, isChecked: true),
+          CheckItem(
+              id: 'c2', title: 'Surface finish', sortOrder: 1, isChecked: false),
+        ], status: ActivityStatus.inProgress),
+        updater: updater);
+
+    // Open the confirmation dialog, then bail out with Cancel.
+    await tester.runAsync(() async {
+      await tester.tap(find.text('Hold'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+    });
+    await tester.pumpAndSettle();
+
+    expect(find.text('Put Plaster on Hold?'), findsOneWidget);
+    expect(find.text('Yes, Put On Hold'), findsOneWidget);
+
+    await tester.runAsync(() async {
+      await tester.tap(find.text('Cancel'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+    });
+    await tester.pumpAndSettle();
+
+    expect(find.byType(StatusUpdateSheet), findsOneWidget);
+    expect(updater.statusCalls, isEmpty);
+
+    // Re-open and confirm — transition fires and the sheet closes.
+    await tester.runAsync(() async {
+      await tester.tap(find.text('Hold'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+    });
+    await tester.pumpAndSettle();
+    await tester.runAsync(() async {
+      await tester.tap(find.text('Yes, Put On Hold'));
+      await tester.pump();
+      await Future.delayed(const Duration(milliseconds: 150));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
+    });
+    await tester.pumpAndSettle();
+
+    expect(updater.statusCalls, [ActivityStatus.onHold]);
+    expect(find.byType(StatusUpdateSheet), findsNothing);
+  });
+
+  testWidgets('locked Ongoing item hides the Hold pill', (tester) async {
+    await _pump(tester,
+        activity: RoomActivity(
+          id: 'act1',
+          name: 'Plaster',
+          description: '',
+          status: ActivityStatus.inProgress,
+          revision: 5,
+          updatedAt: DateTime.now(),
+          checkItems: const [
+            CheckItem(
+                id: 'c1', title: 'Line levels', sortOrder: 0, isChecked: true),
+          ],
+          isLockedForUser: true,
+        ),
+        updater: _FakeUpdater());
+
+    expect(find.text('Hold'), findsNothing);
+    expect(find.text('Done'), findsOneWidget);
   });
 }

@@ -81,9 +81,10 @@ class _StatusUpdateSheetState extends ConsumerState<StatusUpdateSheet> {
 
   bool get _hasChecklist => widget.activity.checkItems.isNotEmpty;
 
-  /// Server-computed lock — covers edit-deadline locks and Client
-  /// view-only (`canUpdate=false` arrives as `isLockedForUser=true`).
-  bool get _canEditChecks => !widget.activity.isLockedForUser;
+  /// Server-computed lock + site permission — covers edit-deadline
+  /// locks and Client view-only.
+  bool get _canEditChecks =>
+      widget.context_.canUpdate && !widget.activity.isLockedForUser;
 
   _SheetPhase _initialPhase() {
     if (!_hasChecklist) return _SheetPhase.pick;
@@ -640,12 +641,11 @@ class _StatusUpdateSheetState extends ConsumerState<StatusUpdateSheet> {
                   fontWeight: FontWeight.w700,
                   color: AppColors.muted)),
         ]),
-        if (widget.activity.quantityLabel != null)
-          Padding(
-            padding: const EdgeInsets.only(top: 8),
-            child: Align(
-              alignment: Alignment.centerLeft,
-              child: Container(
+        Padding(
+          padding: const EdgeInsets.only(top: 8),
+          child: Row(children: [
+            if (widget.activity.quantityLabel != null)
+              Container(
                 padding: const EdgeInsets.symmetric(
                     horizontal: 10, vertical: 4),
                 decoration: BoxDecoration(
@@ -659,8 +659,29 @@ class _StatusUpdateSheetState extends ConsumerState<StatusUpdateSheet> {
                         fontWeight: FontWeight.w700,
                         color: AppColors.ink)),
               ),
-            ),
-          ),
+            const Spacer(),
+            // Hold lives up here — the bottom slot is reserved for the
+            // safe "Done" action so users can't pause work by accident.
+            if (_canEditChecks)
+              OutlinedButton.icon(
+                onPressed: _saving ? null : _confirmHold,
+                icon: const Icon(Icons.pause_circle_outline, size: 16),
+                label: const Text('Hold',
+                    style: TextStyle(
+                        fontSize: 12.5, fontWeight: FontWeight.w700)),
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: AppColors.red,
+                  side: BorderSide(
+                      color: AppColors.red.withValues(alpha: 0.5)),
+                  visualDensity: VisualDensity.compact,
+                  padding: const EdgeInsets.symmetric(
+                      horizontal: 10, vertical: 4),
+                  minimumSize: const Size(0, 32),
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                ),
+              ),
+          ]),
+        ),
         if (pending.isNotEmpty)
           Padding(
             padding: const EdgeInsets.only(top: 8),
@@ -684,26 +705,73 @@ class _StatusUpdateSheetState extends ConsumerState<StatusUpdateSheet> {
           ),
         ],
         const SizedBox(height: 16),
+        const Text('Ticks save automatically',
+            textAlign: TextAlign.center,
+            style: TextStyle(fontSize: 12.5, color: AppColors.muted)),
+        const SizedBox(height: 6),
         SizedBox(
-          height: 48,
-          child: OutlinedButton.icon(
-            onPressed: _saving
-                ? null
-                : () => _saveStatus(ActivityStatus.onHold),
-            icon: const Icon(Icons.pause_circle_outline, size: 20),
-            label: const Text('Put On Hold',
-                style: TextStyle(
-                    fontSize: 15, fontWeight: FontWeight.w700)),
-            style: OutlinedButton.styleFrom(
-              foregroundColor: AppColors.red,
-              side: const BorderSide(color: AppColors.red, width: 1.2),
+          height: 52,
+          child: FilledButton(
+            onPressed: _done,
+            style: FilledButton.styleFrom(
+              backgroundColor: AppColors.navy,
               shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(14)),
             ),
+            child: const Text('Done',
+                style: TextStyle(
+                    fontSize: 16, fontWeight: FontWeight.w800)),
           ),
         ),
       ],
     );
+  }
+
+  /// Secondary exception action — paused work keeps every ticked step.
+  /// Confirmation is required so a stray tap can't pause the item.
+  Future<void> _confirmHold() async {
+    final reason = TextEditingController();
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text('Put ${widget.activity.name} on Hold?'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+                'Your $_checkedCount completed steps will stay saved. '
+                'You can resume anytime.'),
+            const SizedBox(height: 12),
+            TextField(
+              controller: reason,
+              maxLength: 200,
+              decoration: const InputDecoration(
+                  hintText: 'Reason (optional)'),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(ctx).pop(true),
+            style: FilledButton.styleFrom(
+                backgroundColor: AppColors.red),
+            child: const Text('Yes, Put On Hold'),
+          ),
+        ],
+      ),
+    );
+    final r = reason.text.trim();
+    reason.dispose();
+    if (confirmed != true || !mounted) return;
+    if (r.isNotEmpty) _note.text = r;
+    await _saveStatus(ActivityStatus.onHold);
+    // Hold confirmed — the item is paused; the engineer is done here.
+    if (mounted && _current == ActivityStatus.onHold) _done();
   }
 
   // ── Phase 3: 100% completed ─────────────────────────────────────────
