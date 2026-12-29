@@ -43,12 +43,24 @@ interface Preview {
 export function AssignChecklist({
   roomId,
   hasChecklist,
+  open: openProp,
+  onOpenChange,
+  hideTrigger,
 }: {
   roomId: string;
   hasChecklist: boolean;
+  /** Controlled mode — the parent owns open state and hides the trigger. */
+  open?: boolean;
+  onOpenChange?: (v: boolean) => void;
+  hideTrigger?: boolean;
 }) {
   const router = useRouter();
-  const [open, setOpen] = useState(false);
+  const [openInt, setOpenInt] = useState(false);
+  const open = openProp ?? openInt;
+  const setOpen = (v: boolean) => {
+    if (onOpenChange) onOpenChange(v);
+    else setOpenInt(v);
+  };
   const [templates, setTemplates] = useState<TemplateOption[]>([]);
   const [templateId, setTemplateId] = useState("");
   const [preview, setPreview] = useState<Preview | null>(null);
@@ -102,10 +114,12 @@ export function AssignChecklist({
 
   return (
     <>
-      <Button variant="outline" size="sm" onClick={() => setOpen(true)}>
-        <ClipboardList className="mr-1.5 h-3.5 w-3.5" />
-        {hasChecklist ? "Replace checklist" : "Assign checklist"}
-      </Button>
+      {!hideTrigger && (
+        <Button variant="outline" size="sm" onClick={() => setOpen(true)}>
+          <ClipboardList className="mr-1.5 h-3.5 w-3.5" />
+          {hasChecklist ? "Replace checklist" : "Assign checklist"}
+        </Button>
+      )}
       <Dialog open={open} onOpenChange={(o) => !o && setOpen(false)}>
         <DialogContent className="sm:max-w-md">
           <DialogHeader>

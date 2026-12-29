@@ -4,9 +4,7 @@ import { hasPermissionWithOverrides } from "@/lib/authz";
 import { isProgressClientViewer } from "@/lib/progress-access";
 import { getProgressTemplates } from "@/lib/actions/progress-activity";
 import { serialize } from "@/lib/utils";
-import { TemplatesTable } from "./templates-table";
-import { ModuleHeader } from "@/components/module-header";
-import { ClipboardList } from "lucide-react";
+import { TemplatesWorkspace } from "@/components/progress-workspace/templates-workspace";
 
 export const metadata = {
   title: "Checklist Templates — Progress App — SAEC ERP",
@@ -37,16 +35,9 @@ export default async function ProgressTemplatesPage() {
   const templates = result.success ? (result.data ?? []) : [];
 
   return (
-    <div className="mx-auto max-w-7xl space-y-6">
-      <ModuleHeader
-        icon={ClipboardList}
-        title="Activity Checklist Templates"
-        description="ERP-managed activity checklists that can be assigned to rooms."
-      />
-      <TemplatesTable
-        rows={serialize(templates) as never[]}
-        canManage={canManage}
-      />
-    </div>
+    <TemplatesWorkspace
+      rows={serialize(templates) as never[]}
+      canManage={canManage}
+    />
   );
 }

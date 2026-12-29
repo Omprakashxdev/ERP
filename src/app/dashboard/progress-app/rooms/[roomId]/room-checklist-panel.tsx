@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useEffect, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -31,8 +31,15 @@ import {
 } from "@/lib/actions/progress-room-work";
 import { transitionRoomActivityStatus } from "@/lib/actions/progress-activity";
 import { CopyChecklistDialog } from "./copy-checklist-dialog";
+import {
+  ConfirmAction,
+  MoreMenu,
+  StatusBadge,
+  type MenuItem,
+} from "@/components/progress-workspace/ui";
+import { activityPrimaryAction } from "@/lib/progress-workspace";
 import { toast } from "sonner";
-import { CheckSquare, Square, ChevronDown, ChevronRight, ClipboardList, Copy, ListChecks, Loader2, Pencil, Plus, X, Lock } from "lucide-react";
+import { CheckSquare, Square, ChevronDown, ChevronRight, ClipboardList, Copy, Loader2, Pause, Pencil, Plus, RotateCcw, X, Lock } from "lucide-react";
 
 /* Customer STATUS DASH BOARD legend — solid high-contrast pills. */
 export const ACTIVITY_STATUS_STYLES: Record<ProgressActivityStatus, string> = {
@@ -76,6 +83,10 @@ export interface ActivityData {
   isLockedForUser?: boolean;
   editableUntil?: string | null;
   lockReason?: string | null;
+  /** Soft-archived (legacy) rows — hidden by default, shown read-only. */
+  isActive?: boolean;
+  /** Reason captured on the latest ON_HOLD transition, if any. */
+  holdReason?: string | null;
 }
 
 function fmtDeadline(iso: string): string {
@@ -517,21 +528,45 @@ export function RoomChecklistPanel({
   roomId,
   activities,
   canManage,
+  showArchived,
+  registerAdd,
+  registerCopy,
 }: {
   roomId: string;
   activities: ActivityData[];
   canManage: boolean;
+  /** Include archived (soft-deleted) rows — rendered read-only. */
+  showArchived?: boolean;
+  /** Lets the workspace header open the Add / Copy dialogs. */
+  registerAdd?: (open: () => void) => void;
+  registerCopy?: (open: () => void) => void;
 }) {
   const router = useRouter();
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
   const [editTarget, setEditTarget] = useState<ActivityData | null>(null);
   const [addOpen, setAddOpen] = useState(false);
   const [copyOpen, setCopyOpen] = useState(false);
+  const [holdTarget, setHoldTarget] = useState<ActivityData | null>(null);
+  const [holdReason, setHoldReason] = useState("");
   const [statusBusy, setStatusBusy] = useState<string | null>(null);
   const [, startTransition] = useTransition();
   const refresh = () => router.refresh();
 
-  function changeStatus(a: ActivityData, status: ProgressActivityStatus) {
+  useEffect(() => {
+    registerAdd?.(() => setAddOpen(true));
+    registerCopy?.(() => setCopyOpen(true));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const shown = activities.filter((a) =>
+    showArchived ? true : a.isActive !== false
+  );
+
+  function changeStatus(
+    a: ActivityData,
+    status: ProgressActivityStatus,
+    notes?: string
+  ) {
     if (status === a.status || statusBusy === a.id) return;
     setStatusBusy(a.id);
     startTransition(async () => {
@@ -540,6 +575,7 @@ export function RoomChecklistPanel({
         status,
         expectedRevision: a.revision,
         eventId: `web-${crypto.randomUUID()}`,
+        ...(notes?.trim() ? { notes: notes.trim() } : {}),
       });
       setStatusBusy(null);
       if (!res.success) {
@@ -570,174 +606,161 @@ export function RoomChecklistPanel({
   }
 
   return (
-    <div className="space-y-3">
-      {canManage && (
-        <div className="flex flex-wrap gap-2">
-          <Button variant="outline" size="sm" onClick={() => setAddOpen(true)}>
-            <Plus className="mr-1.5 h-3.5 w-3.5" />
-            Add work item
-          </Button>
-          <Button variant="outline" size="sm" onClick={() => setCopyOpen(true)}>
-            <Copy className="mr-1.5 h-3.5 w-3.5" />
-            Copy to other rooms
-          </Button>
-        </div>
-      )}
-
-      <ul className="divide-y divide-zinc-100 rounded-lg border border-zinc-200">
-        {activities.map((a) => {
+    <div className="pw-act-table">
+      <div className="pw-act-head">
+        <span>Activity</span>
+        <span>BOQ</span>
+        <span>Steps</span>
+        <span>Status</span>
+        <span className="pw-act-col-action">Action</span>
+      </div>
+      <ul className="pw-act-list">
+        {shown.map((a) => {
           const isOpen = expanded.has(a.id);
+          const archived = a.isActive === false;
           const checked = a.checkItems.filter((c) => c.isChecked).length;
-          const pct =
-            a.checkItems.length > 0
-              ? Math.round((checked / a.checkItems.length) * 100)
-              : null;
-          const canEditStatus = canManage && !a.isLockedForUser;
+          const total = a.checkItems.length;
+          const canEditStatus = canManage && !a.isLockedForUser && !archived;
+          const primary = activityPrimaryAction(a.status, total > 0);
+          const menuItems: MenuItem[] = [];
+          if (canEditStatus) {
+            if (a.status !== "ON_HOLD") {
+              menuItems.push({
+                label: "Put On Hold",
+                icon: <Pause className="h-4 w-4" />,
+                onSelect: () => {
+                  setHoldTarget(a);
+                  setHoldReason("");
+                },
+              });
+            }
+            menuItems.push({
+              label: "Edit",
+              icon: <Pencil className="h-4 w-4" />,
+              onSelect: () => setEditTarget(a),
+            });
+            if (a.status === "COMPLETED" || a.status === "ON_HOLD") {
+              menuItems.push({
+                label: "Mark as No work",
+                icon: <RotateCcw className="h-4 w-4" />,
+                onSelect: () => changeStatus(a, "NOT_STARTED"),
+              });
+            }
+          }
           return (
-            <li key={a.id} className="bg-white">
-              <div className="flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-3">
-                <span className="w-6 text-right text-[15px] tabular-nums text-zinc-500">
-                  {a.displayOrder + 1}
-                </span>
-                <div className="min-w-0 flex-1">
-                  <p className="truncate text-[15px] font-semibold text-zinc-900">
+            <li key={a.id} className={archived ? "is-archived" : ""}>
+              <div
+                className="pw-act-row"
+                role="button"
+                tabIndex={0}
+                onClick={() => toggle(a.id)}
+                onKeyDown={(e) => e.key === "Enter" && toggle(a.id)}
+              >
+                <span className="pw-act-idx">{a.displayOrder + 1}</span>
+                <div className="pw-act-main">
+                  <p className="pw-act-name">
                     {a.activityNameSnapshot}
+                    {archived && <em className="pw-archived-tag">Archived</em>}
                   </p>
-                  <p className="mt-0.5 text-[13px] text-zinc-500">
-                    Started {fmtDate(a.startDate)} · Completed{" "}
-                    {fmtDate(a.endDate)}
-                  </p>
+                  {a.status === "ON_HOLD" && a.holdReason && (
+                    <p className="pw-act-hold">{a.holdReason}</p>
+                  )}
                   {a.isLockedForUser ? (
                     <p
-                      className="mt-1 flex items-center gap-1 text-[13px] font-medium text-zinc-700"
+                      className="pw-act-lock"
                       title={a.lockReason ?? undefined}
                     >
-                      <Lock className="h-3.5 w-3.5" aria-hidden />
+                      <Lock className="h-3 w-3" aria-hidden />
                       Locked for field staff · contact Project Manager
                     </p>
                   ) : a.editableUntil ? (
-                    <p className="mt-1 text-[13px] text-zinc-600">
-                      Site Engineer can edit until {fmtDeadline(a.editableUntil)}
+                    <p className="pw-act-sub">
+                      Editable until {fmtDeadline(a.editableUntil)}
+                    </p>
+                  ) : a.startDate || a.endDate ? (
+                    <p className="pw-act-sub">
+                      {fmtDate(a.startDate)} → {fmtDate(a.endDate)}
                     </p>
                   ) : null}
                 </div>
-                {a.quantity || a.unit ? (
-                  <span className="rounded-md bg-zinc-100 px-2.5 py-1 text-[14px] font-semibold tabular-nums text-zinc-700">
-                    {a.quantity ?? "—"} {a.unit ?? ""}
-                  </span>
-                ) : canManage ? (
-                  <span className="text-[13px] text-zinc-300">no qty</span>
-                ) : null}
-                <Badge
-                  variant="outline"
-                  className={ACTIVITY_STATUS_STYLES[a.status]}
+                <span className="pw-act-boq">
+                  {a.quantity ?? "—"}
+                  {a.unit ? ` ${a.unit}` : ""}
+                </span>
+                <span className="pw-act-steps">
+                  {total > 0 ? `${checked}/${total}` : "—"}
+                </span>
+                <StatusBadge
+                  value={a.status}
+                  label={ACTIVITY_STATUS_LABELS[a.status]}
+                />
+                <span
+                  className="pw-act-actions"
+                  onClick={(e) => e.stopPropagation()}
+                  onKeyDown={(e) => e.stopPropagation()}
                 >
-                  {ACTIVITY_STATUS_LABELS[a.status]}
-                </Badge>
-                {canEditStatus && (
-                  <span className="flex items-center gap-1">
-                    {statusBusy === a.id && (
-                      <Loader2 className="h-4 w-4 animate-spin text-zinc-400" />
-                    )}
-                    {a.status !== "IN_PROGRESS" && (
-                      <Button
-                        type="button"
-                        variant="outline"
-                        size="sm"
-                        className="h-9 border-amber-600 px-2.5 text-[13px] font-semibold text-amber-700 hover:bg-amber-50"
-                        disabled={statusBusy !== null}
-                        onClick={() =>
-                          changeStatus(a, "IN_PROGRESS")
-                        }
-                      >
-                        Ongoing
-                      </Button>
-                    )}
-                    {a.status !== "ON_HOLD" &&
-                      a.status !== "NOT_STARTED" && (
-                        <Button
+                  {statusBusy === a.id && (
+                    <Loader2 className="h-4 w-4 animate-spin text-zinc-400" />
+                  )}
+                  {canEditStatus && primary && (
+                    <button
+                      type="button"
+                      className="pw-btn-primary pw-act-primary"
+                      disabled={statusBusy !== null}
+                      onClick={() => changeStatus(a, primary.to)}
+                    >
+                      {primary.label}
+                    </button>
+                  )}
+                  {canEditStatus && !primary && total === 0 && (
+                    <>
+                      {a.status !== "IN_PROGRESS" && (
+                        <button
                           type="button"
-                          variant="outline"
-                          size="sm"
-                          className="h-9 border-red-600 px-2.5 text-[13px] font-semibold text-red-700 hover:bg-red-50"
+                          className="pw-btn pw-act-mini"
                           disabled={statusBusy !== null}
-                          onClick={() =>
-                            changeStatus(a, "ON_HOLD")
-                          }
+                          onClick={() => changeStatus(a, "IN_PROGRESS")}
                         >
-                          On hold
-                        </Button>
+                          Ongoing
+                        </button>
                       )}
-                    {a.status !== "COMPLETED" &&
-                      (a.checkItems.length > 0 ? (
-                        <span
-                          className="max-w-[200px] text-right text-[11px] leading-tight text-zinc-400"
-                          title={`Auto-completes at 100% once all ${a.checkItems.length} sub-checks are done`}
-                        >
-                          Auto-completes at 100% once all{" "}
-                          {a.checkItems.length} sub-checks are done
-                        </span>
-                      ) : (
-                        <Button
+                      {a.status !== "COMPLETED" && (
+                        <button
                           type="button"
-                          variant="outline"
-                          size="sm"
-                          className="h-9 border-green-600 px-2.5 text-[13px] font-semibold text-green-700 hover:bg-green-50"
+                          className="pw-btn pw-act-mini"
                           disabled={statusBusy !== null}
-                          onClick={() =>
-                            changeStatus(a, "COMPLETED")
-                          }
+                          onClick={() => changeStatus(a, "COMPLETED")}
                         >
                           Completed
-                        </Button>
-                      ))}
-                    {(a.status === "COMPLETED" ||
-                      a.status === "ON_HOLD") && (
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="sm"
-                        className="h-9 px-2.5 text-[13px] text-zinc-500"
-                        disabled={statusBusy !== null}
-                        onClick={() =>
-                          changeStatus(a, "NOT_STARTED")
-                        }
-                      >
-                        No work
-                      </Button>
-                    )}
-                  </span>
-                )}
-                {canManage && (
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    className="h-8 w-8 p-0"
-                    onClick={() => setEditTarget(a)}
-                    aria-label={`Edit ${a.activityNameSnapshot}`}
-                  >
-                    <Pencil className="h-3.5 w-3.5" />
-                  </Button>
-                )}
-                <button
-                  type="button"
-                  onClick={() => toggle(a.id)}
-                  className="flex items-center gap-1 rounded-md px-2.5 py-2 text-[14px] font-medium text-zinc-500 hover:bg-zinc-100"
-                >
+                        </button>
+                      )}
+                    </>
+                  )}
+                  {menuItems.length > 0 && (
+                    <MoreMenu
+                      items={menuItems}
+                      label={`Actions for ${a.activityNameSnapshot}`}
+                    />
+                  )}
+                  {a.isLockedForUser && (
+                    <Lock
+                      className="h-3.5 w-3.5 text-zinc-400"
+                      aria-label="Locked"
+                    />
+                  )}
+                </span>
+                <span className="pw-act-chev">
                   {isOpen ? (
                     <ChevronDown className="h-4 w-4" />
                   ) : (
                     <ChevronRight className="h-4 w-4" />
                   )}
-                  <ListChecks className="h-3.5 w-3.5" />
-                  Sub-Checklist ({checked}/{a.checkItems.length})
-                  {pct !== null && ` · ${pct}%`}
-                </button>
+                </span>
               </div>
               {isOpen && (
                 <QaPanel
                   activity={a}
-                  canManage={canManage}
+                  canManage={canManage && !archived}
                   onChanged={refresh}
                 />
               )}
@@ -746,17 +769,51 @@ export function RoomChecklistPanel({
         })}
       </ul>
 
-      {activities.length === 0 && (
+      {shown.length === 0 && (
         <div className="flex flex-col items-center justify-center rounded-lg border border-dashed border-zinc-200 bg-zinc-50/60 py-10 text-center">
           <ClipboardList className="h-10 w-10 text-zinc-300" />
           <p className="mt-3 text-sm font-medium text-zinc-700">
-            Checklist assigned but empty.
+            {activities.length === 0
+              ? "Checklist assigned but empty."
+              : "No active work items — archived rows are hidden."}
           </p>
           <p className="mt-1 max-w-sm text-xs text-zinc-500">
-            Add the first work item with the button above.
+            {activities.length === 0
+              ? "Add the first work item from the header above."
+              : "Use ⋯ → Show archived to inspect them."}
           </p>
         </div>
       )}
+
+      <ConfirmAction
+        open={holdTarget !== null}
+        title={`Put ${holdTarget?.activityNameSnapshot ?? ""} on Hold?`}
+        description={
+          holdTarget && holdTarget.checkItems.length > 0
+            ? `Your ${holdTarget.checkItems.filter((c) => c.isChecked).length} completed steps will stay saved.`
+            : "You can resume this work item anytime."
+        }
+        confirmLabel="Yes, Put On Hold"
+        danger
+        busy={statusBusy === holdTarget?.id}
+        onCancel={() => setHoldTarget(null)}
+        onConfirm={() => {
+          const t = holdTarget;
+          setHoldTarget(null);
+          if (t) changeStatus(t, "ON_HOLD", holdReason);
+        }}
+      >
+        <label className="pw-field">
+          <span>Reason (optional)</span>
+          <input
+            value={holdReason}
+            onChange={(e) => setHoldReason(e.target.value)}
+            placeholder="e.g. Waiting for plaster curing"
+            maxLength={500}
+          />
+        </label>
+      </ConfirmAction>
+
 
       {editTarget && (
         <EditPlanDialog

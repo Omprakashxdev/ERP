@@ -17,6 +17,10 @@ import {
   mappingSummary,
   planUsageLabel,
   zoneCtaLabel,
+  splitRoomActivities,
+  activityPrimaryAction,
+  templateStepTotal,
+  historyTransitionLabel,
 } from "../progress-workspace";
 
 describe("resolveWorkspaceTab", () => {
@@ -311,5 +315,53 @@ describe("zoneCtaLabel", () => {
     expect(zoneCtaLabel("ROOM")).toBe("Open Checklist");
     expect(zoneCtaLabel("FLAT")).toBe("Open Flat");
     expect(zoneCtaLabel("WING")).toBe("Open Wing");
+  });
+});
+
+describe("splitRoomActivities", () => {
+  it("keeps isActive=false rows out of the default table", () => {
+    const rows = [
+      { id: "a", isActive: true },
+      { id: "b", isActive: false },
+      { id: "c" },
+      { id: "d", isActive: false },
+    ];
+    const { active, archived } = splitRoomActivities(rows);
+    expect(active.map((r) => r.id)).toEqual(["a", "c"]);
+    expect(archived.map((r) => r.id)).toEqual(["b", "d"]);
+  });
+});
+
+describe("activityPrimaryAction", () => {
+  it("matches the Android parity matrix", () => {
+    expect(activityPrimaryAction("NOT_STARTED", true)?.label).toBe("Start →");
+    expect(activityPrimaryAction("NOT_STARTED", false)).toBeNull();
+    expect(activityPrimaryAction("ON_HOLD", false)?.label).toBe("Resume →");
+    expect(activityPrimaryAction("IN_PROGRESS", true)).toBeNull();
+    expect(activityPrimaryAction("COMPLETED", true)).toBeNull();
+  });
+});
+
+describe("templateStepTotal", () => {
+  it("sums steps across items and tolerates non-array data", () => {
+    expect(
+      templateStepTotal([
+        { defaultCheckItems: [1, 2, 3] },
+        { defaultCheckItems: [] },
+        { defaultCheckItems: "oops" },
+      ])
+    ).toBe(3);
+    expect(templateStepTotal([])).toBe(0);
+  });
+});
+
+describe("historyTransitionLabel", () => {
+  it("renders readable status transitions", () => {
+    expect(historyTransitionLabel("NOT_STARTED", "IN_PROGRESS")).toBe(
+      "No work → Ongoing"
+    );
+    expect(historyTransitionLabel("IN_PROGRESS", "ON_HOLD")).toBe(
+      "Ongoing → On hold"
+    );
   });
 });

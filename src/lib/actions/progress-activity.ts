@@ -53,6 +53,10 @@ export async function getProgressTemplates(): Promise<
     return prisma.progressActivityTemplate.findMany({
       orderBy: { name: "asc" },
       include: {
+        items: {
+          where: { isActive: true },
+          select: { defaultCheckItems: true },
+        },
         _count: {
           select: {
             items: { where: { isActive: true } },
@@ -634,6 +638,16 @@ export async function getProgressRoomById(
                 updatedAt: true,
                 editWindowAnchorAt: true,
                 lastFieldUpdatedAt: true,
+                isActive: true,
+                history: {
+                  orderBy: { createdAt: "desc" as const },
+                  take: 1,
+                  select: {
+                    newStatus: true,
+                    notes: true,
+                    createdAt: true,
+                  },
+                },
                 checkItems: {
                   orderBy: { sortOrder: "asc" },
                   select: {
@@ -704,6 +718,29 @@ export async function getChildrenProgress(
     }
     const map = rollupByKey(await roomsInScope(scope), keyFor);
     return Object.fromEntries(map);
+  });
+}
+
+/** Chronological status-change feed for one room's checklist (History tab). */
+export async function getRoomActivityHistory(
+  roomId: string
+): Promise<ActionResult<unknown[]>> {
+  return withPermission(RESOURCE, "read", async () => {
+    const parsedRoom = cuid.parse(roomId);
+    return prisma.progressActivityHistory.findMany({
+      where: { roomActivity: { roomChecklist: { roomId: parsedRoom } } },
+      orderBy: { createdAt: "desc" },
+      take: 200,
+      select: {
+        id: true,
+        previousStatus: true,
+        newStatus: true,
+        notes: true,
+        createdAt: true,
+        roomActivity: { select: { activityNameSnapshot: true } },
+        changedBy: { select: { name: true, email: true } },
+      },
+    });
   });
 }
 

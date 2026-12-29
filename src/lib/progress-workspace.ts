@@ -435,3 +435,59 @@ export function planUsageLabel(usedBy: {
 export function zoneCtaLabel(childType: "WING" | "FLOOR" | "FLAT" | "ROOM"): string {
   return childType === "ROOM" ? "Open Checklist" : `Open ${childType.charAt(0) + childType.slice(1).toLowerCase()}`;
 }
+
+/* ─────────────────────── Room checklist workspace ─────────────────────── */
+
+export const ACTIVITY_STATUS_TEXT: Record<string, string> = {
+  NOT_STARTED: "No work",
+  IN_PROGRESS: "Ongoing",
+  ON_HOLD: "On hold",
+  COMPLETED: "Completed",
+};
+
+export function activityStatusLabel(status: string): string {
+  return ACTIVITY_STATUS_TEXT[status] ?? status;
+}
+
+/** Default table shows active rows only; archived rows toggle via `⋯`. */
+export function splitRoomActivities<T extends { isActive?: boolean | null }>(
+  list: T[]
+): { active: T[]; archived: T[] } {
+  const active: T[] = [];
+  const archived: T[] = [];
+  for (const a of list) (a.isActive === false ? archived : active).push(a);
+  return { active, archived };
+}
+
+/** Primary row CTA per Android parity: Start / Resume; null = no primary. */
+export function activityPrimaryAction(
+  status: string,
+  hasChecks: boolean
+): { label: string; to: "IN_PROGRESS" } | null {
+  if (status === "ON_HOLD") return { label: "Resume →", to: "IN_PROGRESS" };
+  if (status === "NOT_STARTED" && hasChecks) {
+    return { label: "Start →", to: "IN_PROGRESS" };
+  }
+  return null;
+}
+
+/** Total sub-checklist steps across a template's active items. */
+export function templateStepTotal(
+  items: Array<{ defaultCheckItems?: unknown }>
+): number {
+  return items.reduce(
+    (n, i) => n + (Array.isArray(i.defaultCheckItems) ? i.defaultCheckItems.length : 0),
+    0
+  );
+}
+
+/** "No work → Ongoing" history transition text. */
+export function historyTransitionLabel(
+  previousStatus: string,
+  newStatus: string
+): string {
+  return `${activityStatusLabel(previousStatus)} → ${activityStatusLabel(newStatus)}`;
+}
+
+export const ROOM_TABS = ["activities", "photos", "history"] as const;
+export const TEMPLATE_TABS = ["activities", "rooms", "settings"] as const;
