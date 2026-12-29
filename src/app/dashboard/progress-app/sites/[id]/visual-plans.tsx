@@ -9,6 +9,12 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import {
   Select,
   SelectContent,
   SelectItem,
@@ -81,6 +87,7 @@ export function SiteVisualPlans({
   const [filter, setFilter] = useState<string>("");
   const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
   const [deleting, setDeleting] = useState(false);
+  const [uploadOpen, setUploadOpen] = useState(false);
 
   const shown = useMemo(
     () =>
@@ -113,23 +120,43 @@ export function SiteVisualPlans({
             <Images className="h-5 w-5 text-blue-600" />
             Visual Plans ({plans.length})
           </CardTitle>
-          <Select value={filter} onValueChange={(v) => setFilter(v ?? "")}>
-            <SelectTrigger className="h-10 w-72 text-sm">
-              <SelectValue placeholder="All drawing levels" />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="">All drawing levels</SelectItem>
-              {LEVEL_ORDER.map((l) => (
-                <SelectItem key={l} value={l}>
-                  {LEVEL_LABELS[l]}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+          <div className="flex items-center gap-2">
+            {canManage && (
+              <Button size="sm" className="gap-1.5" onClick={() => setUploadOpen(true)}>
+                <Upload className="h-4 w-4" /> Upload Drawing
+              </Button>
+            )}
+            <Select value={filter} onValueChange={(v) => setFilter(v ?? "")}>
+              <SelectTrigger className="h-10 w-72 text-sm">
+                <SelectValue placeholder="All drawing levels" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="">All drawing levels</SelectItem>
+                {LEVEL_ORDER.map((l) => (
+                  <SelectItem key={l} value={l}>
+                    {LEVEL_LABELS[l]}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
         </div>
       </CardHeader>
       <CardContent className="space-y-5">
-        {canManage && <UploadPlanForm siteId={siteId} onDone={() => router.refresh()} />}
+        <Dialog open={uploadOpen} onOpenChange={setUploadOpen}>
+          <DialogContent className="sm:max-w-3xl">
+            <DialogHeader>
+              <DialogTitle>Upload New Drawing</DialogTitle>
+            </DialogHeader>
+            <UploadPlanForm
+              siteId={siteId}
+              onDone={() => {
+                setUploadOpen(false);
+                router.refresh();
+              }}
+            />
+          </DialogContent>
+        </Dialog>
 
         {!shown.length ? (
           <p className="rounded-lg border border-dashed border-zinc-300 bg-zinc-50 px-4 py-8 text-center text-[15px] text-zinc-500">

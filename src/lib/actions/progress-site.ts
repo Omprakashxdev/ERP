@@ -33,6 +33,8 @@ import {
   writePhotoFile,
   deletePhotoFile,
 } from "@/lib/progress-photos";
+import { roomScopeSelect } from "@/lib/progress-scopes";
+import { rollupByKey, ScopedRoom } from "@/lib/progress-rollup";
 
 const RESOURCE = "progressApp";
 const PROGRESS_APP_PATH = "/dashboard/progress-app";
@@ -272,7 +274,41 @@ export async function getProgressSites(
       prisma.progressSite.count({ where }),
     ]);
 
-    return { rows, total };
+    // Per-site progress + staff, batched — never one query per site row.
+    const siteIds = rows.map((r) => r.id);
+    let progressBySite: Record<string, unknown> = {};
+    let staffBySite: Record<string, number> = {};
+    if (siteIds.length > 0) {
+      const [rooms, assignmentCounts] = await Promise.all([
+        prisma.progressRoom.findMany({
+          where: { flat: { floor: { wing: { siteId: { in: siteIds } } } } },
+          select: roomScopeSelect,
+        }),
+        prisma.progressSiteAssignment.groupBy({
+          by: ["siteId"],
+          where: { siteId: { in: siteIds }, isActive: true },
+          _count: { _all: true },
+        }),
+      ]);
+      progressBySite = Object.fromEntries(
+        rollupByKey(
+          rooms as unknown as ScopedRoom[],
+          (r) => r.flat.floor.wing.siteId
+        )
+      );
+      staffBySite = Object.fromEntries(
+        assignmentCounts.map((c) => [c.siteId, c._count._all])
+      );
+    }
+
+    return {
+      rows: rows.map((r) => ({
+        ...r,
+        progress: progressBySite[r.id] ?? null,
+        staffCount: staffBySite[r.id] ?? 0,
+      })),
+      total,
+    };
   });
 }
 

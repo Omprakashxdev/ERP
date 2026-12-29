@@ -9,11 +9,8 @@ import {
 } from "@/lib/actions/progress-site";
 import { serialize } from "@/lib/utils";
 import { ProgressSiteFilterInput } from "@/lib/schemas/progress-site";
-import { Card, CardContent } from "@/components/ui/card";
-import { Building2, FileSpreadsheet } from "lucide-react";
-import { ModuleHeader } from "@/components/module-header";
-import { SiteFilters } from "./site-filters";
-import { SitesTable } from "./sites-table";
+import { FileSpreadsheet } from "lucide-react";
+import { SitesList } from "@/components/progress-workspace/sites-list";
 import {
   SERVICE_TYPES,
   WORK_TYPES,
@@ -95,26 +92,11 @@ export default async function ProgressAppPage({
       : [];
 
   return (
-    <div className="mx-auto max-w-7xl space-y-6">
-      <ModuleHeader
-        icon={Building2}
-        title="Progress App"
-        description="ERP-controlled construction site master for site progress reporting"
-        totalCount={total}
-        countLabel="Sites"
-      />
-
-      <Card className="shadow-sm">
-        <CardContent className="p-4">
-          <SiteFilters initialFilter={filter} />
-        </CardContent>
-      </Card>
-
+    <div className="mx-auto max-w-7xl">
       {sitesResult.success ? (
-        <SitesTable
+        <SitesList
           rows={serialize(rows) as never}
           page={page}
-          pageSize={pageSize}
           total={total}
           totalPages={totalPages}
           filter={filter}
@@ -122,15 +104,13 @@ export default async function ProgressAppPage({
           projects={serialize(projects) as never}
         />
       ) : (
-        <Card className="shadow-sm">
-          <CardContent className="flex flex-col items-center justify-center py-16 text-center">
-            <FileSpreadsheet className="h-12 w-12 text-zinc-300" />
-            <h3 className="mt-4 text-lg font-medium">Failed to load sites</h3>
-            <p className="mt-1 max-w-sm text-sm text-zinc-500">
-              {sitesResult.error ?? "An unexpected error occurred."}
-            </p>
-          </CardContent>
-        </Card>
+        <div className="flex flex-col items-center justify-center rounded-xl border border-zinc-200 bg-white py-16 text-center">
+          <FileSpreadsheet className="h-12 w-12 text-zinc-300" />
+          <h3 className="mt-4 text-lg font-medium">Failed to load sites</h3>
+          <p className="mt-1 max-w-sm text-sm text-zinc-500">
+            {sitesResult.error ?? "An unexpected error occurred."}
+          </p>
+        </div>
       )}
     </div>
   );

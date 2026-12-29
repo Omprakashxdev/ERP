@@ -8,11 +8,9 @@ import {
   getScopeProgress,
 } from "@/lib/actions/progress-activity";
 import { getProgressPhotos } from "@/lib/actions/progress-photos";
-import { getSiteSetupLifecycle } from "@/lib/actions/progress-site";
 import { serialize } from "@/lib/utils";
 import { floorDisplayLabel } from "@/lib/progress-floor-gen";
 import { wingDisplayLabel, flatDisplayLabel } from "@/lib/progress-labels";
-import { SetupNextStepBar } from "@/components/progress-app/setup-lifecycle-coach";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -155,8 +153,6 @@ export default async function RoomDetailPage({ params }: RoomDetailPageProps) {
   const { floor } = flat;
   const { wing } = floor;
   const { site } = wing;
-  const lifecycleResult = await getSiteSetupLifecycle(site.id);
-  const lifecycle = lifecycleResult.success ? lifecycleResult.data : null;
 
   return (
     <div className="mx-auto max-w-7xl space-y-6 motion-safe:animate-in motion-safe:fade-in motion-safe:slide-in-from-bottom-2 motion-safe:duration-200">
@@ -181,8 +177,6 @@ export default async function RoomDetailPage({ params }: RoomDetailPageProps) {
           { label: room.roomName },
         ]}
       />
-
-      {canManage && lifecycle && <SetupNextStepBar lifecycle={lifecycle} />}
 
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex items-center gap-3">
