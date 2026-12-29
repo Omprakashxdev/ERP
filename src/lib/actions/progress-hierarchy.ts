@@ -23,7 +23,12 @@ import {
   ProgressFloorSyncInput,
 } from "@/lib/schemas/progress-hierarchy";
 import { cuid } from "@/lib/schemas/shared";
-import { buildFloorSpec, diffFloorSpec } from "@/lib/progress-floor-gen";
+import {
+  buildFloorSpec,
+  diffFloorSpec,
+  floorDisplayLabel,
+} from "@/lib/progress-floor-gen";
+import { flatDisplayLabel } from "@/lib/progress-labels";
 import {
   withPermission,
   checkRateLimit,
@@ -655,4 +660,67 @@ function z_isActive(value: unknown): boolean {
     throw new Error("isActive must be a boolean.");
   }
   return value;
+}
+
+/* ─────────────── Site structure tree (Hierarchy Explorer) ─────────── */
+
+/**
+ * Lightweight id/label tree for the Hierarchy Explorer's location
+ * search — four grouped queries, no progress rollups (badges come from
+ * the per-level caches the explorer loads on expand).
+ */
+export async function getSiteStructureTree(
+  siteId: string
+): Promise<ActionResult<unknown>> {
+  return withPermission(RESOURCE, "read", async () => {
+    const [wings, floors, flats, rooms] = await Promise.all([
+      prisma.progressWing.findMany({
+        where: { siteId },
+        select: { id: true, code: true, name: true },
+        orderBy: [{ displayOrder: "asc" }, { code: "asc" }],
+      }),
+      prisma.progressFloor.findMany({
+        where: { wing: { siteId } },
+        select: {
+          id: true,
+          wingId: true,
+          floorIdentifier: true,
+          displayName: true,
+        },
+        orderBy: [{ displayOrder: "asc" }, { floorIdentifier: "asc" }],
+      }),
+      prisma.progressFlat.findMany({
+        where: { floor: { wing: { siteId } } },
+        select: { id: true, floorId: true, flatNumber: true, flatType: true },
+        orderBy: [{ displayOrder: "asc" }, { flatNumber: "asc" }],
+      }),
+      prisma.progressRoom.findMany({
+        where: { flat: { floor: { wing: { siteId } } } },
+        select: { id: true, flatId: true, roomName: true, roomType: true },
+        orderBy: [{ displayOrder: "asc" }, { roomName: "asc" }],
+      }),
+    ]);
+    return {
+      wings: wings.map((w) => ({
+        id: w.id,
+        parentId: null,
+        label: w.name || w.code,
+      })),
+      floors: floors.map((f) => ({
+        id: f.id,
+        parentId: f.wingId,
+        label: floorDisplayLabel(f.floorIdentifier, f.displayName),
+      })),
+      flats: flats.map((f) => ({
+        id: f.id,
+        parentId: f.floorId,
+        label: flatDisplayLabel(f.flatNumber),
+      })),
+      rooms: rooms.map((r) => ({
+        id: r.id,
+        parentId: r.flatId,
+        label: r.roomName,
+      })),
+    };
+  });
 }

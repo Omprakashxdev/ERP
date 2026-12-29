@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -51,9 +51,9 @@ import {
 } from "lucide-react";
 import { ProgressCell, RollupLike } from "./progress-bar";
 
-type HierarchyKind = "wing" | "floor" | "flat" | "room";
+export type HierarchyKind = "wing" | "floor" | "flat" | "room";
 
-interface HierarchyRow {
+export interface HierarchyRow {
   id: string;
   isActive: boolean;
   displayOrder: number;
@@ -69,7 +69,7 @@ interface HierarchyRow {
   _count?: { floors?: number; flats?: number; rooms?: number };
 }
 
-interface FieldDef {
+export interface FieldDef {
   key: string;
   label: string;
   input: "text" | "textarea" | "number";
@@ -77,7 +77,7 @@ interface FieldDef {
   placeholder?: string;
 }
 
-interface KindConfig {
+export interface KindConfig {
   title: string;
   singular: string;
   emptyText: string;
@@ -97,7 +97,7 @@ interface KindConfig {
   ) => Promise<{ success: boolean; error?: string }>;
 }
 
-const KIND_CONFIG: Record<HierarchyKind, KindConfig> = {
+export const KIND_CONFIG: Record<HierarchyKind, KindConfig> = {
   wing: {
     title: "Blocks / Wings",
     singular: "wing",
@@ -189,9 +189,15 @@ interface HierarchyChildrenProps {
   rows: unknown[];
   canManage: boolean;
   progressMap?: Record<string, RollupLike>;
+  /** Show a search input filtering rows by label. */
+  searchable?: boolean;
+  /** Lets a parent header button open this component's Add dialog. */
+  registerAdd?: (openCreate: () => void) => void;
+  /** Compact card header (hides the title row; Add stays via registerAdd). */
+  bare?: boolean;
 }
 
-function initialForm(fields: FieldDef[], row?: HierarchyRow) {
+export function initialForm(fields: FieldDef[], row?: HierarchyRow) {
   const out: Record<string, string> = {};
   for (const f of fields) {
     if (f.key === "displayOrder") {
@@ -210,6 +216,9 @@ export function HierarchyChildren({
   rows,
   canManage,
   progressMap,
+  searchable,
+  registerAdd,
+  bare,
 }: HierarchyChildrenProps) {
   const cfg = KIND_CONFIG[kind];
   const router = useRouter();
@@ -223,6 +232,12 @@ export function HierarchyChildren({
   const [toggling, setToggling] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
   const [toggleError, setToggleError] = useState<string | null>(null);
+  const [search, setSearch] = useState("");
+
+  useEffect(() => {
+    registerAdd?.(openCreate);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [registerAdd]);
 
   function openCreate() {
     setEditTarget(null);
@@ -308,29 +323,53 @@ export function HierarchyChildren({
     router.refresh();
   }
 
+  const visibleRows = search.trim()
+    ? typedRows.filter((row) => {
+        const label = rowLabel(row).toLowerCase();
+        const extra = String(
+          row[cfg.nameKey ?? cfg.idKey] ?? row[cfg.typeKey ?? cfg.idKey] ?? ""
+        ).toLowerCase();
+        const q = search.trim().toLowerCase();
+        return label.includes(q) || extra.includes(q);
+      })
+    : typedRows;
+
   return (
     <Card className="shadow-sm">
-      <CardHeader className="pb-2">
-        <div className="flex items-center justify-between">
-          <CardTitle className="flex items-center gap-2 text-sm font-semibold text-zinc-700">
-            <Layers className="h-4 w-4" />
-            {cfg.title}
-            <Badge
-              variant="secondary"
-              className="font-normal text-xs bg-zinc-100 text-zinc-600"
-            >
-              {typedRows.length}
-            </Badge>
-          </CardTitle>
-          {canManage && (
-            <Button size="sm" variant="outline" onClick={openCreate}>
-              <Plus className="mr-1.5 h-3.5 w-3.5" />
-              Add {cfg.singular}
-            </Button>
-          )}
-        </div>
-      </CardHeader>
-      <CardContent className="p-4 pt-0">
+      {!bare && (
+        <CardHeader className="pb-2">
+          <div className="flex items-center justify-between gap-3">
+            <CardTitle className="flex items-center gap-2 text-sm font-semibold text-zinc-700">
+              <Layers className="h-4 w-4" />
+              {cfg.title}
+              <Badge
+                variant="secondary"
+                className="font-normal text-xs bg-zinc-100 text-zinc-600"
+              >
+                {typedRows.length}
+              </Badge>
+            </CardTitle>
+            <div className="flex items-center gap-2">
+              {searchable && (
+                <Input
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                  placeholder={`Search ${cfg.title.toLowerCase()}...`}
+                  className="h-9 w-52 text-sm"
+                  aria-label={`Search ${cfg.title.toLowerCase()}`}
+                />
+              )}
+              {canManage && (
+                <Button size="sm" variant="outline" onClick={openCreate}>
+                  <Plus className="mr-1.5 h-3.5 w-3.5" />
+                  Add {cfg.singular}
+                </Button>
+              )}
+            </div>
+          </div>
+        </CardHeader>
+      )}
+      <CardContent className={bare ? "p-0" : "p-4 pt-0"}>
         {typedRows.length === 0 ? (
           <div className="flex flex-col items-center justify-center rounded-lg border border-dashed border-zinc-200 bg-zinc-50/60 py-12 text-center">
             <Layers className="h-10 w-10 text-zinc-300" />
@@ -352,6 +391,10 @@ export function HierarchyChildren({
               </Button>
             )}
           </div>
+        ) : visibleRows.length === 0 ? (
+          <p className="rounded-lg border border-dashed border-zinc-200 bg-zinc-50/60 px-4 py-8 text-center text-sm text-zinc-500">
+            No {cfg.singular}s match &quot;{search.trim()}&quot;.
+          </p>
         ) : (
           <div className="overflow-x-auto rounded-lg border border-zinc-100">
             <Table className="text-xs">
@@ -384,7 +427,7 @@ export function HierarchyChildren({
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {typedRows.map((row) => {
+                {visibleRows.map((row) => {
                   const href = DETAIL_HREF[kind](row.id);
                   const inactive = !row.isActive;
                   return (

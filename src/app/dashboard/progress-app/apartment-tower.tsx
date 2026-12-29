@@ -33,6 +33,13 @@ export interface ApartmentTowerProps {
   maxHeight?: number;
   /** Minimum tappable band height (px). */
   minBandHeight?: number;
+  /** Currently highlighted band key (Building View selection). */
+  selectedKey?: string | null;
+  /**
+   * When set, bands act as buttons selecting this floor in the parent
+   * panel instead of navigating via `href`.
+   */
+  onSelect?: (floor: TowerFloor) => void;
 }
 
 type BandTone = "slate" | "amber" | "green";
@@ -55,11 +62,15 @@ function Band({
   isTop,
   isGroundLineNext,
   minBandHeight,
+  selected,
+  onSelect,
 }: {
   floor: TowerFloor;
   isTop: boolean;
   isGroundLineNext: boolean;
   minBandHeight: number;
+  selected?: boolean;
+  onSelect?: (floor: TowerFloor) => void;
 }) {
   const tone = TONE[bandTone(floor.percent)];
   const pct =
@@ -72,12 +83,16 @@ function Band({
 
   const body = (
     <div
-      className={`relative mx-6 flex items-center justify-between gap-2 border-l-2 border-r-2 border-b border-sky-200/70 px-3 transition-colors ${
-        floor.href ? "cursor-pointer hover:brightness-95" : ""
-      } ${isTop ? "border-t-2 border-sky-300" : ""}`}
+      className={`relative mx-6 flex w-[calc(100%-3rem)] items-center justify-between gap-2 border-l-2 border-r-2 border-b border-sky-200/70 px-3 text-left transition-colors ${
+        floor.href || onSelect ? "cursor-pointer hover:brightness-95" : ""
+      } ${isTop ? "border-t-2 border-sky-300" : ""} ${
+        selected ? "ring-2 ring-inset ring-[#2563EB] brightness-95" : ""
+      }`}
       style={{
         minHeight: minBandHeight,
-        backgroundColor: `${tone.fill}26`, // ~15% wash…
+        backgroundColor: selected
+          ? `${tone.fill}45`
+          : `${tone.fill}26`, // ~15% wash…
         borderLeftColor: tone.border,
         borderRightColor: tone.border,
       }}
@@ -122,12 +137,21 @@ function Band({
           opacity: pct === null ? 0.6 : 1,
         }}
       >
-        {pct === null ? "—" : `${Math.round(pct)}%`}
+        {pct === null ? "Not set up" : `${Math.round(pct)}%`}
       </span>
     </div>
   );
 
-  const wrapped = floor.href ? (
+  const wrapped = onSelect ? (
+    <button
+      type="button"
+      className="block w-full text-left"
+      onClick={() => onSelect(floor)}
+      aria-pressed={selected}
+    >
+      {body}
+    </button>
+  ) : floor.href ? (
     <Link href={floor.href} className="block">
       {body}
     </Link>
@@ -155,6 +179,8 @@ export function ApartmentTower({
   floors,
   maxHeight = 560,
   minBandHeight = 46,
+  selectedKey,
+  onSelect,
 }: ApartmentTowerProps) {
   // Highest floor first — terrace on top, basements at the bottom.
   const ordered = [...floors].sort(
@@ -186,6 +212,8 @@ export function ApartmentTower({
           floor={f}
           isTop={i === 0}
           minBandHeight={minBandHeight}
+          selected={selectedKey === f.key}
+          onSelect={onSelect}
           isGroundLineNext={
             firstBasementIdx > 0 && i === firstBasementIdx - 1
           }

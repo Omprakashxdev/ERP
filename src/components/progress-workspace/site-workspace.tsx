@@ -45,8 +45,8 @@ import {
   WorkspaceTabs,
 } from "./ui";
 import { SitePlanPreview } from "./site-plan-preview";
+import { HierarchyExplorer } from "./hierarchy-explorer";
 import { SiteForm } from "@/app/dashboard/progress-app/site-form";
-import { HierarchyChildren } from "@/app/dashboard/progress-app/hierarchy-children";
 import { QuantityRollupCard } from "@/components/progress-app/quantity-rollup-card";
 import { SetupLifecycleCoach } from "@/components/progress-app/setup-lifecycle-coach";
 import { SiteAssignments } from "@/app/dashboard/progress-app/sites/[id]/site-assignments";
@@ -377,10 +377,10 @@ export function SiteWorkspace({
       )}
 
       {tab === "structure" && (
-        <HierarchyChildren
-          kind="wing"
-          parentId={site.id}
-          rows={wings as never}
+        <HierarchyExplorer
+          siteId={site.id}
+          siteName={site.siteName}
+          wings={wings as never}
           canManage={canManage}
           progressMap={progressMap as never}
         />

@@ -200,6 +200,167 @@ export function attentionItem(lifecycle: {
   return { title: lifecycle.headline, detail: "" };
 }
 
+/* ─────────────────── Tab resolution (wing/floor/flat) ─────────────── */
+
+/** Generic `?tab=` resolver shared by all workspace shells. */
+export function resolveTab<T extends string>(
+  param: string | null | undefined,
+  allowed: readonly T[],
+  fallback: T
+): T {
+  return param && (allowed as readonly string[]).includes(param)
+    ? (param as T)
+    : fallback;
+}
+
+export const WING_TABS = ["building", "floors", "boq"] as const;
+export type WingTab = (typeof WING_TABS)[number];
+export const FLOOR_TABS = ["flats", "plan", "boq"] as const;
+export type FloorTab = (typeof FLOOR_TABS)[number];
+export const FLAT_TABS = ["rooms", "plan", "boq", "photos"] as const;
+export type FlatTab = (typeof FLAT_TABS)[number];
+
+/* ─────────────────── Hierarchy Explorer (lazy tree) ───────────────── */
+
+/** One level of the location tree for filtering/search. */
+export interface StructureNode {
+  id: string;
+  parentId: string | null;
+  /** Display label, e.g. "Wing 2" / "Flat 31" / "Hall". */
+  label: string;
+}
+
+export interface StructureTree {
+  wings: StructureNode[];
+  floors: StructureNode[];
+  flats: StructureNode[];
+  rooms: StructureNode[];
+}
+
+export const EMPTY_TREE: StructureTree = {
+  wings: [],
+  floors: [],
+  flats: [],
+  rooms: [],
+};
+
+export interface StructureFilterResult {
+  /** Node ids that match the query, keyed like `wing:<id>`. */
+  matched: Set<string>;
+  /** Keys that must be expanded to reveal every match. */
+  expanded: Set<string>;
+  /** Node ids hidden by the filter (matched nodes' descendants stay). */
+  visible: Set<string>;
+}
+
+/**
+ * Filter the location tree by a case-insensitive substring. Matching
+ * nodes stay visible together with all their ancestors (expanded) and
+ * descendants. An empty query means "everything visible".
+ */
+export function filterStructureTree(
+  tree: StructureTree,
+  query: string
+): StructureFilterResult {
+  const q = query.trim().toLowerCase();
+  const matched = new Set<string>();
+  const expanded = new Set<string>();
+  const visible = new Set<string>();
+  if (!q) {
+    for (const level of ["wings", "floors", "flats", "rooms"] as const)
+      for (const n of tree[level])
+        visible.add(`${level.slice(0, -1)}:${n.id}`);
+    return { matched, expanded, visible };
+  }
+
+  const floorsByWing = new Map<string, StructureNode[]>();
+  const flatsByFloor = new Map<string, StructureNode[]>();
+  const roomsByFlat = new Map<string, StructureNode[]>();
+  const push = (m: Map<string, StructureNode[]>, k: string, n: StructureNode) =>
+    m.set(k, [...(m.get(k) ?? []), n]);
+  for (const f of tree.floors) push(floorsByWing, f.parentId ?? "", f);
+  for (const f of tree.flats) push(flatsByFloor, f.parentId ?? "", f);
+  for (const r of tree.rooms) push(roomsByFlat, r.parentId ?? "", r);
+
+  const floorById = new Map(tree.floors.map((f) => [f.id, f]));
+  const flatById = new Map(tree.flats.map((f) => [f.id, f]));
+
+  const markDescendants = (kind: string, id: string) => {
+    const kids =
+      kind === "wing"
+        ? floorsByWing.get(id)
+        : kind === "floor"
+          ? flatsByFloor.get(id)
+          : kind === "flat"
+            ? roomsByFlat.get(id)
+            : undefined;
+    for (const k of kids ?? []) {
+      const kk = kind === "wing" ? "floor" : kind === "floor" ? "flat" : "room";
+      visible.add(`${kk}:${k.id}`);
+      markDescendants(kk, k.id);
+    }
+  };
+
+  const hit = (n: StructureNode) => n.label.toLowerCase().includes(q);
+
+  for (const w of tree.wings) {
+    if (!hit(w)) continue;
+    matched.add(`wing:${w.id}`);
+    visible.add(`wing:${w.id}`);
+    markDescendants("wing", w.id);
+  }
+  for (const f of tree.floors) {
+    if (!hit(f)) continue;
+    matched.add(`floor:${f.id}`);
+    visible.add(`floor:${f.id}`);
+    if (f.parentId) {
+      visible.add(`wing:${f.parentId}`);
+      expanded.add(`wing:${f.parentId}`);
+    }
+    markDescendants("floor", f.id);
+  }
+  for (const f of tree.flats) {
+    if (!hit(f)) continue;
+    matched.add(`flat:${f.id}`);
+    visible.add(`flat:${f.id}`);
+    const floor = f.parentId ? floorById.get(f.parentId) : undefined;
+    if (floor) {
+      visible.add(`floor:${floor.id}`);
+      expanded.add(`floor:${floor.id}`);
+      if (floor.parentId) {
+        visible.add(`wing:${floor.parentId}`);
+        expanded.add(`wing:${floor.parentId}`);
+      }
+    }
+    markDescendants("flat", f.id);
+  }
+  for (const r of tree.rooms) {
+    if (!hit(r)) continue;
+    matched.add(`room:${r.id}`);
+    visible.add(`room:${r.id}`);
+    const flat = r.parentId ? flatById.get(r.parentId) : undefined;
+    if (flat) {
+      visible.add(`flat:${flat.id}`);
+      expanded.add(`flat:${flat.id}`);
+      const floor = flat.parentId ? floorById.get(flat.parentId) : undefined;
+      if (floor) {
+        visible.add(`floor:${floor.id}`);
+        expanded.add(`floor:${floor.id}`);
+        if (floor.parentId) {
+          visible.add(`wing:${floor.parentId}`);
+          expanded.add(`wing:${floor.parentId}`);
+        }
+      }
+    }
+  }
+  return { matched, expanded, visible };
+}
+
+/** Compact badge text for a tree node's rollup. */
+export function nodeProgressLabel(percent: number | null | undefined): string {
+  return percent == null ? "Not set up" : `${Math.round(percent)}%`;
+}
+
 /** Ordered work-status rows for the Overview breakdown card. */
 export function workStatusRows(counts: {
   completed: number;

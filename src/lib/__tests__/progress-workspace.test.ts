@@ -181,3 +181,90 @@ describe("workStatusRows", () => {
     expect(rows.map((r) => r.count)).toEqual([1, 2, 3, 4]);
   });
 });
+
+import {
+  resolveTab,
+  WING_TABS,
+  FLAT_TABS,
+  filterStructureTree,
+  nodeProgressLabel,
+  type StructureTree,
+} from "../progress-workspace";
+
+describe("resolveTab", () => {
+  it("accepts valid tab params and falls back otherwise", () => {
+    expect(resolveTab("floors", WING_TABS, "building")).toBe("floors");
+    expect(resolveTab("bogus", WING_TABS, "building")).toBe("building");
+    expect(resolveTab(null, FLAT_TABS, "rooms")).toBe("rooms");
+    expect(resolveTab("photos", FLAT_TABS, "rooms")).toBe("photos");
+  });
+});
+
+describe("nodeProgressLabel", () => {
+  it("distinguishes unconfigured floors from 0%", () => {
+    expect(nodeProgressLabel(null)).toBe("Not set up");
+    expect(nodeProgressLabel(0)).toBe("0%");
+    expect(nodeProgressLabel(65.6)).toBe("66%");
+    expect(nodeProgressLabel(100)).toBe("100%");
+  });
+});
+
+const TREE: StructureTree = {
+  wings: [
+    { id: "w1", parentId: null, label: "Wing 1" },
+    { id: "w2", parentId: null, label: "Wing 2" },
+  ],
+  floors: [
+    { id: "f0", parentId: "w2", label: "Floor 0" },
+    { id: "f1", parentId: "w2", label: "Floor 1" },
+    { id: "f9", parentId: "w1", label: "Floor 9" },
+  ],
+  flats: [
+    { id: "u31", parentId: "f0", label: "Flat 31" },
+    { id: "u32", parentId: "f0", label: "Flat 32" },
+  ],
+  rooms: [
+    { id: "r1", parentId: "u31", label: "Hall" },
+    { id: "r2", parentId: "u31", label: "Kitchen" },
+  ],
+};
+
+describe("filterStructureTree", () => {
+  it("shows everything on empty query", () => {
+    const r = filterStructureTree(TREE, " ");
+    expect(r.visible.has("wing:w1")).toBe(true);
+    expect(r.visible.has("room:r2")).toBe(true);
+    expect(r.expanded.size).toBe(0);
+    expect(r.matched.size).toBe(0);
+  });
+
+  it("matches deep nodes and expands their ancestors", () => {
+    const r = filterStructureTree(TREE, "flat 31");
+    expect(r.matched.has("flat:u31")).toBe(true);
+    expect(r.expanded.has("floor:f0")).toBe(true);
+    expect(r.expanded.has("wing:w2")).toBe(true);
+    // ancestors visible
+    expect(r.visible.has("wing:w2")).toBe(true);
+    expect(r.visible.has("floor:f0")).toBe(true);
+    // descendants of the match stay visible
+    expect(r.visible.has("room:r1")).toBe(true);
+    // unrelated branches hidden
+    expect(r.visible.has("wing:w1")).toBe(false);
+    expect(r.visible.has("flat:u32")).toBe(false);
+  });
+
+  it("keeps matched wings' descendants visible", () => {
+    const r = filterStructureTree(TREE, "wing 2");
+    expect(r.visible.has("flat:u32")).toBe(true);
+    expect(r.visible.has("room:r1")).toBe(true);
+    expect(r.visible.has("wing:w1")).toBe(false);
+  });
+
+  it("is case-insensitive and handles no matches", () => {
+    const r = filterStructureTree(TREE, "HALL");
+    expect(r.matched.has("room:r1")).toBe(true);
+    const none = filterStructureTree(TREE, "zzz");
+    expect(none.matched.size).toBe(0);
+    expect(none.visible.size).toBe(0);
+  });
+});
