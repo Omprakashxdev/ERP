@@ -375,3 +375,63 @@ export function workStatusRows(counts: {
     { label: "No Work", count: counts.notStarted, color: WORKSPACE_COLORS.noWork },
   ];
 }
+
+/* ─────────────────────────── Plan Studio ─────────────────────────── */
+
+export interface PlanZoneTone {
+  fill: string;
+  stroke: string;
+}
+
+/** Semantic zone colors: a zone's progress drives its canvas tint. */
+export function planZoneTone(percent: number | null | undefined): PlanZoneTone {
+  if (percent == null || percent <= 0) {
+    return { fill: "rgba(100, 116, 139, 0.18)", stroke: "#64748B" };
+  }
+  if (percent >= 100) {
+    return { fill: "rgba(21, 128, 61, 0.24)", stroke: "#15803D" };
+  }
+  return { fill: "rgba(180, 83, 9, 0.20)", stroke: "#B45309" };
+}
+
+export const PLAN_ZONE_SELECTED: PlanZoneTone = {
+  fill: "rgba(37, 99, 235, 0.26)",
+  stroke: "#2563EB",
+};
+
+export const PLAN_ZONE_LEGEND: Array<{ label: string; color: string }> = [
+  { label: "Completed", color: "#15803D" },
+  { label: "Ongoing", color: "#B45309" },
+  { label: "On Hold", color: "#B91C1C" },
+  { label: "No Work", color: "#64748B" },
+];
+
+/** "8 of 8 rooms mapped" — single header indicator replacing per-row badges. */
+export function mappingSummary(
+  mapped: number,
+  total: number,
+  noun: string
+): string {
+  const plural = total === 1 ? noun : `${noun}s`;
+  return `${mapped} of ${total} ${plural.toLowerCase()} mapped`;
+}
+
+/** "Used on 3 floors" style usage text for the Drawing Library cards. */
+export function planUsageLabel(usedBy: {
+  sites: number;
+  wings: number;
+  floors: number;
+  flats: number;
+}): string {
+  const parts: string[] = [];
+  if (usedBy.sites) parts.push(`${usedBy.sites} site${usedBy.sites === 1 ? "" : "s"}`);
+  if (usedBy.wings) parts.push(`${usedBy.wings} wing${usedBy.wings === 1 ? "" : "s"}`);
+  if (usedBy.floors) parts.push(`${usedBy.floors} floor${usedBy.floors === 1 ? "" : "s"}`);
+  if (usedBy.flats) parts.push(`${usedBy.flats} flat${usedBy.flats === 1 ? "" : "s"}`);
+  return parts.length ? `Used on ${parts.join(", ")}` : "Not in use";
+}
+
+/** Primary CTA on the selected-zone inspector footer. */
+export function zoneCtaLabel(childType: "WING" | "FLOOR" | "FLAT" | "ROOM"): string {
+  return childType === "ROOM" ? "Open Checklist" : `Open ${childType.charAt(0) + childType.slice(1).toLowerCase()}`;
+}

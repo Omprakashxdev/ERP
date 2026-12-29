@@ -51,8 +51,7 @@ import { QuantityRollupCard } from "@/components/progress-app/quantity-rollup-ca
 import { SetupLifecycleCoach } from "@/components/progress-app/setup-lifecycle-coach";
 import { SiteAssignments } from "@/app/dashboard/progress-app/sites/[id]/site-assignments";
 import { PhotoGallery } from "@/app/dashboard/progress-app/photo-gallery";
-import { SiteVisualPlans } from "@/app/dashboard/progress-app/sites/[id]/visual-plans";
-import { VisualPlanMapper } from "@/app/dashboard/progress-app/visual-plan-mapper";
+import { PlanStudio } from "./plan-studio";
 import type { MapperChild, MapperPlan } from "@/lib/actions/progress-visual-plan";
 
 interface SiteData {
@@ -386,22 +385,18 @@ export function SiteWorkspace({
         />
       )}
 
-      {tab === "plans" && (
-        <div className="space-y-6">
-          <SiteVisualPlans siteId={site.id} plans={plans as never} canManage={canManage} />
-          {mapper && (
-            <VisualPlanMapper
-              parentType="SITE"
-              parentId={site.id}
-              childType="WING"
-              siteId={site.id}
-              plan={mapper.plan as never}
-              availablePlans={mapper.availablePlans as never}
-              items={mapper.children as never}
-              canManage={canManage}
-            />
-          )}
-        </div>
+      {tab === "plans" && mapper && (
+        <PlanStudio
+          parentType="SITE"
+          parentId={site.id}
+          childType="WING"
+          siteId={site.id}
+          plan={mapper.plan as never}
+          availablePlans={mapper.availablePlans as never}
+          items={mapper.children as never}
+          canManage={canManage}
+          libraryPlans={plans as never}
+        />
       )}
 
       {tab === "boq" && (

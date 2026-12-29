@@ -12,6 +12,11 @@ import {
   validateSiteDraft,
   attentionItem,
   workStatusRows,
+  planZoneTone,
+  PLAN_ZONE_SELECTED,
+  mappingSummary,
+  planUsageLabel,
+  zoneCtaLabel,
 } from "../progress-workspace";
 
 describe("resolveWorkspaceTab", () => {
@@ -266,5 +271,45 @@ describe("filterStructureTree", () => {
     const none = filterStructureTree(TREE, "zzz");
     expect(none.matched.size).toBe(0);
     expect(none.visible.size).toBe(0);
+  });
+});
+
+describe("planZoneTone", () => {
+  it("maps progress to semantic zone colors", () => {
+    expect(planZoneTone(null).stroke).toBe("#64748B"); // no work
+    expect(planZoneTone(0).stroke).toBe("#64748B");
+    expect(planZoneTone(54.2).stroke).toBe("#B45309"); // ongoing
+    expect(planZoneTone(100).stroke).toBe("#15803D"); // completed
+    expect(PLAN_ZONE_SELECTED.stroke).toBe("#2563EB");
+  });
+});
+
+describe("mappingSummary", () => {
+  it("renders the single X of Y indicator", () => {
+    expect(mappingSummary(8, 8, "Room")).toBe("8 of 8 rooms mapped");
+    expect(mappingSummary(3, 4, "Flat")).toBe("3 of 4 flats mapped");
+    expect(mappingSummary(0, 1, "Wing")).toBe("0 of 1 wing mapped");
+  });
+});
+
+describe("planUsageLabel", () => {
+  it("joins non-zero usage counts", () => {
+    expect(
+      planUsageLabel({ sites: 0, wings: 0, floors: 3, flats: 0 })
+    ).toBe("Used on 3 floors");
+    expect(
+      planUsageLabel({ sites: 1, wings: 0, floors: 0, flats: 2 })
+    ).toBe("Used on 1 site, 2 flats");
+    expect(planUsageLabel({ sites: 0, wings: 0, floors: 0, flats: 0 })).toBe(
+      "Not in use"
+    );
+  });
+});
+
+describe("zoneCtaLabel", () => {
+  it("uses Open Checklist for rooms and Open <Noun> otherwise", () => {
+    expect(zoneCtaLabel("ROOM")).toBe("Open Checklist");
+    expect(zoneCtaLabel("FLAT")).toBe("Open Flat");
+    expect(zoneCtaLabel("WING")).toBe("Open Wing");
   });
 });

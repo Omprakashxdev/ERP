@@ -11,7 +11,7 @@ import { WorkspaceHeader, WorkspaceTabs } from "./ui";
 import { EntityActions } from "./entity-actions";
 import { HierarchyChildren } from "@/app/dashboard/progress-app/hierarchy-children";
 import { QuantityRollupCard } from "@/components/progress-app/quantity-rollup-card";
-import { VisualPlanMapper } from "@/app/dashboard/progress-app/visual-plan-mapper";
+import { PlanStudio } from "./plan-studio";
 import type { RollupLike } from "@/app/dashboard/progress-app/progress-bar";
 
 interface FloorData {
@@ -146,7 +146,7 @@ export function FloorWorkspace({
       )}
       {tab === "plan" &&
         (mapper ? (
-          <VisualPlanMapper
+          <PlanStudio
             parentType="FLOOR"
             parentId={floor.id}
             childType="FLAT"

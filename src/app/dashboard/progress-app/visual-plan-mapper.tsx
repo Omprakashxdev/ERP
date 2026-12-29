@@ -73,13 +73,19 @@ import {
   Check,
   Copy,
   Eraser,
+  Eye,
   Hand,
   ImagePlus,
+  Layers,
   Loader2,
   Map as MapIcon,
+  Maximize,
+  Minimize,
+  MousePointer2,
   Pencil,
   Plus,
   Redo2,
+  Search,
   Spline,
   Trash2,
   Undo2,
@@ -89,6 +95,15 @@ import {
   ZoomOut,
 } from "lucide-react";
 import { CloneLayoutDialog } from "./clone-plan-dialog";
+import { getChildrenProgress } from "@/lib/actions/progress-activity";
+import {
+  mappingSummary,
+  planZoneTone,
+  PLAN_ZONE_LEGEND,
+  PLAN_ZONE_SELECTED,
+  zoneCtaLabel,
+} from "@/lib/progress-workspace";
+import { ConfirmAction, MoreMenu } from "@/components/progress-workspace/ui";
 
 export type ParentType = "SITE" | "WING" | "FLOOR" | "FLAT";
 export type ChildType = "WING" | "FLOOR" | "FLAT" | "ROOM";
@@ -120,7 +135,7 @@ const LEVEL_LABELS: Record<ParentType, string> = {
   FLAT: "Flat Layout (for mapping Rooms)",
 };
 
-type Mode = "box" | "poly" | "pan";
+type Mode = "box" | "poly" | "pan" | "select";
 
 interface VisualPlanMapperProps {
   parentType: ParentType;
@@ -137,6 +152,18 @@ interface VisualPlanMapperProps {
   cloneSourceWingCode?: string;
   cloneSourceSuffix?: string | null;
   cloneSourceFlatType?: string | null;
+  /** Plan Studio chrome: toolbar + view/edit modes + zone inspector. */
+  studio?: boolean;
+  /** Renders the Drawing Library modal (supplied by PlanStudio). */
+  renderLibrary?: (p: {
+    open: boolean;
+    onOpenChange: (v: boolean) => void;
+    siteId: string;
+    level: ParentType;
+    currentPlanId: string | null;
+    canManage: boolean;
+    onApply: (planId: string) => Promise<void> | void;
+  }) => React.ReactNode;
 }
 
 const ZONE_FILL = "rgba(37, 99, 235, 0.20)";
@@ -158,6 +185,8 @@ export function VisualPlanMapper(props: VisualPlanMapperProps) {
     cloneSourceWingCode,
     cloneSourceSuffix,
     cloneSourceFlatType,
+    studio,
+    renderLibrary,
   } = props;
   const router = useRouter();
   const childNoun = CHILD_NOUN[childType];
@@ -239,6 +268,59 @@ export function VisualPlanMapper(props: VisualPlanMapperProps) {
   >(null);
   const [polyPoints, setPolyPoints] = useState<PlanPoint[]>([]);
   const [cursor, setCursor] = useState<PlanPoint | null>(null);
+
+  /* ── Plan Studio chrome state ── */
+  const [viewMode, setViewMode] = useState<"view" | "edit">("view");
+  const [libraryOpen, setLibraryOpen] = useState(false);
+  const [fullscreen, setFullscreen] = useState(false);
+  const [childSearch, setChildSearch] = useState("");
+  const [removePlanOpen, setRemovePlanOpen] = useState(false);
+  const [removeZoneTarget, setRemoveZoneTarget] = useState<MapperChild | null>(
+    null
+  );
+  const [reshapeRedo, setReshapeRedo] = useState<PlanPoint[] | null>(null);
+  const [progressMap, setProgressMap] = useState<
+    Record<
+      string,
+      { percent: number | null; completedActivities: number; totalActivities: number }
+    >
+  >({});
+
+  // Studio mode colors zones by live child progress — fetched once per node.
+  useEffect(() => {
+    if (!studio) return;
+    let dead = false;
+    void getChildrenProgress(
+      childType.toLowerCase() as "wing" | "floor" | "flat" | "room",
+      parentId
+    ).then((res) => {
+      if (!dead && res.success) {
+        setProgressMap(
+          (res.data ?? {}) as Record<
+            string,
+            {
+              percent: number | null;
+              completedActivities: number;
+              totalActivities: number;
+            }
+          >
+        );
+      }
+    });
+    return () => {
+      dead = true;
+    };
+  }, [studio, childType, parentId]);
+
+  // Escape exits studio fullscreen.
+  useEffect(() => {
+    if (!fullscreen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setFullscreen(false);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [fullscreen]);
 
   const mappedCount = children.filter((c) => c.hotspot).length;
   const selectedChild = children.find((c) => c.id === selectedId) ?? null;
@@ -420,6 +502,7 @@ export function VisualPlanMapper(props: VisualPlanMapperProps) {
   function exitReshape() {
     setReshape(null);
     setHandleDrag(null);
+    setReshapeRedo(null);
   }
 
   /** Persist the reshaped points; keep the session open + flash Saved. */
@@ -436,9 +519,19 @@ export function VisualPlanMapper(props: VisualPlanMapperProps) {
 
   function undoReshape() {
     const prev = reshape?.prev;
-    if (!prev) return;
-    setReshape((rs) => (rs ? { ...rs, points: prev, prev: null } : rs));
+    if (!prev || !reshape) return;
+    setReshapeRedo(reshape.points);
+    setReshape({ ...reshape, points: prev, prev: null });
     void persistReshape(prev);
+  }
+
+  /** Re-apply the geometry Undo just reverted (single-step redo). */
+  function redoReshape() {
+    if (!reshape || !reshapeRedo) return;
+    const pts = reshapeRedo;
+    setReshapeRedo(null);
+    setReshape({ ...reshape, points: pts });
+    void persistReshape(pts);
   }
 
   /** Start a reshape handle drag — records the pre-drag geometry so
@@ -485,9 +578,20 @@ export function VisualPlanMapper(props: VisualPlanMapperProps) {
   /* ── pointer handlers on the drawing surface ── */
 
   function onPointerDown(e: React.PointerEvent<HTMLDivElement>) {
-    if (!canManage || !plan || mode === "pan") return;
+    if (!editOn || !plan || mode === "pan") return;
     if (mode === "poly") {
       setPolyPoints((pts) => [...pts, norm(e)]);
+      return;
+    }
+    // Studio "Select" tool — click selects a zone, never draws or moves it.
+    if (mode === "select") {
+      const pt = norm(e);
+      const hit = [...children]
+        .reverse()
+        .find(
+          (c) => c.hotspot && pointInPolygon(pt, c.hotspot.points)
+        );
+      setSelectedId(hit?.id ?? null);
       return;
     }
     // Pressing inside an existing zone starts a move gesture instead of
@@ -680,7 +784,705 @@ export function VisualPlanMapper(props: VisualPlanMapperProps) {
     router.refresh();
   }
 
-  const drawing = mode !== "pan" && canManage;
+  // Studio View mode disables every mutating gesture; the default layout
+  // keeps the old behavior (drawing enabled whenever canManage).
+  const editOn = canManage && (!studio || viewMode === "edit");
+
+  const drawing = mode !== "pan" && editOn;
+
+  function doneEditing() {
+    setViewMode("view");
+    exitReshape();
+    setPolyPoints([]);
+    setDragStart(null);
+    setDragNow(null);
+    setMove(null);
+    setMode("select");
+  }
+
+  /* ═══════════════════════ Plan Studio layout ═══════════════════════ */
+  if (studio) {
+    const zoneTone = (c: MapperChild) =>
+      c.id === selectedId
+        ? PLAN_ZONE_SELECTED
+        : planZoneTone(progressMap[c.id]?.percent);
+    const q = childSearch.trim().toLowerCase();
+    const listed = children.filter(
+      (c) =>
+        !q ||
+        c.label.toLowerCase().includes(q) ||
+        (c.sublabel ?? "").toLowerCase().includes(q)
+    );
+    const unmapped = listed.filter((c) => !c.hotspot);
+    const mapped = listed.filter((c) => c.hotspot);
+    const rows = editOn ? [...unmapped, ...mapped] : listed;
+    const unmappedTotal = children.filter((c) => !c.hotspot).length;
+    const selProgress = selectedChild
+      ? progressMap[selectedChild.id]
+      : undefined;
+    const toolBtn = (
+      m: Mode,
+      label: string,
+      icon: React.ReactNode
+    ) => (
+      <button
+        type="button"
+        title={label}
+        className={`pw-tool${mode === m ? " on" : ""}`}
+        onClick={() => {
+          setMode(m);
+          if (m === "poly") setPolyPoints([]);
+          if (m !== "box") exitReshape();
+        }}
+      >
+        {icon}
+      </button>
+    );
+
+    return (
+      <div
+        className={`pw-studio${fullscreen ? " is-full" : ""}`}
+        id="visual-plan"
+      >
+        {/* ── studio toolbar ── */}
+        <div className="pw-studio-bar">
+          <div className="pw-studio-bar-group">
+            <MapIcon className="h-4 w-4 shrink-0 text-blue-700" />
+            {canManage ? (
+              <Select
+                value={planChoice}
+                onValueChange={(v) => {
+                  const next = v ?? "";
+                  setPlanChoice(next);
+                  if (next && next !== plan?.id) void applyPlan(next);
+                }}
+              >
+                <SelectTrigger className="pw-studio-select">
+                  <SelectValue placeholder="No drawing applied">
+                    {selectedPlanLabel ?? "No drawing applied"}
+                  </SelectValue>
+                </SelectTrigger>
+                <SelectContent>
+                  {planOptions.length === 0 && (
+                    <SelectItem value="__none" disabled>
+                      No drawings uploaded yet
+                    </SelectItem>
+                  )}
+                  {planOptions.map((p) => (
+                    <SelectItem key={p.id} value={p.id}>
+                      {p.name} ({p.width}×{p.height})
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            ) : (
+              <span className="pw-studio-planname">
+                {plan ? plan.name : "No drawing applied"}
+              </span>
+            )}
+            <button
+              type="button"
+              className="pw-btn"
+              onClick={() => setLibraryOpen(true)}
+            >
+              <Layers className="h-4 w-4" /> Drawing Library
+            </button>
+          </div>
+          <div className="pw-studio-bar-group">
+            {canManage && (
+              <div className="pw-seg">
+                <button
+                  type="button"
+                  className={viewMode === "view" ? "on" : ""}
+                  onClick={doneEditing}
+                >
+                  <Eye className="h-4 w-4" /> View
+                </button>
+                <button
+                  type="button"
+                  className={viewMode === "edit" ? "on" : ""}
+                  onClick={() => {
+                    setViewMode("edit");
+                    setMode("select");
+                  }}
+                >
+                  <Pencil className="h-4 w-4" /> Edit Zones
+                </button>
+              </div>
+            )}
+            <button
+              type="button"
+              className="pw-icon-btn"
+              title={fullscreen ? "Exit fullscreen (Esc)" : "Fullscreen"}
+              onClick={() => setFullscreen((f) => !f)}
+            >
+              {fullscreen ? (
+                <Minimize className="h-4 w-4" />
+              ) : (
+                <Maximize className="h-4 w-4" />
+              )}
+            </button>
+            {canManage && (
+              <MoreMenu
+                label="Plan actions"
+                items={[
+                  ...(cloneLevel && plan && mappedCount > 0
+                    ? [
+                        {
+                          label:
+                            cloneLevel === "FLOOR"
+                              ? "Copy layout to similar floors"
+                              : "Copy layout to similar flats",
+                          icon: <Copy className="h-4 w-4" />,
+                          onSelect: () => setCloneOpen(true),
+                        },
+                      ]
+                    : []),
+                  {
+                    label: "Apply / Change drawing",
+                    icon: <Layers className="h-4 w-4" />,
+                    onSelect: () => setLibraryOpen(true),
+                  },
+                  ...(plan
+                    ? [
+                        {
+                          label: "Remove drawing",
+                          icon: <Trash2 className="h-4 w-4" />,
+                          danger: true,
+                          onSelect: () => setRemovePlanOpen(true),
+                        },
+                      ]
+                    : []),
+                ]}
+              />
+            )}
+          </div>
+        </div>
+
+        {/* ── editing banner ── */}
+        {editOn && (
+          <div className="pw-studio-editbar">
+            <Pencil className="h-4 w-4" />
+            <span>
+              <strong>Editing Zones</strong> — every draw, move and reshape
+              saves automatically.
+            </span>
+            {reshape && reshapeSavedAt > 0 && (
+              <span className="pw-saved-pill">Saved ✓</span>
+            )}
+            <button
+              type="button"
+              className="pw-btn-primary"
+              onClick={doneEditing}
+            >
+              Done Editing
+            </button>
+          </div>
+        )}
+        {banner && (
+          <div className="flex items-center gap-2 rounded-lg border border-emerald-300 bg-emerald-50 px-4 py-2.5 text-[14px] font-semibold text-emerald-800">
+            <CheckCircle2 className="h-4 w-4" /> {banner}
+          </div>
+        )}
+
+        {!plan ? (
+          <div className="pw-studio-empty">
+            <MapIcon className="h-12 w-12 text-zinc-400" />
+            <p className="text-lg font-semibold text-zinc-800">
+              No drawing applied yet
+            </p>
+            <p className="text-sm text-zinc-500">
+              Apply a {LEVEL_LABELS[parentType].toLowerCase()} from the
+              library{canManage ? ", or upload a new one" : ""} to start
+              viewing {childNoun.toLowerCase()} zones.
+            </p>
+            {canManage && (
+              <div className="flex flex-wrap justify-center gap-2">
+                <button
+                  type="button"
+                  className="pw-btn-primary"
+                  onClick={() => setLibraryOpen(true)}
+                >
+                  <Layers className="h-4 w-4" /> Apply Drawing from Library
+                </button>
+                <button
+                  type="button"
+                  className="pw-btn"
+                  onClick={() => setUploadOpen(true)}
+                >
+                  <ImagePlus className="h-4 w-4" /> Upload Drawing
+                </button>
+              </div>
+            )}
+          </div>
+        ) : (
+          <div className="pw-studio-body">
+            {/* ── canvas ── */}
+            <div className="pw-studio-canvas">
+              {editOn && (
+                <div className="pw-tool-rail">
+                  {toolBtn("select", "Select", <MousePointer2 className="h-4 w-4" />)}
+                  {toolBtn("pan", "Pan", <Hand className="h-4 w-4" />)}
+                  {toolBtn("box", "Rectangle", <BoxSelect className="h-4 w-4" />)}
+                  {toolBtn("poly", "Polygon", <Spline className="h-4 w-4" />)}
+                  <span className="pw-tool-sep" />
+                  <button
+                    type="button"
+                    title="Undo"
+                    className="pw-tool"
+                    disabled={
+                      busy ||
+                      (mode === "poly"
+                        ? !polyPoints.length
+                        : !reshape?.prev)
+                    }
+                    onClick={() =>
+                      mode === "poly"
+                        ? setPolyPoints((p) => p.slice(0, -1))
+                        : undoReshape()
+                    }
+                  >
+                    <Undo2 className="h-4 w-4" />
+                  </button>
+                  <button
+                    type="button"
+                    title="Redo"
+                    className="pw-tool"
+                    disabled={busy || !reshapeRedo}
+                    onClick={redoReshape}
+                  >
+                    <Redo2 className="h-4 w-4" />
+                  </button>
+                </div>
+              )}
+
+              {editOn && mode === "poly" && (
+                <div className="pw-poly-chip">
+                  <span>
+                    {polyPoints.length} point{polyPoints.length === 1 ? "" : "s"}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={finishPolygon}
+                    disabled={polyPoints.length < 3 || busy}
+                  >
+                    <Check className="h-4 w-4" /> Finish
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setPolyPoints([])}
+                    disabled={!polyPoints.length}
+                  >
+                    <X className="h-4 w-4" /> Clear
+                  </button>
+                  <button type="button" onClick={() => setMode("select")}>
+                    <X className="h-4 w-4" /> Cancel
+                  </button>
+                </div>
+              )}
+
+              {editOn && reshape && (
+                <div className="pw-reshape-strip">
+                  <Pencil className="h-4 w-4" />
+                  <span>
+                    Reshaping{" "}
+                    <strong>
+                      {children.find((c) => c.id === reshape.childId)?.label}
+                    </strong>{" "}
+                    — drag corners/edges, or drag inside to move.
+                  </span>
+                  <button
+                    type="button"
+                    onClick={undoReshape}
+                    disabled={!reshape.prev || busy}
+                  >
+                    <Undo2 className="h-4 w-4" /> Undo
+                  </button>
+                  <button type="button" onClick={exitReshape}>
+                    <Check className="h-4 w-4" /> Done
+                  </button>
+                </div>
+              )}
+
+              {editOn && !reshape && selectedChild && mode === "box" && (
+                <p className="pw-draw-hint">
+                  Now drawing for: <strong>{selectedChild.label}</strong>
+                </p>
+              )}
+
+              <TransformWrapper
+                key={plan.id}
+                panning={{
+                  disabled:
+                    (viewMode === "edit" && mode !== "pan") ||
+                    handleDrag != null ||
+                    move != null,
+                }}
+                pinch={{ disabled: handleDrag != null || move != null }}
+                wheel={{ disabled: handleDrag != null || move != null }}
+                doubleClick={{ disabled: true }}
+                minScale={0.4}
+                maxScale={8}
+              >
+                <TransformComponent
+                  wrapperClass="!w-full !h-full !overflow-hidden rounded-xl border border-zinc-300 bg-zinc-100"
+                  contentClass="!w-full"
+                >
+                  <div
+                    ref={svgWrapRef}
+                    className="relative w-full select-none"
+                    style={{
+                      cursor:
+                        viewMode === "view" || mode === "pan"
+                          ? "grab"
+                          : mode === "select"
+                            ? "default"
+                            : drawing
+                              ? "crosshair"
+                              : "default",
+                      touchAction:
+                        viewMode === "view" || mode === "pan" ? "auto" : "none",
+                    }}
+                    onPointerDown={onPointerDown}
+                    onPointerMove={onPointerMove}
+                    onPointerUp={onPointerUp}
+                  >
+                    <img
+                      src={withBasePath(`${plan.contentUrl}?v=${plan.contentHash}`)}
+                      alt={plan.name}
+                      className="block w-full"
+                      draggable={false}
+                    />
+                    <svg
+                      viewBox="0 0 1 1"
+                      preserveAspectRatio="none"
+                      className="absolute inset-0 h-full w-full"
+                      style={{ pointerEvents: "auto" }}
+                    >
+                      {children.map((c) => {
+                        if (!c.hotspot) return null;
+                        const t = zoneTone(c);
+                        return (
+                          <polygon
+                            key={c.id}
+                            points={pointsToSvg(
+                              move?.childId === c.id
+                                ? move.points
+                                : reshape?.childId === c.id
+                                  ? reshape.points
+                                  : c.hotspot.points
+                            )}
+                            fill={t.fill}
+                            stroke={t.stroke}
+                            strokeWidth={c.id === selectedId ? 0.004 : 0.002}
+                            strokeLinejoin="round"
+                            style={{
+                              cursor:
+                                viewMode === "view" ? "pointer" : "move",
+                              pointerEvents: "auto",
+                            }}
+                            onClick={() => setSelectedId(c.id)}
+                          />
+                        );
+                      })}
+                      {dragStart && dragNow && (
+                        <polygon
+                          points={pointsToSvg(rectToPoints(dragStart, dragNow))}
+                          fill="rgba(220, 38, 38, 0.12)"
+                          stroke={PREVIEW_STROKE}
+                          strokeWidth={0.0025}
+                          strokeDasharray="0.006 0.004"
+                        />
+                      )}
+                      {polyPoints.length > 0 && (
+                        <>
+                          <polyline
+                            points={pointsToSvg(
+                              cursor ? [...polyPoints, cursor] : polyPoints
+                            )}
+                            fill="rgba(220, 38, 38, 0.10)"
+                            stroke={PREVIEW_STROKE}
+                            strokeWidth={0.0025}
+                          />
+                          {polyPoints.map((p, i) => (
+                            <circle
+                              key={i}
+                              cx={p[0]}
+                              cy={p[1]}
+                              r={0.006}
+                              fill={PREVIEW_STROKE}
+                            />
+                          ))}
+                        </>
+                      )}
+                    </svg>
+                    {/* HTML label layer */}
+                    <div className="pointer-events-none absolute inset-0">
+                      {children.map((c) =>
+                        c.hotspot ? (
+                          <span
+                            key={c.id}
+                            className={`absolute -translate-x-1/2 -translate-y-1/2 rounded-full px-2 py-0.5 text-[12px] font-bold whitespace-nowrap shadow-sm ${
+                              c.id === selectedId
+                                ? "bg-blue-600 text-white"
+                                : "bg-white/95 text-zinc-800 ring-1 ring-zinc-300"
+                            }`}
+                            style={{
+                              left: `${
+                                (move?.childId === c.id
+                                  ? polygonCentroid(move.points)
+                                  : reshape?.childId === c.id
+                                    ? polygonCentroid(reshape.points)
+                                    : c.hotspot.labelAnchor)[0] * 100
+                              }%`,
+                              top: `${
+                                (move?.childId === c.id
+                                  ? polygonCentroid(move.points)
+                                  : reshape?.childId === c.id
+                                    ? polygonCentroid(reshape.points)
+                                    : c.hotspot.labelAnchor)[1] * 100
+                              }%`,
+                            }}
+                          >
+                            {c.label}
+                          </span>
+                        ) : null
+                      )}
+                    </div>
+                    {reshape &&
+                      mode !== "pan" &&
+                      move?.childId !== reshape.childId &&
+                      editOn && (
+                        <ReshapeHandles
+                          shape={reshape.shape}
+                          points={reshape.points}
+                          onRectHandleDown={(h, e) =>
+                            startHandleDrag(e, { kind: "rect", handle: h })
+                          }
+                          onVertexDown={(i, e) =>
+                            startHandleDrag(e, { kind: "vertex", index: i })
+                          }
+                          onMidpointDown={(i, e) => startMidpointDrag(e, i)}
+                          onVertexRemove={removeVertex}
+                        />
+                      )}
+                  </div>
+                </TransformComponent>
+                <StudioZoomBar />
+              </TransformWrapper>
+              <div className="pw-legend">
+                {PLAN_ZONE_LEGEND.map((l) => (
+                  <span key={l.label}>
+                    <i style={{ background: l.color }} /> {l.label}
+                  </span>
+                ))}
+              </div>
+            </div>
+
+            {/* ── zone inspector ── */}
+            <aside className="pw-inspector">
+              <div
+                className={`pw-inspector-head${unmappedTotal > 0 ? " warn" : ""}`}
+              >
+                <p>{mappingSummary(mappedCount, children.length, childNoun)}</p>
+                {unmappedTotal > 0 && (
+                  <span>
+                    {unmappedTotal} {childNoun.toLowerCase()}
+                    {unmappedTotal === 1 ? "" : "s"} still unmapped
+                  </span>
+                )}
+              </div>
+              <div className="pw-inspector-search">
+                <Search className="h-4 w-4" />
+                <input
+                  value={childSearch}
+                  onChange={(e) => setChildSearch(e.target.value)}
+                  placeholder={`Search ${childNoun.toLowerCase()}s…`}
+                />
+              </div>
+              <div className="pw-inspector-list">
+                {editOn && unmapped.length > 0 && (
+                  <p className="pw-inspector-sec">Unmapped — select to draw</p>
+                )}
+                {rows.map((c) => {
+                  const p = progressMap[c.id];
+                  const t = c.hotspot ? zoneTone(c) : null;
+                  return (
+                    <button
+                      key={c.id}
+                      type="button"
+                      className={`pw-inspector-row${c.id === selectedId ? " on" : ""}`}
+                      onClick={() => setSelectedId(c.id)}
+                    >
+                      <i
+                        className="pw-dot"
+                        style={{
+                          background: t ? t.stroke : "#f59e0b",
+                        }}
+                      />
+                      <span className="pw-inspector-name">
+                        {c.label}
+                        {c.sublabel && <small>{c.sublabel}</small>}
+                      </span>
+                      <span className="pw-inspector-pct">
+                        {p?.percent != null ? `${Math.round(p.percent)}%` : ""}
+                      </span>
+                    </button>
+                  );
+                })}
+                {!rows.length && (
+                  <p className="pw-inspector-none">
+                    {q
+                      ? `No ${childNoun.toLowerCase()}s match "${childSearch}".`
+                      : `No active ${childNoun.toLowerCase()}s yet.`}
+                  </p>
+                )}
+              </div>
+              {selectedChild && (
+                <div className="pw-inspector-foot">
+                  <p className="pw-inspector-selname">{selectedChild.label}</p>
+                  <p className="pw-inspector-selsub">
+                    {selProgress && selProgress.totalActivities > 0
+                      ? `${selProgress.completedActivities} of ${selProgress.totalActivities} completed`
+                      : (selectedChild.sublabel ?? "")}
+                  </p>
+                  {editOn && selectedChild.hotspot && (
+                    <div className="pw-inspector-actions">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setMode("box");
+                          enterReshape(selectedChild);
+                        }}
+                      >
+                        <Pencil className="h-3.5 w-3.5" /> Edit Shape
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          exitReshape();
+                          setMode("box");
+                        }}
+                      >
+                        <BoxSelect className="h-3.5 w-3.5" /> Redraw
+                      </button>
+                      <button
+                        type="button"
+                        className="danger"
+                        disabled={busy}
+                        onClick={() => setRemoveZoneTarget(selectedChild)}
+                      >
+                        <Trash2 className="h-3.5 w-3.5" /> Remove
+                      </button>
+                    </div>
+                  )}
+                  {editOn && !selectedChild.hotspot && (
+                    <p className="pw-inspector-drawhint">
+                      Select the Rectangle or Polygon tool, then draw on the
+                      canvas to map this {childNoun.toLowerCase()}.
+                    </p>
+                  )}
+                  <button
+                    type="button"
+                    className="pw-btn-primary pw-inspector-cta"
+                    onClick={() =>
+                      router.push(
+                        `/dashboard/progress-app/${CHILD_ROUTE[childType]}/${selectedChild.id}`
+                      )
+                    }
+                  >
+                    {zoneCtaLabel(childType)} <ArrowRight className="h-4 w-4" />
+                  </button>
+                </div>
+              )}
+              {canManage && viewMode === "edit" && (
+                <button
+                  type="button"
+                  onClick={() => setCreateOpen(true)}
+                  disabled={busy}
+                  className="pw-inspector-add"
+                >
+                  <Plus className="h-4 w-4" /> Add {childNoun}
+                </button>
+              )}
+            </aside>
+          </div>
+        )}
+
+        <UploadPlanDialog
+          open={uploadOpen}
+          onOpenChange={setUploadOpen}
+          siteId={siteId}
+          level={parentType}
+          onDone={() => router.refresh()}
+        />
+
+        <CreateChildDialog
+          open={createOpen}
+          onOpenChange={(v) => {
+            setCreateOpen(v);
+            if (!v) setPendingGeom(null);
+          }}
+          childNoun={childNoun}
+          hasZone={pendingGeom != null}
+          busy={busy}
+          onSubmit={createChildAndMap}
+        />
+
+        {cloneLevel && (
+          <CloneLayoutDialog
+            open={cloneOpen}
+            onOpenChange={setCloneOpen}
+            level={cloneLevel}
+            sourceId={parentId}
+            siblings={cloneSiblings ?? []}
+            sourceWingCode={cloneSourceWingCode}
+            sourceSuffix={cloneSourceSuffix}
+            sourceFlatType={cloneSourceFlatType}
+          />
+        )}
+
+        <ConfirmAction
+          open={removePlanOpen}
+          title="Remove drawing?"
+          description={`"${plan?.name}" will be unassigned from this ${parentType.toLowerCase()} — zones stay saved on the drawing.`}
+          confirmLabel="Remove Drawing"
+          danger
+          busy={applying}
+          onCancel={() => setRemovePlanOpen(false)}
+          onConfirm={() => {
+            setRemovePlanOpen(false);
+            void applyPlan(null);
+          }}
+        />
+
+        <ConfirmAction
+          open={removeZoneTarget != null}
+          title={`Remove ${removeZoneTarget?.label ?? ""} zone?`}
+          description="The mapped area on the drawing will be deleted. You can redraw it later."
+          confirmLabel="Remove Zone"
+          danger
+          busy={busy}
+          onCancel={() => setRemoveZoneTarget(null)}
+          onConfirm={() => {
+            const t = removeZoneTarget;
+            setRemoveZoneTarget(null);
+            if (t) void removeZone(t);
+          }}
+        />
+
+        {renderLibrary?.({
+          open: libraryOpen,
+          onOpenChange: setLibraryOpen,
+          siteId,
+          level: parentType,
+          currentPlanId: plan?.id ?? null,
+          canManage,
+          onApply: (id) => applyPlan(id),
+        })}
+      </div>
+    );
+  }
 
   return (
     <Card className="shadow-sm" id="visual-plan">
@@ -1378,7 +2180,7 @@ function CreateChildDialog({
 
 /* ──────────────────────── upload dialog ──────────────────────────── */
 
-function UploadPlanDialog({
+export function UploadPlanDialog({
   open,
   onOpenChange,
   siteId,
@@ -1746,6 +2548,42 @@ function ReshapeHandles({
         }}
       />
       {out}
+    </div>
+  );
+}
+
+/* ── studio floating zoom bar — lives inside a TransformWrapper ── */
+
+function StudioZoomBar() {
+  const { zoomIn, zoomOut, resetTransform } = useControls();
+  const [scale, setScale] = useState(1);
+  useTransformEffect(({ state }) => {
+    if (state.scale !== scale) setScale(state.scale);
+  });
+  return (
+    <div className="pw-zoom-bar">
+      <button
+        type="button"
+        title="Zoom out"
+        onClick={() => zoomOut(0.35, 200, "easeOut")}
+      >
+        <ZoomOut className="h-4 w-4" />
+      </button>
+      <span className="pw-zoom-pct">{Math.round(scale * 100)}%</span>
+      <button
+        type="button"
+        title="Zoom in"
+        onClick={() => zoomIn(0.35, 200, "easeOut")}
+      >
+        <ZoomIn className="h-4 w-4" />
+      </button>
+      <button
+        type="button"
+        title="Fit to view"
+        onClick={() => resetTransform(200, "easeOut")}
+      >
+        <Maximize className="h-4 w-4" /> Fit
+      </button>
     </div>
   );
 }

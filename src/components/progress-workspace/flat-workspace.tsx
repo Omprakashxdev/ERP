@@ -11,7 +11,7 @@ import { WorkspaceHeader, WorkspaceTabs } from "./ui";
 import { EntityActions } from "./entity-actions";
 import { HierarchyChildren } from "@/app/dashboard/progress-app/hierarchy-children";
 import { QuantityRollupCard } from "@/components/progress-app/quantity-rollup-card";
-import { VisualPlanMapper } from "@/app/dashboard/progress-app/visual-plan-mapper";
+import { PlanStudio } from "./plan-studio";
 import { PhotoGallery } from "@/app/dashboard/progress-app/photo-gallery";
 import type { RollupLike } from "@/app/dashboard/progress-app/progress-bar";
 
@@ -163,7 +163,7 @@ export function FlatWorkspace({
       )}
       {tab === "plan" &&
         (mapper ? (
-          <VisualPlanMapper
+          <PlanStudio
             parentType="FLAT"
             parentId={flat.id}
             childType="ROOM"
