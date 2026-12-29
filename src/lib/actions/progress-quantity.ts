@@ -28,6 +28,8 @@ const exportSchema = z.object({
   filters: z
     .object({
       itemKey: z.string().max(300).nullable().optional(),
+      search: z.string().max(120).nullable().optional(),
+      unit: z.string().max(30).nullable().optional(),
       from: isoDay,
       to: isoDay,
     })

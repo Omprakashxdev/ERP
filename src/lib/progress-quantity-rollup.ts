@@ -43,6 +43,10 @@ export interface QtyLedgerRow {
 export interface QtyFilters {
   /** Group key from `itemKey()`; omitted = all items. */
   itemKey?: string | null;
+  /** Case-insensitive substring match on the item name. */
+  search?: string | null;
+  /** Exact unit match (e.g. "SQM") — keeps unlike units separate. */
+  unit?: string | null;
   /** Inclusive IST calendar days ("YYYY-MM-DD") applied to endDate. */
   from?: string | null;
   to?: string | null;
@@ -108,7 +112,21 @@ export function completedInRange(row: QtyLedgerRow, f: QtyFilters): boolean {
 }
 
 export function filterRows(rows: QtyLedgerRow[], f: QtyFilters): QtyLedgerRow[] {
-  return f.itemKey ? rows.filter((r) => itemKey(r.itemName, r.unit) === f.itemKey) : rows;
+  const search = f.search?.trim().toLowerCase();
+  const unit = f.unit?.trim().toUpperCase();
+  return rows.filter((r) => {
+    if (f.itemKey && itemKey(r.itemName, r.unit) !== f.itemKey) return false;
+    if (search && !r.itemName.toLowerCase().includes(search)) return false;
+    if (unit && (r.unit ?? "").toUpperCase() !== unit) return false;
+    return true;
+  });
+}
+
+/** Distinct units present in scope — drives the "All Units" filter. */
+export function unitOptions(rows: QtyLedgerRow[]): string[] {
+  const units = new Set<string>();
+  for (const r of rows) if (r.unit?.trim()) units.add(r.unit.trim().toUpperCase());
+  return [...units].sort();
 }
 
 /** Item-wise totals, sorted by item name then unit. */

@@ -491,3 +491,142 @@ export function historyTransitionLabel(
 
 export const ROOM_TABS = ["activities", "photos", "history"] as const;
 export const TEMPLATE_TABS = ["activities", "rooms", "settings"] as const;
+
+/* ─────────────────── BOQ / team / photo workspaces ─────────────────── */
+
+/** Human-readable access badge for a site assignment. */
+export function accessSummary(canView: boolean, canUpdate: boolean): string {
+  if (canUpdate) return "View & Update";
+  if (canView) return "View only";
+  return "No access";
+}
+
+export interface GalleryPhotoShape {
+  uploadedAt: string | Date;
+  targetType: "SITE" | "FLAT" | "ROOM" | "ACTIVITY";
+  roomActivity?: { activityNameSnapshot: string } | null;
+  room?: {
+    roomName: string;
+    flat?: {
+      flatNumber: string;
+      floor?: {
+        floorIdentifier: string;
+        wing?: { name: string } | null;
+      } | null;
+    } | null;
+  } | null;
+  flat?: {
+    flatNumber: string;
+    floor?: {
+      floorIdentifier: string;
+      wing?: { name: string } | null;
+    } | null;
+  } | null;
+}
+
+/** Wing › Floor › Flat › Room chain resolved from the photo's target. */
+export function photoLocation(p: GalleryPhotoShape): {
+  wing?: string;
+  floor?: string;
+  flat?: string;
+  room?: string;
+} {
+  const flatNode = p.room?.flat ?? p.flat ?? null;
+  return {
+    wing: flatNode?.floor?.wing?.name ?? undefined,
+    floor: flatNode?.floor?.floorIdentifier ?? undefined,
+    flat: flatNode?.flatNumber ?? undefined,
+    room: p.room?.roomName ?? undefined,
+  };
+}
+
+/** One-line location label, e.g. "Flat 31 · Hall". */
+export function photoLocationLabel(p: GalleryPhotoShape): string {
+  const loc = photoLocation(p);
+  const parts: string[] = [];
+  if (loc.flat) parts.push(`Flat ${loc.flat}`);
+  if (loc.room) parts.push(loc.room);
+  return parts.join(" · ") || "Site";
+}
+
+export interface PhotoFilters {
+  wing?: string;
+  floor?: string;
+  flat?: string;
+  room?: string;
+  activity?: string;
+  /** Exact IST day "YYYY-MM-DD". */
+  date?: string;
+}
+
+export function photoMatchesFilters(
+  p: GalleryPhotoShape,
+  f: PhotoFilters
+): boolean {
+  const loc = photoLocation(p);
+  if (f.wing && loc.wing !== f.wing) return false;
+  if (f.floor && loc.floor !== f.floor) return false;
+  if (f.flat && loc.flat !== f.flat) return false;
+  if (f.room && loc.room !== f.room) return false;
+  if (f.activity && p.roomActivity?.activityNameSnapshot !== f.activity)
+    return false;
+  if (f.date && photoDayKey(p.uploadedAt) !== f.date) return false;
+  return true;
+}
+
+/** IST calendar day key for grouping ("YYYY-MM-DD"). */
+export function photoDayKey(d: string | Date): string {
+  const dt = typeof d === "string" ? new Date(d) : d;
+  return dt.toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
+}
+
+const PHOTO_DAY_FMT: Intl.DateTimeFormatOptions = {
+  day: "numeric",
+  month: "short",
+  year: "numeric",
+  timeZone: "Asia/Kolkata",
+};
+
+/** "Today" / "Yesterday" / "28 Dec 2026" group heading. */
+export function photoDayLabel(dayKey: string, todayKey?: string): string {
+  const today = todayKey ?? photoDayKey(new Date());
+  if (dayKey === today) return "Today";
+  const yesterday = photoDayKey(new Date(Date.now() - 86400000));
+  if (!todayKey && dayKey === yesterday) return "Yesterday";
+  return new Date(`${dayKey}T12:00:00Z`).toLocaleDateString(
+    "en-IN",
+    PHOTO_DAY_FMT
+  );
+}
+
+/** Newest-first day groups for the gallery. */
+export function groupPhotosByDay<T extends GalleryPhotoShape>(
+  photos: T[]
+): { day: string; photos: T[] }[] {
+  const groups = new Map<string, T[]>();
+  for (const p of photos) {
+    const day = photoDayKey(p.uploadedAt);
+    const g = groups.get(day) ?? [];
+    g.push(p);
+    groups.set(day, g);
+  }
+  return [...groups.entries()]
+    .sort((a, b) => b[0].localeCompare(a[0]))
+    .map(([day, ps]) => ({ day, photos: ps }));
+}
+
+/** Distinct non-empty values for one photo-filter dimension. */
+export function photoFilterOptions(
+  photos: GalleryPhotoShape[],
+  field: "wing" | "floor" | "flat" | "room" | "activity"
+): string[] {
+  const values = new Set<string>();
+  for (const p of photos) {
+    const v =
+      field === "activity"
+        ? p.roomActivity?.activityNameSnapshot
+        : photoLocation(p)[field];
+    if (v) values.add(v);
+  }
+  return [...values].sort((a, b) => a.localeCompare(b));
+}

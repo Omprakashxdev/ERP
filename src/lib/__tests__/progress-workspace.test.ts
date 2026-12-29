@@ -21,6 +21,13 @@ import {
   activityPrimaryAction,
   templateStepTotal,
   historyTransitionLabel,
+  accessSummary,
+  photoLocation,
+  photoLocationLabel,
+  photoMatchesFilters,
+  photoDayKey,
+  photoDayLabel,
+  groupPhotosByDay,
 } from "../progress-workspace";
 
 describe("resolveWorkspaceTab", () => {
@@ -363,5 +370,102 @@ describe("historyTransitionLabel", () => {
     expect(historyTransitionLabel("IN_PROGRESS", "ON_HOLD")).toBe(
       "Ongoing → On hold"
     );
+  });
+});
+
+describe("accessSummary", () => {
+  it("maps view/update flags to badges", () => {
+    expect(accessSummary(true, true)).toBe("View & Update");
+    expect(accessSummary(true, false)).toBe("View only");
+    expect(accessSummary(false, false)).toBe("No access");
+  });
+});
+
+describe("photoLocation", () => {
+  it("resolves the wing › floor › flat › room chain", () => {
+    const loc = photoLocation({
+      uploadedAt: "2026-12-28T10:00:00Z",
+      targetType: "ROOM",
+      room: {
+        roomName: "Hall",
+        flat: {
+          flatNumber: "31",
+          floor: { floorIdentifier: "0", wing: { name: "Wing 2" } },
+        },
+      },
+    });
+    expect(loc).toEqual({ wing: "Wing 2", floor: "0", flat: "31", room: "Hall" });
+  });
+
+  it("falls back to flat-level photos without a room", () => {
+    const loc = photoLocation({
+      uploadedAt: "2026-12-28T10:00:00Z",
+      targetType: "FLAT",
+      flat: {
+        flatNumber: "31",
+        floor: { floorIdentifier: "0", wing: { name: "Wing 2" } },
+      },
+    });
+    expect(loc.room).toBeUndefined();
+    expect(
+      photoLocationLabel({
+        uploadedAt: "2026-12-28T10:00:00Z",
+        targetType: "FLAT",
+        flat: {
+          flatNumber: "31",
+          floor: { floorIdentifier: "0", wing: { name: "Wing 2" } },
+        },
+      })
+    ).toBe("Flat 31");
+  });
+});
+
+describe("photoMatchesFilters", () => {
+  const p = {
+    uploadedAt: "2026-12-28T10:00:00Z",
+    targetType: "ACTIVITY" as const,
+    roomActivity: { activityNameSnapshot: "Plaster" },
+    room: {
+      roomName: "Hall",
+      flat: {
+        flatNumber: "31",
+        floor: { floorIdentifier: "0", wing: { name: "Wing 2" } },
+      },
+    },
+  };
+  it("matches each dimension and rejects mismatches", () => {
+    expect(photoMatchesFilters(p, { wing: "Wing 2" })).toBe(true);
+    expect(photoMatchesFilters(p, { flat: "31", room: "Hall" })).toBe(true);
+    expect(photoMatchesFilters(p, { activity: "Plaster" })).toBe(true);
+    expect(photoMatchesFilters(p, { wing: "Wing 1" })).toBe(false);
+    expect(photoMatchesFilters(p, { activity: "Paint" })).toBe(false);
+  });
+  it("filters by IST calendar day", () => {
+    const day = photoDayKey(p.uploadedAt);
+    expect(photoMatchesFilters(p, { date: day })).toBe(true);
+    expect(photoMatchesFilters(p, { date: "2000-01-01" })).toBe(false);
+  });
+});
+
+describe("groupPhotosByDay", () => {
+  it("groups newest day first", () => {
+    const groups = groupPhotosByDay([
+      { uploadedAt: "2026-12-26T10:00:00Z", targetType: "SITE" },
+      { uploadedAt: "2026-12-28T10:00:00Z", targetType: "SITE" },
+      { uploadedAt: "2026-12-28T12:00:00Z", targetType: "SITE" },
+    ]);
+    expect(groups.map((g) => g.day)).toEqual([
+      photoDayKey("2026-12-28T10:00:00Z"),
+      photoDayKey("2026-12-26T10:00:00Z"),
+    ]);
+    expect(groups[0].photos).toHaveLength(2);
+  });
+});
+
+describe("photoDayLabel", () => {
+  it("labels Today/Yesterday and formats older dates", () => {
+    const today = photoDayKey(new Date());
+    expect(photoDayLabel(today, today)).toBe("Today");
+    expect(photoDayLabel("2026-12-28", today)).toBe("28 Dec 2026");
   });
 });

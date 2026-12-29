@@ -22,8 +22,33 @@ const photoSelect = {
   roomActivity: {
     select: { activityNameSnapshot: true, status: true },
   },
-  room: { select: { roomName: true } },
-  flat: { select: { flatNumber: true } },
+  room: {
+    select: {
+      roomName: true,
+      flat: {
+        select: {
+          flatNumber: true,
+          floor: {
+            select: {
+              floorIdentifier: true,
+              wing: { select: { name: true } },
+            },
+          },
+        },
+      },
+    },
+  },
+  flat: {
+    select: {
+      flatNumber: true,
+      floor: {
+        select: {
+          floorIdentifier: true,
+          wing: { select: { name: true } },
+        },
+      },
+    },
+  },
 } as const;
 
 type Scope =

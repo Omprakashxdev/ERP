@@ -10,7 +10,7 @@ import { wingDisplayLabel } from "@/lib/progress-labels";
 import { WorkspaceHeader, WorkspaceTabs } from "./ui";
 import { EntityActions } from "./entity-actions";
 import { HierarchyChildren } from "@/app/dashboard/progress-app/hierarchy-children";
-import { QuantityRollupCard } from "@/components/progress-app/quantity-rollup-card";
+import { BOQReportWorkspace } from "./boq-report-workspace";
 import { PlanStudio } from "./plan-studio";
 import type { RollupLike } from "@/app/dashboard/progress-app/progress-bar";
 
@@ -163,8 +163,9 @@ export function FloorWorkspace({
           <p className="pw-empty">No floor plan uploaded yet.</p>
         ))}
       {tab === "boq" && (
-        <QuantityRollupCard
+        <BOQReportWorkspace
           scope={{ floorId: floor.id }}
+          scopeLabel={label}
           views={["flat", "room"]}
           title={`${wing.code} floor ${floor.floorIdentifier}`}
         />

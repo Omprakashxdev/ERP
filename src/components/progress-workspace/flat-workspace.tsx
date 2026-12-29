@@ -10,9 +10,9 @@ import { flatDisplayLabel, wingDisplayLabel } from "@/lib/progress-labels";
 import { WorkspaceHeader, WorkspaceTabs } from "./ui";
 import { EntityActions } from "./entity-actions";
 import { HierarchyChildren } from "@/app/dashboard/progress-app/hierarchy-children";
-import { QuantityRollupCard } from "@/components/progress-app/quantity-rollup-card";
+import { BOQReportWorkspace } from "./boq-report-workspace";
 import { PlanStudio } from "./plan-studio";
-import { PhotoGallery } from "@/app/dashboard/progress-app/photo-gallery";
+import { PhotoGalleryWorkspace } from "./photo-gallery-workspace";
 import type { RollupLike } from "@/app/dashboard/progress-app/progress-bar";
 
 interface FlatData {
@@ -182,13 +182,20 @@ export function FlatWorkspace({
           <p className="pw-empty">No flat plan uploaded yet.</p>
         ))}
       {tab === "boq" && (
-        <QuantityRollupCard
+        <BOQReportWorkspace
           scope={{ flatId: flat.id }}
+          scopeLabel={label}
           views={["room"]}
           title={`${wing.code} flat ${flat.flatNumber}`}
         />
       )}
-      {tab === "photos" && <PhotoGallery photos={photos as never} />}
+      {tab === "photos" && (
+        <PhotoGalleryWorkspace
+          photos={photos as never}
+          level="flat"
+          siteName={site.siteName}
+        />
+      )}
     </div>
   );
 }

@@ -2,10 +2,12 @@ import { describe, it, expect } from "vitest";
 import * as XLSX from "xlsx";
 import { buildLedgerCsv, buildQuantityWorkbook } from "@/lib/progress-quantity-export";
 import {
+  filterRows,
   itemKey,
   itemOptions,
   rollupBy,
   summarizeItems,
+  unitOptions,
   type QtyLedgerRow,
 } from "@/lib/progress-quantity-rollup";
 
@@ -217,5 +219,18 @@ describe("exports", () => {
     const plasterIdx = head.indexOf("Plaster");
     expect(hall[plasterIdx + 1]).toBe("Completed"); // Status sub-column
     expect(hall[plasterIdx + 3]).toBe(120.5);      // Quantity sub-column
+  });
+});
+
+describe("filterRows search/unit + unitOptions", () => {
+  it("filters by item-name substring (case-insensitive)", () => {
+    expect(filterRows(ledger, { search: "floor" }).length).toBe(1);
+    expect(filterRows(ledger, { search: "PLASTER" }).length).toBe(5);
+    expect(filterRows(ledger, { search: "nope" }).length).toBe(0);
+  });
+  it("filters by unit, keeping unlike units separate", () => {
+    expect(filterRows(ledger, { unit: "sqm" }).length).toBe(5);
+    expect(filterRows(ledger, { unit: "CUM" }).length).toBe(1);
+    expect(unitOptions(ledger)).toEqual(["CUM", "SQM"]);
   });
 });

@@ -47,10 +47,10 @@ import {
 import { SitePlanPreview } from "./site-plan-preview";
 import { HierarchyExplorer } from "./hierarchy-explorer";
 import { SiteForm } from "@/app/dashboard/progress-app/site-form";
-import { QuantityRollupCard } from "@/components/progress-app/quantity-rollup-card";
+import { BOQReportWorkspace } from "./boq-report-workspace";
 import { SetupLifecycleCoach } from "@/components/progress-app/setup-lifecycle-coach";
-import { SiteAssignments } from "@/app/dashboard/progress-app/sites/[id]/site-assignments";
-import { PhotoGallery } from "@/app/dashboard/progress-app/photo-gallery";
+import { TeamWorkspace } from "./team-workspace";
+import { PhotoGalleryWorkspace } from "./photo-gallery-workspace";
 import { PlanStudio } from "./plan-studio";
 import type { MapperChild, MapperPlan } from "@/lib/actions/progress-visual-plan";
 
@@ -400,17 +400,24 @@ export function SiteWorkspace({
       )}
 
       {tab === "boq" && (
-        <QuantityRollupCard
+        <BOQReportWorkspace
           scope={{ siteId: site.id }}
+          scopeLabel={site.siteName}
           views={["wing", "floor", "flat", "room"]}
           title={site.siteName}
         />
       )}
 
-      {tab === "photos" && <PhotoGallery photos={photos as never} />}
+      {tab === "photos" && (
+        <PhotoGalleryWorkspace
+          photos={photos as never}
+          level="site"
+          siteName={site.siteName}
+        />
+      )}
 
       {tab === "team" && (
-        <SiteAssignments
+        <TeamWorkspace
           siteId={site.id}
           assignments={assignments as never}
           history={history as never}

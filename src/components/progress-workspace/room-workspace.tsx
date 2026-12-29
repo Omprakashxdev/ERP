@@ -26,7 +26,7 @@ import {
 } from "@/app/dashboard/progress-app/rooms/[roomId]/room-checklist-panel";
 import { AssignChecklist } from "@/app/dashboard/progress-app/rooms/[roomId]/assign-checklist";
 import { CreateChecklistButton } from "@/app/dashboard/progress-app/rooms/[roomId]/inline-checklist-builder";
-import { PhotoGallery } from "@/app/dashboard/progress-app/photo-gallery";
+import { PhotoGalleryWorkspace } from "./photo-gallery-workspace";
 import { floorDisplayLabel } from "@/lib/progress-floor-gen";
 import { flatDisplayLabel, wingDisplayLabel } from "@/lib/progress-labels";
 
@@ -286,7 +286,13 @@ export function RoomWorkspace({
           </div>
         ))}
 
-      {tab === "photos" && <PhotoGallery photos={photos as never} />}
+      {tab === "photos" && (
+        <PhotoGalleryWorkspace
+          photos={photos as never}
+          level="room"
+          siteName={site.siteName}
+        />
+      )}
 
       {tab === "history" &&
         (history.length === 0 ? (
