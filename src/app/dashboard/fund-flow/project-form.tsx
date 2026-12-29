@@ -32,6 +32,7 @@ import type { DuplicateMatch } from "@/lib/duplicate-check";
 import { getRegions } from "@/lib/actions/region";
 import { getClients } from "@/lib/actions/client";
 import { getStaff } from "@/lib/actions/staff";
+import { getMasterList } from "@/lib/actions/masters";
 import type { FundFlowWithComputed } from "@/types/fund-flow";
 import { cn } from "@/lib/utils";
 import { Plus, Trash2, Loader2 } from "lucide-react";
@@ -55,6 +56,7 @@ interface MasterData {
   regions: { id: string; name: string }[];
   clients: { id: string; name: string }[];
   staff: { id: string; name: string | null }[];
+  typeMasters: { id: string; name: string }[];
 }
 
 interface AssignmentRow {
@@ -203,6 +205,7 @@ export function ProjectForm({ project, mode, onClose, embedded }: ProjectFormPro
     regions: [],
     clients: [],
     staff: [],
+    typeMasters: [],
   });
   const [masterLoading, setMasterLoading] = useState(true);
 
@@ -252,17 +255,33 @@ export function ProjectForm({ project, mode, onClose, embedded }: ProjectFormPro
 
   useEffect(() => {
     async function load() {
-      const [regionsRes, clientsRes, staffRes] = await Promise.all([
-        getRegions(),
-        getClients(),
-        getStaff(),
-      ]);
+      const [regionsRes, clientsRes, staffRes, typeMastersRes] =
+        await Promise.all([
+          getRegions(),
+          getClients(),
+          getStaff(),
+          getMasterList("typeMaster"),
+        ]);
+      const typeMasters = (typeMastersRes.data ?? []) as {
+        id: string;
+        name: string;
+      }[];
       setMaster({
         regions: (regionsRes.data ?? []) as { id: string; name: string }[],
         clients: (clientsRes.data ?? []) as { id: string; name: string }[],
         staff: (staffRes.data ?? []) as { id: string; name: string | null }[],
+        typeMasters,
       });
       setMasterLoading(false);
+      const stored = project?.serviceType;
+      if (stored) {
+        const canonical = typeMasters.find(
+          (t) => t.name.toLowerCase() === stored.toLowerCase()
+        );
+        if (canonical && canonical.name !== stored) {
+          updateField("serviceType", canonical.name);
+        }
+      }
     }
     load();
   }, []);
@@ -649,30 +668,43 @@ export function ProjectForm({ project, mode, onClose, embedded }: ProjectFormPro
 
                   <div className="space-y-1.5">
                     <div className="flex items-center justify-between">
-                      <Label htmlFor="serviceType">Service type (PMC / TPI)</Label>
-                      <div className="flex flex-wrap gap-1">
-                        {["PMC", "TPI", "EPC", "Consultancy"].map((t) => (
-                          <button
-                            key={t}
-                            type="button"
-                            onClick={() => updateField("serviceType", t)}
-                            className={`text-xs px-1.5 py-0.5 rounded border transition-colors ${
-                              form.serviceType === t
-                                ? "bg-zinc-900 text-white border-zinc-900"
-                                : "bg-zinc-100 text-zinc-600 hover:bg-zinc-200 border-zinc-200"
-                            }`}
-                          >
-                            {t}
-                          </button>
-                        ))}
-                      </div>
+                      <Label htmlFor="serviceType">Service type</Label>
+                      <a
+                        href="/dashboard/masters?tab=typeMaster"
+                        target="_blank"
+                        className="text-xs text-zinc-500 hover:text-zinc-900 hover:underline"
+                      >
+                        Manage options in Masters → Type Master
+                      </a>
                     </div>
-                    <Input
-                      id="serviceType"
-                      value={form.serviceType}
-                      onChange={(e) => updateField("serviceType", e.target.value)}
-                      placeholder="e.g. PMC, TPI"
-                    />
+                    <Select
+                      value={form.serviceType || "none"}
+                      onValueChange={(v) =>
+                        updateField("serviceType", v === "none" ? "" : (v ?? ""))
+                      }
+                    >
+                      <SelectTrigger id="serviceType">
+                        <SelectValue placeholder="Select service type" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="none">None</SelectItem>
+                        {master.typeMasters.map((t) => (
+                          <SelectItem key={t.id} value={t.name}>
+                            {t.name}
+                          </SelectItem>
+                        ))}
+                        {form.serviceType &&
+                          !master.typeMasters.some(
+                            (t) =>
+                              t.name.toLowerCase() ===
+                              form.serviceType.toLowerCase()
+                          ) && (
+                            <SelectItem value={form.serviceType}>
+                              {form.serviceType} (legacy)
+                            </SelectItem>
+                          )}
+                      </SelectContent>
+                    </Select>
                   </div>
 
                   <div className="space-y-1.5">

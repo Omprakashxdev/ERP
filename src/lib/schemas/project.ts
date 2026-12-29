@@ -54,7 +54,7 @@ export const projectCreateSchema = z.object({
     .nullable(),
   status: z.nativeEnum(ProjectStatus).default(ProjectStatus.ACTIVE),
   workType: z.string(),
-  serviceType: z.string(),
+  serviceType: z.string().trim().max(100),
   contractorId: optionalCuid,
   assignments: z.array(projectAssignmentSchema).optional(),
   feeStages: z.array(projectFeeStageSchema).optional(),

@@ -2,6 +2,7 @@
 
 import { prisma } from "@/lib/prisma";
 import { normalizeLocationName } from "@/lib/location-options";
+import { listTypeMasterNames, matchTypeMasterName } from "@/lib/service-type";
 import { resolveTadaScope, tadaScopeWhere, requireLinkedStaff } from "@/lib/tada-visibility";
 import { addMonths, getIndianFinancialYear } from "@/lib/date-utils";
 import {
@@ -403,12 +404,19 @@ export async function importModule(
     } catch {
       dedupIndex = null;
     }
+    let typeMasterNames: string[] = [];
+    try {
+      typeMasterNames = await listTypeMasterNames();
+    } catch {
+      typeMasterNames = [];
+    }
 
     for (let i = 0; i < rows.length; i++) {
       const rowNum = rowNumbers[i];
       try {
         const row = rows[i];
         const data = parseImportRow(parsed.module, row, config, corrections, rowNum);
+        applyServiceTypeCheck(data, typeMasterNames, corrections, rowNum);
 
         // Resolve relation fields by name lookup
         await resolveRelations(parsed.module, data, row as Record<string, string>, corrections, rowNum - 1);
@@ -1111,6 +1119,16 @@ async function autoCreateProjectFromImport(name: string, row: Record<string, str
   const costNum = parseFloat(rawCost);
   const estimatedCost = new Decimal(isNaN(costNum) ? 0 : costNum);
 
+  const rawProjectServiceType = String(row["project_serviceType"] ?? "");
+  let resolvedProjectServiceType: string;
+  try {
+    resolvedProjectServiceType =
+      matchTypeMasterName(rawProjectServiceType, await listTypeMasterNames()) ??
+      (rawProjectServiceType.trim() || "AUTO");
+  } catch {
+    resolvedProjectServiceType = rawProjectServiceType.trim() || "AUTO";
+  }
+
   const p = await prisma.project.create({
     data: {
       name,
@@ -1125,7 +1143,7 @@ async function autoCreateProjectFromImport(name: string, row: Record<string, str
       estimatedCost,
       totalFee,
       workType: row["project_workType"] || "AUTO",
-      serviceType: row["project_serviceType"] || "AUTO",
+      serviceType: resolvedProjectServiceType,
     },
   });
 
@@ -1769,6 +1787,30 @@ async function resolveRelations(
   }
 }
 
+function applyServiceTypeCheck(
+  data: Record<string, unknown>,
+  typeMasterNames: string[],
+  notes: string[],
+  rowNum: number
+): void {
+  if (typeof data.serviceType !== "string") return;
+  const trimmed = data.serviceType.trim();
+  if (!trimmed) return;
+  const canonical = matchTypeMasterName(trimmed, typeMasterNames);
+  if (canonical) {
+    if (canonical !== trimmed) {
+      data.serviceType = canonical;
+      notes.push(
+        `Row ${rowNum}: serviceType "${trimmed}" → "${canonical}" (Type Master match)`
+      );
+    }
+  } else {
+    notes.push(
+      `Row ${rowNum}: Unrecognized service type "${trimmed}" — kept as entered; add it in Masters → Type Master`
+    );
+  }
+}
+
 function parseImportRow(
   module: string,
   row: Record<string, unknown>,
@@ -1973,6 +2015,12 @@ export async function previewBulkImport(
       dedupIndex = null;
     }
 
+    let typeMasterNames: string[] = [];
+    try {
+      typeMasterNames = await listTypeMasterNames();
+    } catch {
+      typeMasterNames = [];
+    }
     const fillCounts = new Map<string, number>();
     const bump = (msg: string) => fillCounts.set(msg, (fillCounts.get(msg) ?? 0) + 1);
     const previewRows: BulkImportPreviewResult["previewRows"] = [];
@@ -1993,6 +2041,7 @@ export async function previewBulkImport(
       try {
         const rowCorrections: string[] = [];
         data = parseImportRow(parsed.module, row, config, rowCorrections, rowNum);
+        applyServiceTypeCheck(data, typeMasterNames, rowCorrections, rowNum);
         for (const c of rowCorrections) warnings.push(c.replace(`Row ${rowNum}: `, ""));
 
         await previewResolveRelations(parsed.module, data, row as Record<string, string>, warnings);

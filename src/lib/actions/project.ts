@@ -14,6 +14,7 @@ import {
 } from "@/lib/schemas/project";
 import { addExcelMonths } from "@/lib/date-utils";
 import { computeTotalFee } from "@/lib/fund-flow-calcs";
+import { normalizeServiceTypeName } from "@/lib/service-type";
 import { withAuth, checkRateLimit, audit, sanitizeForAudit, ActionResult } from "./wrapper";
 
 const mutationRoles = [Role.ADMIN, Role.MANAGER];
@@ -74,7 +75,7 @@ export async function createProject(
           consultancyFeePercentage: parsed.consultancyFeePercentage,
           status: parsed.status,
           workType: parsed.workType,
-          serviceType: parsed.serviceType,
+          serviceType: await normalizeServiceTypeName(parsed.serviceType),
           contractorId: parsed.contractorId,
           assignments: parsed.assignments
             ? {
@@ -136,6 +137,9 @@ export async function updateProject(
       }
     }
     await checkRateLimit(user.id);
+    if (typeof data.serviceType === "string" && data.serviceType) {
+      data.serviceType = await normalizeServiceTypeName(data.serviceType);
+    }
 
     const project = await prisma.$transaction(async (tx) => {
       const existing = await tx.project.findUnique({ where: { id } });
