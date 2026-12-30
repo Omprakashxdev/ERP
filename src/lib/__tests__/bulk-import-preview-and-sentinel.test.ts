@@ -222,7 +222,7 @@ describe("previewBulkImport — dry-run gate", () => {
     expect(res.data!.previewRows.length).toBeLessThanOrEqual(20);
   });
 
-  it("marks error rows so Confirm can be gated on validRows", async () => {
+  it("missing-name rows warn (not error) and stay importable", async () => {
     vi.spyOn(prisma.region, "findFirst").mockResolvedValue({ id: "r1" } as any);
     vi.spyOn(prisma.client, "findFirst").mockResolvedValue({ id: "c1" } as any);
 
@@ -233,10 +233,12 @@ describe("previewBulkImport — dry-run gate", () => {
     });
 
     expect(res.success).toBe(true);
-    expect(res.data!.errorRows).toBe(1);
-    expect(res.data!.validRows).toBe(1);
-    const errRow = res.data!.previewRows.find((r) => r.error);
-    expect(errRow?.error).toContain("name");
+    expect(res.data!.errorRows).toBe(0);
+    expect(res.data!.validRows).toBe(2);
+    const warnRow = res.data!.previewRows[0];
+    expect(warnRow.error).toBeUndefined();
+    expect(warnRow.warnings.join(" ")).toContain("blank name");
+    expect(warnRow.data.name).toBe("Imported Row 1");
   });
 
   it("keeps status aliases visible in preview warnings", async () => {

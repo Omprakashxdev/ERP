@@ -121,26 +121,26 @@ describe("Asset bulk import — assignee fields", () => {
     expect(res.data!.corrections.some((c: string) => c.includes("assigneee"))).toBe(true);
   });
 
-  it("rejects an invalid assigneeType value with a row error", async () => {
+  it("warns on an invalid assigneeType value and still imports", async () => {
     const res = await importModule({
       module: "assets",
       format: "csv",
       data: csv(HEADER, "HP Laptop,Electronics,HP,Lq 5520,2025-01-10,1,SC-001,TEAM,Prakash C,1,,,ASSIGNED,"),
     });
     expect(res.success).toBe(true);
-    expect(res.data!.imported).toBe(0);
-    expect(res.data!.errors.some((e: string) => e.includes("assigneeType"))).toBe(true);
-    expect(prisma.asset.create).not.toHaveBeenCalled();
+    expect(res.data!.imported).toBe(1);
+    expect(res.data!.corrections.some((c: string) => c.includes("assigneeType"))).toBe(true);
+    expect(prisma.asset.create).toHaveBeenCalled();
   });
 
-  it("unresolvable currentHolder name fails the row explicitly", async () => {
+  it("warns on an unresolvable currentHolder name and still imports", async () => {
     const res = await importModule({
       module: "assets",
       format: "csv",
       data: csv(HEADER, "HP Laptop,Electronics,HP,Lq 5520,2025-01-10,1,SC-001,PERSON,Prakash C,1,,Nobody Here,ASSIGNED,"),
     });
     expect(res.success).toBe(true);
-    expect(res.data!.imported).toBe(0);
-    expect(res.data!.errors.some((e: string) => e.includes("Staff master"))).toBe(true);
+    expect(res.data!.imported).toBe(1);
+    expect(res.data!.corrections.some((c: string) => c.includes("Staff master"))).toBe(true);
   });
 });

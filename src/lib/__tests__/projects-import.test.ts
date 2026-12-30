@@ -137,7 +137,7 @@ describe("Projects bulk import — importModule", () => {
     expect(res.data!.corrections.some((c: string) => c.includes("Auto-created Client master"))).toBe(true);
   });
 
-  it("errors only when the project name is missing", async () => {
+  it("imports a blank-name row with a generated fallback name", async () => {
     mockLookups();
     const res = await importModule({
       module: "projects",
@@ -145,9 +145,10 @@ describe("Projects bulk import — importModule", () => {
       data: "region,client,name\nMumbai Region,ABC Corp,",
     });
     expect(res.success).toBe(true);
-    expect(res.data!.imported).toBe(0);
-    expect(res.data!.errors.some((e: string) => e.includes("name"))).toBe(true);
-    expect(vi.spyOn(prisma.project, "upsert")).not.toHaveBeenCalled();
+    expect(res.data!.imported).toBe(1);
+    expect(res.data!.corrections.some((c: string) => c.includes("blank name"))).toBe(true);
+    const create = (vi.spyOn(prisma.project, "upsert").mock.calls[0][0] as any).create;
+    expect(create.name).toBe("Imported Row 1");
   });
 
   it("maps legacy status names onto the ProjectStatus enum", async () => {

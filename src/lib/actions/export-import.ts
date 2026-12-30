@@ -422,6 +422,12 @@ export async function importModule(
           applyServiceTypeCheck(data, typeMasterNames, corrections, rowNum);
         }
 
+        // Only completely blank rows (every raw cell empty) are skipped.
+        if (Object.values(row).every((v) => String(v ?? "").trim() === "")) {
+          corrections.push(`Row ${rowNum}: Skipped blank row`);
+          continue;
+        }
+
         // Resolve relation fields by name lookup
         await resolveRelations(parsed.module, data, row as Record<string, string>, corrections, rowNum - 1);
 
@@ -432,6 +438,21 @@ export async function importModule(
             `Row ${rowNum}: Skipped existing record (${dupDesc}) — already exists in database`
           );
           continue;
+        }
+
+        if (
+          parsed.module.startsWith("masters_") &&
+          parsed.module !== "masters_modeMaster"
+        ) {
+          const keyField =
+            parsed.module === "masters_dprMaster" ||
+            parsed.module === "masters_tsAaMaster"
+              ? "referenceNumber"
+              : "name";
+          if (!data[keyField] || String(data[keyField]).trim() === "") {
+            data[keyField] = `Imported ${parsed.module.replace("masters_", "")} ${rowNum}`;
+            corrections.push(`Row ${rowNum}: blank ${keyField} → "${data[keyField]}"`);
+          }
         }
 
         switch (parsed.module) {
@@ -448,6 +469,10 @@ export async function importModule(
             const cleanData: Record<string, unknown> = {};
             for (const key of allowedFields) {
               if (data[key] !== undefined && data[key] !== null) cleanData[key] = data[key];
+            }
+            if (!cleanData.name) {
+              cleanData.name = `Imported Contractor ${rowNum}`;
+              corrections.push(`Row ${rowNum}: blank name → "Imported Contractor ${rowNum}"`);
             }
             await prisma.contractor.create({ data: cleanData as never });
             break;
@@ -468,6 +493,10 @@ export async function importModule(
             const cleanData: Record<string, unknown> = {};
             for (const key of allowedFields) {
               if (data[key] !== undefined && data[key] !== null) cleanData[key] = data[key];
+            }
+            if (!cleanData.name) {
+              cleanData.name = `Imported Tender ${rowNum}`;
+              corrections.push(`Row ${rowNum}: blank name → "Imported Tender ${rowNum}"`);
             }
             await prisma.tender.create({ data: cleanData as never });
             break;
@@ -533,6 +562,10 @@ export async function importModule(
                 cleanAssetData[key] = data[key];
               }
             }
+            if (!cleanAssetData.name) {
+              cleanAssetData.name = `Imported Asset ${rowNum}`;
+              corrections.push(`Row ${rowNum}: blank name → "Imported Asset ${rowNum}"`);
+            }
             await prisma.asset.create({ data: cleanAssetData as never });
             break;
           }
@@ -544,6 +577,10 @@ export async function importModule(
             const cleanData: Record<string, unknown> = {};
             for (const key of allowedFields) {
               if (data[key] !== undefined && data[key] !== null) cleanData[key] = data[key];
+            }
+            if (!cleanData.projectId) {
+              cleanData.projectId = (await getOrCreateUnassignedProject()).id;
+              corrections.push(`Row ${rowNum}: No project specified — assigned to "${UNASSIGNED_PROJECT_NAME}"`);
             }
             await prisma.fundFlow.upsert({
               where: { projectId: cleanData.projectId as string },
@@ -562,6 +599,14 @@ export async function importModule(
             for (const key of allowedFields) {
               if (data[key] !== undefined && data[key] !== null) cleanData[key] = data[key];
             }
+            if (!cleanData.projectId) {
+              cleanData.projectId = (await getOrCreateUnassignedProject()).id;
+              corrections.push(`Row ${rowNum}: No project specified — assigned to "${UNASSIGNED_PROJECT_NAME}"`);
+            }
+            if (!cleanData.scheme) {
+              cleanData.scheme = "GENERAL";
+              corrections.push(`Row ${rowNum}: blank scheme → "GENERAL"`);
+            }
             await prisma.dueBill.create({ data: cleanData as never });
             break;
           }
@@ -574,6 +619,14 @@ export async function importModule(
             const cleanData: Record<string, unknown> = {};
             for (const key of allowedFields) {
               if (data[key] !== undefined && data[key] !== null) cleanData[key] = data[key];
+            }
+            if (!cleanData.projectId) {
+              cleanData.projectId = (await getOrCreateUnassignedProject()).id;
+              corrections.push(`Row ${rowNum}: No project specified — assigned to "${UNASSIGNED_PROJECT_NAME}"`);
+            }
+            if (!cleanData.scheme) {
+              cleanData.scheme = "GENERAL";
+              corrections.push(`Row ${rowNum}: blank scheme → "GENERAL"`);
             }
             await prisma.contractorBill.create({ data: cleanData as never });
             break;
@@ -594,6 +647,10 @@ export async function importModule(
             const cleanData: Record<string, unknown> = {};
             for (const key of allowedFields) {
               if (data[key] !== undefined && data[key] !== null) cleanData[key] = data[key];
+            }
+            if (!cleanData.projectId) {
+              cleanData.projectId = (await getOrCreateUnassignedProject()).id;
+              corrections.push(`Row ${rowNum}: No project specified — assigned to "${UNASSIGNED_PROJECT_NAME}"`);
             }
             await prisma.workInProgress.upsert({
               where: { projectId: cleanData.projectId as string },
@@ -616,7 +673,8 @@ export async function importModule(
               if (data[key] !== undefined && data[key] !== null) cleanData[key] = data[key];
             }
             if (!cleanData.name) {
-              throw new Error("Missing required project field: name");
+              cleanData.name = `Imported Row ${rowNum}`;
+              corrections.push(`Row ${rowNum}: blank name → "Imported Row ${rowNum}"`);
             }
             // Defaults mirror autoCreateProjectFromImport — legacy sheets often
             // omit these columns entirely.
@@ -709,6 +767,10 @@ export async function importModule(
             for (const key of allowedFields) {
               if (data[key] !== undefined && data[key] !== null) cleanData[key] = data[key];
             }
+            if (!cleanData.registrationNumber) {
+              cleanData.registrationNumber = `AUTO-${rowNum}-${Date.now().toString(36)}`;
+              corrections.push(`Row ${rowNum}: blank registrationNumber → "${cleanData.registrationNumber}"`);
+            }
             if (cleanData.registrationNumber) {
               await prisma.vehicle.upsert({
                 where: { registrationNumber: cleanData.registrationNumber as string },
@@ -739,20 +801,21 @@ export async function importModule(
               if (data[key] !== undefined && data[key] !== null) cleanData[key] = data[key];
             }
 
-            // Customer requirement: document number + action-suggested staff
-            // are mandatory for every imported entry, both directions.
             if (
-              !cleanData.documentRefNo ||
-              String(cleanData.documentRefNo).trim() === ""
+              cleanData.documentRefNo &&
+              String(cleanData.documentRefNo).trim() !== ""
             ) {
-              throw new Error(
-                "Document number is required — provide the Incoming/Outgoing Document Ref. No."
+              cleanData.documentRefNo = String(cleanData.documentRefNo).trim();
+            }
+            if (!cleanData.actionSuggestedStaffId) {
+              corrections.push(
+                `Row ${rowNum}: blank actionSuggestedStaff — left blank`
               );
             }
-            cleanData.documentRefNo = String(cleanData.documentRefNo).trim();
-            if (!cleanData.actionSuggestedStaffId) {
-              throw new Error(
-                "Action suggested to is required — provide a staff name in the actionSuggestedStaff column."
+            if (!cleanData.clientId) {
+              cleanData.clientId = (await getOrCreateUnassignedClient()).id;
+              corrections.push(
+                `Row ${rowNum}: No client specified — assigned to "${UNASSIGNED_CLIENT_NAME}"`
               );
             }
 
@@ -765,9 +828,10 @@ export async function importModule(
                 String(cleanData.inwardType)
               )
             ) {
-              throw new Error(
-                `Invalid inward type "${cleanData.inwardType}" — allowed: INFORMATIVE, ACTION_REQUIRED`
+              corrections.push(
+                `Row ${rowNum}: Invalid inward type "${cleanData.inwardType}" — left blank`
               );
+              cleanData.inwardType = null;
             }
 
             // A modeId arriving as a raw column (rather than resolved from
@@ -778,10 +842,11 @@ export async function importModule(
                 select: { isActive: true },
               });
               if (!modeRow) {
-                throw new Error("Selected mode does not exist — check the mode column");
-              }
-              if (!modeRow.isActive) {
-                throw new Error("Selected mode is inactive and cannot be used for new entries");
+                corrections.push(`Row ${rowNum}: Selected mode does not exist — left blank`);
+                cleanData.modeId = null;
+              } else if (!modeRow.isActive) {
+                corrections.push(`Row ${rowNum}: Selected mode is inactive — left blank`);
+                cleanData.modeId = null;
               }
             }
             // Outward letters are going outside, so they NEVER have pending reply or deadline
@@ -827,7 +892,8 @@ export async function importModule(
                 select: { id: true },
               });
               if (!linkedProject) {
-                throw new Error("Selected project does not exist — check the project column");
+                corrections.push(`Row ${rowNum}: Selected project does not exist — left blank`);
+                cleanData.projectId = null;
               }
             }
 
@@ -856,12 +922,20 @@ export async function importModule(
                   `Row ${rowNum}: Auto-generated ${dir} serial number "${cleanData.serialNo}"`
                 );
               }
+              if (!cleanData.documentRefNo) {
+                cleanData.documentRefNo = cleanData.serialNo;
+                corrections.push(
+                  `Row ${rowNum}: blank documentRefNo → serial "${cleanData.serialNo}"`
+                );
+              }
               await tx.inOutRegister.create({ data: cleanData as never }).catch(
                 (err) => {
                   if ((err as { code?: string })?.code === "P2002") {
-                    throw new Error(
+                    const dup = new Error(
                       "This document number is already registered. Please enter a different number."
-                    );
+                    ) as Error & { code: string };
+                    dup.code = "P2002";
+                    throw dup;
                   }
                   throw err;
                 }
@@ -881,6 +955,26 @@ export async function importModule(
               if (data[key] !== undefined && data[key] !== null) cleanData[key] = data[key];
             }
             if (tadaScope) cleanData.staffId = requireLinkedStaff(tadaScope);
+            if (!cleanData.staffId) {
+              cleanData.staffId = (await getOrCreateUnassignedStaff()).id;
+              corrections.push(`Row ${rowNum}: No staff specified — assigned to "${UNASSIGNED_STAFF_NAME}"`);
+            }
+            if (!cleanData.tourPurpose) {
+              cleanData.tourPurpose = "Imported claim";
+              corrections.push(`Row ${rowNum}: blank tourPurpose → "Imported claim"`);
+            }
+            if (!cleanData.fromDate) {
+              cleanData.fromDate = new Date();
+              corrections.push(`Row ${rowNum}: blank fromDate → today's date`);
+            }
+            if (!cleanData.toDate) {
+              cleanData.toDate = cleanData.fromDate;
+              corrections.push(`Row ${rowNum}: blank toDate → same as fromDate`);
+            }
+            if (!cleanData.location) {
+              cleanData.location = "Unspecified";
+              corrections.push(`Row ${rowNum}: blank location → "Unspecified"`);
+            }
             await prisma.tadaClaim.create({ data: cleanData as never });
             break;
           }
@@ -894,6 +988,14 @@ export async function importModule(
             const cleanData: Record<string, unknown> = {};
             for (const key of allowedFields) {
               if (data[key] !== undefined && data[key] !== null) cleanData[key] = data[key];
+            }
+            if (!cleanData.title) {
+              cleanData.title = `Imported Task ${rowNum}`;
+              corrections.push(`Row ${rowNum}: blank title → "Imported Task ${rowNum}"`);
+            }
+            if (!cleanData.assignedToId) {
+              cleanData.assignedToId = (await getOrCreateUnassignedStaff()).id;
+              corrections.push(`Row ${rowNum}: No assignee specified — assigned to "${UNASSIGNED_STAFF_NAME}"`);
             }
             await prisma.task.create({ data: cleanData as never });
             break;
@@ -917,6 +1019,10 @@ export async function importModule(
                 cleanClientData[key] = data[key];
               }
             }
+            if (!cleanClientData.name) {
+              cleanClientData.name = `Imported Client ${rowNum}`;
+              corrections.push(`Row ${rowNum}: blank name → "Imported Client ${rowNum}"`);
+            }
             await prisma.client.create({ data: cleanClientData as never });
             break;
           }
@@ -938,6 +1044,10 @@ export async function importModule(
             const cleanData: Record<string, unknown> = {};
             for (const key of allowedFields) {
               if (data[key] !== undefined && data[key] !== null) cleanData[key] = data[key];
+            }
+            if (!cleanData.name) {
+              cleanData.name = `Imported Staff ${rowNum}`;
+              corrections.push(`Row ${rowNum}: blank name → "Imported Staff ${rowNum}"`);
             }
             await prisma.staff.create({ data: cleanData as never });
             break;
@@ -999,13 +1109,18 @@ export async function importModule(
           case "masters_modeMaster": {
             // Mode names dedupe on trimmed + case-insensitive comparison,
             // matching the ModeMaster lower(btrim(name)) unique index.
-            const modeName = data.name ? String(data.name).trim() : "";
-            if (!modeName) throw new Error("Mode name is required");
+            const modeName = data.name ? String(data.name).trim() : `Imported Mode ${rowNum}`;
             const existing = await prisma.modeMaster.findFirst({
               where: { name: { equals: modeName, mode: "insensitive" } },
             });
             if (existing) {
-              throw new Error(`Mode "${modeName}" already exists. Mode names must be unique.`);
+              corrections.push(
+                `Row ${rowNum}: Mode "${modeName}" already exists — skipped`
+              );
+              continue;
+            }
+            if (!data.name || String(data.name).trim() === "") {
+              corrections.push(`Row ${rowNum}: blank mode name → "${modeName}"`);
             }
             await prisma.modeMaster.create({
               data: {
@@ -1093,6 +1208,47 @@ async function getOrCreateUnassignedClient(): Promise<{ id: string; name: string
   return prisma.client.create({
     data: { name: UNASSIGNED_CLIENT_NAME },
     select: { id: true, name: true },
+  });
+}
+
+const UNASSIGNED_PROJECT_NAME = "Unassigned Project";
+const UNASSIGNED_STAFF_NAME = "Unassigned Staff";
+
+async function getOrCreateUnassignedProject(): Promise<{ id: string }> {
+  const client = await getOrCreateUnassignedClient();
+  const existing = await prisma.project.findFirst({
+    where: { clientId: client.id, name: UNASSIGNED_PROJECT_NAME },
+    select: { id: true },
+  });
+  if (existing) return existing;
+  const region = await getOrCreateUnassignedRegion();
+  return prisma.project.create({
+    data: {
+      name: UNASSIGNED_PROJECT_NAME,
+      regionId: region.id,
+      clientId: client.id,
+      workType: "AUTO",
+      serviceType: "AUTO",
+      workOrderDate: new Date(),
+      timeLimitMonths: new Decimal(12),
+    },
+    select: { id: true },
+  });
+}
+
+async function getOrCreateUnassignedStaff(): Promise<{ id: string }> {
+  const existing = await prisma.staff.findFirst({
+    where: { name: { equals: UNASSIGNED_STAFF_NAME, mode: "insensitive" } },
+    select: { id: true },
+  });
+  if (existing) return existing;
+  return prisma.staff.create({
+    data: {
+      name: UNASSIGNED_STAFF_NAME,
+      employeeCode: await generateImportEmployeeCode(),
+      isActive: true,
+    },
+    select: { id: true },
   });
 }
 
@@ -1761,33 +1917,40 @@ async function resolveRelations(
     if (!relName || relName.trim() === "") continue;
 
     const trimmedName = relName.trim();
-    let resolvedId = await resolver.lookup(trimmedName, row);
+    try {
+      let resolvedId = await resolver.lookup(trimmedName, row);
 
-    if (!resolvedId) {
-      resolvedId = await resolver.fuzzyLookup(trimmedName, row);
-      if (resolvedId) {
-        corrections.push(
-          `Row ${rowIndex + 1}: Auto-matched ${relField} "${trimmedName}" (case-insensitive lookup)`
-        );
+      if (!resolvedId) {
+        resolvedId = await resolver.fuzzyLookup(trimmedName, row);
+        if (resolvedId) {
+          corrections.push(
+            `Row ${rowIndex + 1}: Auto-matched ${relField} "${trimmedName}" (case-insensitive lookup)`
+          );
+        }
       }
-    }
 
-    if (!resolvedId) {
-      if (resolver.autoCreate) {
-        resolvedId = await resolver.autoCreate(trimmedName, row);
-        corrections.push(
-          `Row ${rowIndex + 1}: Auto-created ${resolver.masterLabel} "${trimmedName}"`
-        );
-      } else {
-        throw new Error(
-          `${resolver.masterLabel} record "${trimmedName}" not found for field "${relField}" — please create it in the ${resolver.masterLabel} first`
-        );
+      if (!resolvedId) {
+        if (resolver.autoCreate) {
+          resolvedId = await resolver.autoCreate(trimmedName, row);
+          corrections.push(
+            `Row ${rowIndex + 1}: Auto-created ${resolver.masterLabel} "${trimmedName}"`
+          );
+        } else {
+          corrections.push(
+            `Row ${rowIndex + 1}: ${resolver.masterLabel} record "${trimmedName}" not found for field "${relField}" — left blank`
+          );
+          continue;
+        }
       }
-    }
 
-    const idField = relField + "Id";
-    data[idField] = resolvedId;
-    delete data[relField];
+      const idField = relField + "Id";
+      data[idField] = resolvedId;
+      delete data[relField];
+    } catch (e) {
+      corrections.push(
+        `Row ${rowIndex + 1}: ${e instanceof Error ? e.message : String(e)} — left "${relField}" blank`
+      );
+    }
   }
 }
 
@@ -1852,16 +2015,18 @@ function parseImportRow(
 
       const parsedDate = parseImportDate(rawValue);
       if (parsedDate === null) {
-        throw new Error(
-          `Invalid date "${rawValue}" for ${key}. Use DD/MM/YYYY or YYYY-MM-DD format.`
+        corrections.push(
+          `Row ${rowNum}: Invalid date "${rawValue}" for ${key} — left blank (fallback applies if required)`
         );
+        continue;
       }
       data[key] = parsedDate;
     } else if (config.decimalFields.includes(key)) {
       const corrected = autoCorrectNumber(rawValue);
       const parsedDecimal = parseFloat(corrected);
       if (isNaN(parsedDecimal)) {
-        throw new Error(`Invalid number "${rawValue}" for ${key}`);
+        corrections.push(`Row ${rowNum}: Invalid number "${rawValue}" for ${key} — left blank`);
+        continue;
       }
       if (corrected !== rawValue) {
         corrections.push(`Row ${rowNum}: Auto-corrected ${key} "${rawValue}" → "${parsedDecimal}"`);
@@ -1871,7 +2036,8 @@ function parseImportRow(
       const corrected = autoCorrectNumber(rawValue);
       const parsedInt = parseInt(corrected, 10);
       if (isNaN(parsedInt)) {
-        throw new Error(`Invalid whole number "${rawValue}" for ${key}`);
+        corrections.push(`Row ${rowNum}: Invalid whole number "${rawValue}" for ${key} — left blank`);
+        continue;
       }
       if (corrected !== rawValue) {
         corrections.push(`Row ${rowNum}: Auto-corrected ${key} "${rawValue}" → "${parsedInt}"`);
@@ -1884,9 +2050,10 @@ function parseImportRow(
         corrected = config.enumAliases[key][rawValue.toLowerCase().trim()];
       }
       if (!corrected) {
-        throw new Error(
-          `Invalid value "${rawValue}" for ${key}. Allowed: ${allowed.join(", ")}`
+        corrections.push(
+          `Row ${rowNum}: Unrecognized ${key} "${rawValue}" — left blank (allowed: ${allowed.join(", ")})`
         );
+        continue;
       }
       if (corrected !== rawValue) {
         corrections.push(`Row ${rowNum}: Auto-corrected ${key} "${rawValue}" → "${corrected}"`);
@@ -1899,7 +2066,8 @@ function parseImportRow(
       } else if (lower === "false" || lower === "0" || lower === "no" || lower === "inactive") {
         data[key] = false;
       } else {
-        throw new Error(`Invalid boolean value "${rawValue}" for ${key}. Use true/false, yes/no, or 1/0.`);
+        corrections.push(`Row ${rowNum}: Invalid boolean "${rawValue}" for ${key} — left blank`);
+        continue;
       }
     } else {
       data[key] = rawValue;
@@ -1949,28 +2117,36 @@ async function previewResolveRelations(
     if (!relName || relName.trim() === "") continue;
 
     const trimmedName = relName.trim();
-    let resolvedId = await resolver.lookup(trimmedName, row);
+    try {
+      let resolvedId = await resolver.lookup(trimmedName, row);
 
-    if (!resolvedId) {
-      resolvedId = await resolver.fuzzyLookup(trimmedName, row);
-      if (resolvedId) {
-        warnings.push(`Auto-matched ${relField} "${trimmedName}" (case-insensitive lookup)`);
+      if (!resolvedId) {
+        resolvedId = await resolver.fuzzyLookup(trimmedName, row);
+        if (resolvedId) {
+          warnings.push(`Auto-matched ${relField} "${trimmedName}" (case-insensitive lookup)`);
+        }
       }
-    }
 
-    if (!resolvedId) {
-      if (resolver.autoCreate) {
-        data[relField + "Id"] = "__auto_create__";
-        data[relField] = `${trimmedName} (auto-create)`;
-        warnings.push(`Will auto-create ${resolver.masterLabel} "${trimmedName}"`);
+      if (!resolvedId) {
+        if (resolver.autoCreate) {
+          data[relField + "Id"] = "__auto_create__";
+          data[relField] = `${trimmedName} (auto-create)`;
+          warnings.push(`Will auto-create ${resolver.masterLabel} "${trimmedName}"`);
+        } else {
+          warnings.push(
+            `${resolver.masterLabel} record "${trimmedName}" not found for field "${relField}" — will import blank`
+          );
+          data[relField] = trimmedName;
+        }
       } else {
-        throw new Error(
-          `${resolver.masterLabel} record "${trimmedName}" not found for field "${relField}" — please create it in the ${resolver.masterLabel} first`
-        );
+        data[relField] = trimmedName;
+        data[relField + "Id"] = resolvedId;
       }
-    } else {
+    } catch (e) {
+      warnings.push(
+        `${e instanceof Error ? e.message : String(e)} — will import "${relField}" blank`
+      );
       data[relField] = trimmedName;
-      data[relField + "Id"] = resolvedId;
     }
   }
 }
@@ -2054,11 +2230,23 @@ export async function previewBulkImport(
         }
         for (const c of rowCorrections) warnings.push(c.replace(`Row ${rowNum}: `, ""));
 
+        // Only completely blank rows are skipped — they import as nothing.
+        if (Object.values(row).every((v) => String(v ?? "").trim() === "")) {
+          warnings.push("blank row — will be skipped on import");
+          if (previewRows.length < 20) {
+            previewRows.push({ rowNumber: rowNum, data: display, warnings, error: undefined });
+          }
+          continue;
+        }
+
         await previewResolveRelations(parsed.module, data, row as Record<string, string>, warnings);
 
         if (parsed.module === "projects") {
           if (!data.name) {
-            throw new Error("Missing required project field: name");
+            const fallback = `Imported Row ${rowNum}`;
+            warnings.push(`blank name → "${fallback}"`);
+            bump(`blank name → "Imported Row #n"`);
+            data.name = fallback;
           }
           if (!data.regionId) {
             data.region = UNASSIGNED_REGION_NAME;

@@ -137,7 +137,7 @@ describe("In-Out Register Bulk Import with Linked Inward/Outward", () => {
     expect(createdRecords[0].serialNo).toBe(`INW/${currentFy()}/006`);
   });
 
-  it("rejects an inward row with a blank documentRefNo (now mandatory)", async () => {
+  it("imports an inward row with a blank documentRefNo using the serial as fallback", async () => {
     const csvData = [
       "direction,documentDate,receivedDate,documentRefNo,details,client,department,actionSuggestedStaff,inwardType,receivedByPersonName,replyDueDate,parentInwardRefNo",
       "INWARD,2026-10-01,2026-10-02,,Blank ref no letter,GSPHC,Engineering,Amit Desai,ACTION_REQUIRED,Ramesh,2026-10-20,",
@@ -161,13 +161,14 @@ describe("In-Out Register Bulk Import with Linked Inward/Outward", () => {
 
     expect(res.success).toBe(true);
     if (res.success && res.data) {
-      expect(res.data.imported).toBe(0);
-      expect(res.data.errors.join(" ")).toContain("Document number is required");
+      expect(res.data.imported).toBe(1);
+      expect(res.data.corrections.join(" ")).toContain("blank documentRefNo");
     }
-    expect(createdRecords).toHaveLength(0);
+    expect(createdRecords).toHaveLength(1);
+    expect(createdRecords[0].documentRefNo).toBe(createdRecords[0].serialNo);
   });
 
-  it("rejects an inward row with a blank actionSuggestedStaff (now mandatory)", async () => {
+  it("imports an inward row with a blank actionSuggestedStaff with a warning", async () => {
     const csvData = [
       "direction,documentDate,receivedDate,documentRefNo,details,client,department,actionSuggestedStaff,inwardType,receivedByPersonName,replyDueDate,parentInwardRefNo",
       "INWARD,2026-10-01,2026-10-02,GMB/XEN/C/441,No staff letter,GSPHC,Engineering,,ACTION_REQUIRED,Ramesh,2026-10-20,",
@@ -191,10 +192,11 @@ describe("In-Out Register Bulk Import with Linked Inward/Outward", () => {
 
     expect(res.success).toBe(true);
     if (res.success && res.data) {
-      expect(res.data.imported).toBe(0);
-      expect(res.data.errors.join(" ")).toContain("Action suggested to is required");
+      expect(res.data.imported).toBe(1);
+      expect(res.data.corrections.join(" ")).toContain("blank actionSuggestedStaff");
     }
-    expect(createdRecords).toHaveLength(0);
+    expect(createdRecords).toHaveLength(1);
+    expect(createdRecords[0].actionSuggestedStaffId).toBeUndefined();
   });
 
   it("auto-heals when parentInwardRefNo is placed in replyDueDate column on outward row", async () => {
@@ -299,7 +301,7 @@ describe("In-Out Register Bulk Import — Mode + Letter pad", () => {
     expect(createdRecords[0].letterPad).toBeUndefined();
   });
 
-  it("rejects an inactive mode name with a row-level error", async () => {
+  it("imports an inactive mode name with a warning", async () => {
     collect();
     vi.spyOn(prisma.modeMaster, "findFirst").mockResolvedValue({
       id: "mode-fax-id", name: "Fax", isActive: false,
@@ -315,11 +317,11 @@ describe("In-Out Register Bulk Import — Mode + Letter pad", () => {
     });
 
     expect(res.success).toBe(true);
-    expect(res.data!.imported).toBe(0);
-    expect(res.data!.errors.join(" ")).toMatch(/inactive/i);
+    expect(res.data!.imported).toBe(1);
+    expect(res.data!.corrections.join(" ")).toMatch(/inactive/i);
   });
 
-  it("rejects an unknown mode name with a row-level error", async () => {
+  it("imports an unknown mode name with a warning", async () => {
     collect();
     vi.spyOn(prisma.modeMaster, "findFirst").mockResolvedValue(null);
 
@@ -333,8 +335,8 @@ describe("In-Out Register Bulk Import — Mode + Letter pad", () => {
     });
 
     expect(res.success).toBe(true);
-    expect(res.data!.imported).toBe(0);
-    expect(res.data!.errors.join(" ")).toMatch(/Mode Master.*not found|not found/i);
+    expect(res.data!.imported).toBe(1);
+    expect(res.data!.corrections.join(" ")).toMatch(/Mode Master.*not found|not found/i);
   });
 
   it("imports a legacy-style row with no mode and no letter pad", async () => {
@@ -451,7 +453,7 @@ describe("In-Out Register Bulk Import — Related Project resolution", () => {
     expect(projectCreate).not.toHaveBeenCalled();
   });
 
-  it("rejects an ambiguous project match within the client", async () => {
+  it("imports an ambiguous project match with a warning", async () => {
     collect();
     (vi.spyOn(prisma.project, "findMany") as any).mockResolvedValue([
       { id: "p1" },
@@ -468,8 +470,8 @@ describe("In-Out Register Bulk Import — Related Project resolution", () => {
     });
 
     expect(res.success).toBe(true);
-    expect(res.data!.imported).toBe(0);
-    expect(res.data!.errors.join(" ")).toMatch(/multiple|ambiguous/i);
+    expect(res.data!.imported).toBe(1);
+    expect(res.data!.corrections.join(" ")).toMatch(/multiple|ambiguous/i);
   });
 
   it("outward rows never receive a projectId even if the column is filled", async () => {

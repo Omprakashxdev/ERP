@@ -223,15 +223,22 @@ describe("projects bulk import — serviceType is never blocking", () => {
     expect(create.serviceType).toBe("Legacy Type X");
   });
 
-  it("only missing name blocks a projects row", async () => {
+  it("missing name warns (not blocks) — only fully-blank rows are skipped", async () => {
     const res = await previewBulkImport({
       module: "projects",
       format: "csv",
-      data: `region,client,name,serviceType\nMumbai Region,ABC Corp,,PMC`,
+      data: `region,client,name,serviceType\nMumbai Region,ABC Corp,,PMC\n,,,`,
     });
     expect(res.success).toBe(true);
-    expect(res.data!.errorRows).toBe(1);
-    expect(res.data!.previewRows[0].error).toContain("name");
+    expect(res.data!.errorRows).toBe(0);
+    expect(res.data!.validRows).toBe(1);
+    const warnRow = res.data!.previewRows[0];
+    expect(warnRow.error).toBeUndefined();
+    expect(warnRow.warnings.join(" ")).toContain("blank name");
+    if (res.data!.previewRows[1]) {
+      expect(res.data!.previewRows[1].error).toBeUndefined();
+      expect(res.data!.previewRows[1].warnings.join(" ")).toContain("blank row");
+    }
   });
 });
 
