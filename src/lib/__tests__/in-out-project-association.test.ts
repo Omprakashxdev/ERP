@@ -25,8 +25,14 @@ const mockTx = {
   $queryRaw: vi.fn(async () => [{ lastSeq: 7 }]),
   inOutRegister: {
     create: vi.fn(),
+    update: (args: never) => prisma.inOutRegister.update(args),
   },
 };
+
+vi.mock("@/lib/in-out-recipients", async (load) => ({
+  ...await load<typeof import("@/lib/in-out-recipients")>(),
+  registerRecipients: async () => [{ id: VALID_STAFF_ID, userId: null, blocked: false }],
+}));
 
 vi.mock("@/lib/prisma", () => ({
   prisma: {

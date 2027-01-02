@@ -2,6 +2,15 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { importModule } from "@/lib/actions/export-import";
 import { prisma } from "@/lib/prisma";
 
+vi.mock("@/lib/actions/task-linking", () => ({ createInOutRegisterLinkedTasks: vi.fn() }));
+
+beforeEach(() => {
+  vi.spyOn(prisma.staff, "findMany").mockResolvedValue([
+    { id: "staff-amit-id", name: "Amit Desai", employeeCode: "EMP001" } as never,
+  ]);
+  vi.spyOn(prisma.user, "findMany").mockResolvedValue([]);
+});
+
 vi.mock("@/lib/authz", () => ({ hasPermissionWithOverrides: async () => true }));
 
 vi.mock("@/lib/actions/wrapper", () => ({

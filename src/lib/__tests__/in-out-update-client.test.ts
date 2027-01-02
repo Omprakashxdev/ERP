@@ -4,6 +4,11 @@ import { updateInOutRegister } from "../actions/in-out-register";
 import { prisma } from "@/lib/prisma";
 import { withPermission } from "../actions/wrapper";
 
+vi.mock("@/lib/in-out-recipients", async (load) => ({
+  ...await load<typeof import("@/lib/in-out-recipients")>(),
+  registerRecipients: async () => [{ id: "s1", userId: null, blocked: false }],
+}));
+
 vi.mock("../actions/wrapper", () => ({
   withPermission: vi.fn(),
   checkRateLimit: vi.fn(),
@@ -59,7 +64,8 @@ vi.mock("@/lib/prisma", () => ({
       deleteMany: vi.fn(async () => ({})),
       createMany: vi.fn(async () => ({})),
     },
-    task: { create: vi.fn(async () => ({})) },
+    $transaction: (fn: (db: typeof prisma) => unknown) => fn(prisma),
+    task: { findFirst: vi.fn(), findMany: vi.fn(async () => []), create: vi.fn(async () => ({})) },
   },
 }));
 

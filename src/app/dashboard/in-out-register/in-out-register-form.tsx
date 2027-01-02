@@ -90,7 +90,7 @@ interface InOutRegisterFormProps {
   clients: { id: string; name: string }[];
   projects?: { id: string; name: string; abbreviation?: string | null; clientId: string }[];
   departments?: { id: string; name: string }[];
-  staff: { id: string; name: string; employeeCode?: string | null }[];
+  staff: { id: string; name: string; employeeCode?: string | null; label?: string; blocked?: boolean }[];
   allStaff?: { id: string; name: string; employeeCode?: string | null; isActive: boolean }[];
   modes?: { id: string; name: string }[];
   branchCodes?: { id: string; code: string; name: string }[];
@@ -1018,7 +1018,7 @@ export function InOutRegisterForm({
                     <SelectTrigger id="actionSuggestedStaffId">
                       <SelectValue placeholder="Select staff (required)">
                         {(value: string) =>
-                          staff.find((s) => s.id === value)?.name ?? "Select staff (required)"
+                          staff.find((s) => s.id === value)?.label ?? entry?.actionSuggestedStaff?.name ?? "Select staff (required)"
                         }
                       </SelectValue>
                     </SelectTrigger>
@@ -1031,13 +1031,18 @@ export function InOutRegisterForm({
                           </SelectItem>
                         )}
                       {staff.map((s) => (
-                        <SelectItem key={s.id} value={s.id}>
-                          {s.name}
+                        <SelectItem key={s.id} value={s.id} disabled={s.blocked}>
+                          {s.label ?? s.name}
                         </SelectItem>
                       ))}
                     </SelectContent>
                   </Select>
                 )}
+                <p className="text-xs text-muted-foreground">
+                  Verify the employee code. Staff without a linked login cannot receive alerts.
+                  {form.direction === "OUTWARD" || form.inwardType === "INFORMATIVE"
+                    ? " This sends a notice only, not an action task." : ""}
+                </p>
                 {fieldErrors.actionSuggestedStaffId && (
                   <p className="text-xs text-red-600">{fieldErrors.actionSuggestedStaffId}</p>
                 )}
@@ -1053,14 +1058,14 @@ export function InOutRegisterForm({
                     <SelectTrigger id="in-out-register-cc-marking" className="flex-1">
                       <SelectValue placeholder="Select staff to CC">
                         {(value: string) =>
-                          staff.find((s) => s.id === value)?.name ?? "Select staff to CC"
+                          staff.find((s) => s.id === value)?.label ?? "Select staff to CC"
                         }
                       </SelectValue>
                     </SelectTrigger>
                     <SelectContent>
                       {staff.map((s) => (
-                        <SelectItem key={s.id} value={s.id}>
-                          {s.name}
+                        <SelectItem key={s.id} value={s.id} disabled={s.blocked}>
+                          {s.label ?? s.name}
                         </SelectItem>
                       ))}
                     </SelectContent>
@@ -1081,7 +1086,7 @@ export function InOutRegisterForm({
                       key={s.id}
                       className="inline-flex items-center gap-1 rounded-md border border-zinc-200 bg-zinc-50 px-2 py-1 text-xs"
                     >
-                      {s.name}
+                      {s.label ?? s.name}
                       <button
                         type="button"
                         onClick={() => removeCcStaff(s.id)}

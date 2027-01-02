@@ -2,6 +2,11 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { prisma } from "@/lib/prisma";
 import { withPermission } from "../actions/wrapper";
 
+vi.mock("@/lib/in-out-recipients", async (load) => ({
+  ...await load<typeof import("@/lib/in-out-recipients")>(),
+  registerRecipients: async () => [{ id: STAFF_ID, userId: null, blocked: false }],
+}));
+
 vi.mock("@/lib/authz", () => ({ hasPermissionWithOverrides: async () => true }));
 
 vi.mock("@/lib/prisma", () => ({

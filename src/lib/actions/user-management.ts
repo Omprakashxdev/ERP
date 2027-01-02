@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import bcrypt from "bcryptjs";
+import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { Role } from "@/types/auth";
 import { withAuth, audit, ActionResult } from "./wrapper";
@@ -9,6 +10,24 @@ import { checkRateLimit } from "./wrapper";
 import { issueEmployeeCode } from "@/lib/employee-code";
 
 const mutationRoles = [Role.ADMIN];
+
+async function existingEmployee(tx: Prisma.TransactionClient, name: string, email: string) {
+  const matches = await tx.staff.findMany({
+    where: { OR: [
+      { email: { equals: email, mode: "insensitive" } },
+      { name: { equals: name, mode: "insensitive" }, isActive: true },
+    ] },
+    select: { id: true, email: true, name: true, isActive: true },
+  });
+  const linked = matches.filter(s => s.email?.toLowerCase() === email.toLowerCase());
+  if (linked.length === 1 && linked[0].isActive && linked[0].name.trim().toLowerCase() === name.trim().toLowerCase()) {
+    return linked[0];
+  }
+  if (linked.length || matches.some(s => !s.email?.trim())) {
+    throw new Error("Verify the existing employee in Staff Master and set the correct name and login email before creating this account.");
+  }
+  return null;
+}
 
 // ─── Submit registration request (public, no auth required) ──────────
 
@@ -122,7 +141,8 @@ export async function approveRegistration(
         },
       });
 
-      const newStaff = await tx.staff.create({
+      const existing = await existingEmployee(tx, reg.name, reg.email);
+      const newStaff = existing ?? await tx.staff.create({
         data: {
           name: reg.name,
           email: reg.email,
@@ -143,7 +163,7 @@ export async function approveRegistration(
         },
       });
 
-      return { userId: newUser.id, staffId: newStaff.id };
+      return { userId: newUser.id, staffId: newStaff.id, reused: !!existing };
     });
 
     await audit(user.id, "create", "User", result.userId, {
@@ -152,7 +172,7 @@ export async function approveRegistration(
       role,
       fromRegistration: registrationId,
     });
-    await audit(user.id, "create", "Staff", result.staffId, {
+    if (!result.reused) await audit(user.id, "create", "Staff", result.staffId, {
       name: reg.name,
       email: reg.email,
       fromRegistration: registrationId,
@@ -245,7 +265,8 @@ export async function createUser(input: {
         },
       });
 
-      const newStaff = await tx.staff.create({
+      const existing = await existingEmployee(tx, name, email);
+      const newStaff = existing ?? await tx.staff.create({
         data: {
           name,
           email,
@@ -257,7 +278,7 @@ export async function createUser(input: {
         },
       });
 
-      return { userId: newUser.id, staffId: newStaff.id };
+      return { userId: newUser.id, staffId: newStaff.id, reused: !!existing };
     });
 
     await audit(user.id, "create", "User", result.userId, {
@@ -266,7 +287,7 @@ export async function createUser(input: {
       role: input.role,
       directCreation: true,
     });
-    await audit(user.id, "create", "Staff", result.staffId, {
+    if (!result.reused) await audit(user.id, "create", "Staff", result.staffId, {
       name,
       email,
       directCreation: true,

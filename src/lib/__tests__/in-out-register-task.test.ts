@@ -2,6 +2,11 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { prisma } from "@/lib/prisma";
 import { withPermission } from "../actions/wrapper";
 
+vi.mock("@/lib/in-out-recipients", async (load) => ({
+  ...await load<typeof import("@/lib/in-out-recipients")>(),
+  registerRecipients: async () => [{ id: STAFF_A, userId: null, blocked: false }],
+}));
+
 vi.mock("@/lib/authz", () => ({ hasPermissionWithOverrides: async () => true }));
 
 vi.mock("@/lib/prisma", () => ({
@@ -23,6 +28,7 @@ vi.mock("@/lib/prisma", () => ({
     },
     task: { findFirst: vi.fn(), create: vi.fn(), count: vi.fn(), findMany: vi.fn() },
     staff: { findFirst: vi.fn(), findUnique: vi.fn() },
+    notification: { create: vi.fn() },
     auditLog: { create: vi.fn() },
     $transaction: vi.fn(),
     $queryRaw: vi.fn(),
@@ -68,6 +74,8 @@ const entry = {
 describe("In-Out Register → Task linkage (Phase 4B)", () => {
   beforeEach(() => {
     vi.resetAllMocks();
+    prismaMock.$transaction.mockImplementation(async (fn: any) => fn(prismaMock));
+    prismaMock.task.create.mockResolvedValue({ id: "task1" });
     prismaMock.task.findMany.mockResolvedValue([]);
     mockSession();
   });

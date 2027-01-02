@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { auth } from "@/lib/auth";
 import { hasPermissionWithOverrides } from "@/lib/authz";
 import { prisma } from "@/lib/prisma";
+import { registerRecipients } from "@/lib/in-out-recipients";
 import { getInOutRegisters } from "@/lib/actions/in-out-register";
 import { serialize } from "@/lib/utils";
 import { InOutRegisterTable } from "./in-out-register-table";
@@ -81,7 +82,7 @@ export default async function InOutRegisterPage({
     projects,
     activeProjects,
     departments,
-    staff,
+    recipients,
     allStaff,
     modes,
     branchCodes,
@@ -109,11 +110,7 @@ export default async function InOutRegisterPage({
       select: { id: true, name: true },
       orderBy: { name: "asc" },
     }),
-    prisma.staff.findMany({
-      where: { isActive: true },
-      select: { id: true, name: true, employeeCode: true },
-      orderBy: { name: "asc" },
-    }),
+    registerRecipients(),
     prisma.staff.findMany({
       select: { id: true, name: true, employeeCode: true, isActive: true },
       orderBy: { name: "asc" },
@@ -141,6 +138,10 @@ export default async function InOutRegisterPage({
     }),
   ]);
 
+  const staff = recipients.map(({ id, name, employeeCode, userId, blocked, restricted }) => ({
+    id, name, employeeCode, blocked,
+    label: `${name} (${employeeCode || "no code"})${userId ? "" : restricted ? " - missing access" : " - no linked login"}`,
+  }));
   const rows = entriesResult.success
     ? (entriesResult.data?.rows ?? [])
     : [];
@@ -196,7 +197,7 @@ export default async function InOutRegisterPage({
           clients={serialize(clients) as { id: string; name: string; abbreviation: string | null }[]}
           projects={serialize(activeProjects) as { id: string; name: string; abbreviation: string | null; clientId: string }[]}
           departments={serialize(departments) as { id: string; name: string }[]}
-          staff={serialize(staff) as { id: string; name: string; employeeCode: string | null }[]}
+          staff={staff}
           allStaff={serialize(allStaff) as { id: string; name: string; employeeCode: string | null; isActive: boolean }[]}
           modes={serialize(modes) as { id: string; name: string }[]}
           branchCodes={serialize(branchCodes) as { id: string; code: string; name: string }[]}

@@ -1,5 +1,6 @@
 "use server";
 
+import { registerRecipients, validateRecipients } from "@/lib/in-out-recipients";
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
 import {
@@ -198,13 +199,8 @@ export async function createInOutRegister(
     const { ccStaffIds, documents, ...data } = parsed;
     await checkRateLimit(user.id);
 
-    const staff = await prisma.staff.findUnique({
-      where: { id: data.actionSuggestedStaffId },
-      select: { id: true },
-    });
-    if (!staff) {
-      throw new Error("Action suggested to must be an existing staff member");
-    }
+    const recipients = await registerRecipients();
+    validateRecipients(recipients, [data.actionSuggestedStaffId, ...(ccStaffIds ?? [])]);
     if (data.modeId) {
       const mode = await prisma.modeMaster.findUnique({
         where: { id: data.modeId },
@@ -258,7 +254,7 @@ export async function createInOutRegister(
         undefined,
         branchCode
       );
-      return tx.inOutRegister.create({
+      const saved = await tx.inOutRegister.create({
         data: {
           ...data,
           serialNo,
@@ -267,6 +263,18 @@ export async function createInOutRegister(
           ccStaff: buildCcStaffCreateInput(ccStaffIds),
         },
       }).catch(documentRefNoTakenMessage);
+      await createInOutRegisterLinkedTasks({
+        inOutRegisterId: saved.id,
+        documentRefNo: saved.documentRefNo || saved.serialNo || "",
+        direction: saved.direction,
+        inwardType: saved.inwardType,
+        details: saved.details,
+        receivedDate: saved.receivedDate,
+        replyDueDate: saved.replyDueDate,
+        actionSuggestedStaffId: saved.actionSuggestedStaffId,
+        ccStaffIds: ccStaffIds,
+      }, tx, recipients);
+      return saved;
     });
 
     await clearConsumedPendingUploads(documents ?? []);
@@ -274,18 +282,6 @@ export async function createInOutRegister(
     await audit(user.id, "create", "InOutRegister", entry.id, {
       input: await sanitizeForAudit(parsed as Record<string, unknown>),
     });
-
-    await createInOutRegisterLinkedTasks({
-      inOutRegisterId: entry.id,
-      documentRefNo: entry.documentRefNo || entry.serialNo || "",
-      direction: entry.direction,
-      inwardType: entry.inwardType,
-      details: entry.details,
-      receivedDate: entry.receivedDate,
-      replyDueDate: entry.replyDueDate,
-      actionSuggestedStaffId: entry.actionSuggestedStaffId,
-      ccStaffIds: ccStaffIds,
-    }).catch(() => {});
 
     revalidatePath("/dashboard/in-out-register");
     revalidatePath("/dashboard/tasks");
@@ -330,15 +326,6 @@ export async function updateInOutRegister(
       throw new Error(
         "Action suggested to is required. Select a staff member before saving."
       );
-    }
-    if (data.actionSuggestedStaffId) {
-      const staff = await prisma.staff.findUnique({
-        where: { id: data.actionSuggestedStaffId },
-        select: { id: true },
-      });
-      if (!staff) {
-        throw new Error("Action suggested to must be an existing staff member");
-      }
     }
     // A newly chosen mode must exist and be active; an unchanged saved
     // reference (even to a since-deactivated mode) is preserved.
@@ -434,19 +421,6 @@ export async function updateInOutRegister(
     const addedPaths = keepPaths.filter(
       (p) => !existing.documents.some((d) => d.path === p)
     );
-    if (removedPaths.length > 0) {
-      await prisma.inOutRegisterDocument.deleteMany({
-        where: { inOutRegisterId: id, path: { in: removedPaths } },
-      });
-    }
-    if (addedPaths.length > 0) {
-      await assertPrivatePathsAttachable(addedPaths, user.id);
-      await prisma.inOutRegisterDocument.createMany({
-        data: addedPaths.map((path) => ({ inOutRegisterId: id, path })),
-      });
-      await clearConsumedPendingUploads(addedPaths);
-    }
-
     const keepStaffIds = ccStaffIds ?? [];
     const removedStaffIds = existing.ccStaff
       .map((c) => c.staffId)
@@ -454,54 +428,71 @@ export async function updateInOutRegister(
     const addedStaffIds = keepStaffIds.filter(
       (sid) => !existing.ccStaff.some((c) => c.staffId === sid)
     );
-    if (removedStaffIds.length > 0) {
-      await prisma.inOutRegisterCcStaff.deleteMany({
-        where: { inOutRegisterId: id, staffId: { in: removedStaffIds } },
-      });
-    }
-    if (addedStaffIds.length > 0) {
-      await prisma.inOutRegisterCcStaff.createMany({
-        data: addedStaffIds.map((staffId) => ({
-          inOutRegisterId: id,
-          staffId,
-        })),
-      });
-    }
+    const recipients = await registerRecipients();
+    const assignmentChanged = effectiveStaffId !== existing.actionSuggestedStaffId;
+    validateRecipients(recipients, [...addedStaffIds, ...(assignmentChanged ? [effectiveStaffId] : [])]);
+    if (addedPaths.length) await assertPrivatePathsAttachable(addedPaths, user.id);
+    const entry = await prisma.$transaction(async (tx) => {
+      if (removedPaths.length > 0) {
+        await tx.inOutRegisterDocument.deleteMany({
+          where: { inOutRegisterId: id, path: { in: removedPaths } },
+        });
+      }
+      if (addedPaths.length > 0) {
+        await tx.inOutRegisterDocument.createMany({
+          data: addedPaths.map((path) => ({ inOutRegisterId: id, path })),
+        });
+      }
 
-    // Ensure serialNo is immutable and cannot be changed on edit
-    const { serialNo: _ignoredSerialNo, ...updateData } = data;
+      if (removedStaffIds.length > 0) {
+        await tx.inOutRegisterCcStaff.deleteMany({
+          where: { inOutRegisterId: id, staffId: { in: removedStaffIds } },
+        });
+      }
+      if (addedStaffIds.length > 0) {
+        await tx.inOutRegisterCcStaff.createMany({
+          data: addedStaffIds.map((staffId) => ({
+            inOutRegisterId: id,
+            staffId,
+          })),
+        });
+      }
 
-    // A direction flip away from inward clears any stored project link —
-    // the field only exists on inward entries.
-    if (updateData.direction !== undefined && updateData.direction !== "INWARD") {
-      updateData.projectId = null;
-    }
+      // Ensure serialNo is immutable and cannot be changed on edit
+      const { serialNo: _ignoredSerialNo, ...updateData } = data;
 
-    const entry = await prisma.inOutRegister
-      .update({
-        where: { id },
-        data: updateData,
-      })
-      .catch(documentRefNoTakenMessage);
+      // A direction flip away from inward clears any stored project link —
+      // the field only exists on inward entries.
+      if (updateData.direction !== undefined && updateData.direction !== "INWARD") {
+        updateData.projectId = null;
+      }
+
+      const saved = await tx.inOutRegister
+        .update({
+          where: { id },
+          data: updateData,
+        })
+        .catch(documentRefNoTakenMessage);
+      await createInOutRegisterLinkedTasks({
+        inOutRegisterId: saved.id,
+        documentRefNo: saved.documentRefNo || saved.serialNo || "",
+        direction: saved.direction,
+        inwardType: saved.inwardType,
+        details: saved.details,
+        receivedDate: saved.receivedDate,
+        replyDueDate: saved.replyDueDate,
+        actionSuggestedStaffId: saved.actionSuggestedStaffId,
+        ccStaffIds: addedStaffIds,
+      }, tx, recipients, assignmentChanged);
+      return saved;
+    });
+    if (addedPaths.length) await clearConsumedPendingUploads(addedPaths);
 
     await audit(user.id, "update", "InOutRegister", entry.id, {
       input: await sanitizeForAudit(parsed as Record<string, unknown>),
     });
 
-    // Create tasks for newly chosen staff; existing tasks and their
-    // progress are never touched.
-    await createInOutRegisterLinkedTasks({
-      inOutRegisterId: entry.id,
-      documentRefNo: entry.documentRefNo || entry.serialNo || "",
-      direction: entry.direction,
-      inwardType: entry.inwardType,
-      details: entry.details,
-      receivedDate: entry.receivedDate,
-      replyDueDate: entry.replyDueDate,
-      actionSuggestedStaffId: entry.actionSuggestedStaffId,
-      ccStaffIds: addedStaffIds,
-    }).catch(() => {});
-
+    revalidatePath("/dashboard/tasks");
     revalidatePath("/dashboard/in-out-register");
     return { id: entry.id };
   });

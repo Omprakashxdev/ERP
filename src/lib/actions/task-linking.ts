@@ -2,6 +2,8 @@
 // other server actions (tender, payment-schedule, in-out-register, wip), so
 // there is deliberately no "use server" directive here: its exports must not
 // be callable directly from client components.
+import type { Prisma } from "@prisma/client";
+import type { Recipients } from "@/lib/in-out-recipients";
 import { prisma } from "@/lib/prisma";
 
 interface CreateLinkedTaskInput {
@@ -33,7 +35,7 @@ interface CreateLinkedTaskInput {
  * - Without a key (legacy/manual callers): dedup on sourceModule +
  *   sourceEntityId + title + assignedToId, unchanged.
  */
-export async function createLinkedTask(input: CreateLinkedTaskInput): Promise<void> {
+export async function createLinkedTask(input: CreateLinkedTaskInput, db: Prisma.TransactionClient = prisma): Promise<true | undefined> {
   if (input.sourceEventKey) {
     // A keyed task must always carry its source linkage.
     if (!input.sourceModule || !input.sourceEntityId) {
@@ -42,7 +44,7 @@ export async function createLinkedTask(input: CreateLinkedTaskInput): Promise<vo
       );
     }
 
-    const keyed = await prisma.task.findFirst({
+    const keyed = await db.task.findFirst({
       where: {
         sourceModule: input.sourceModule,
         sourceEntityId: input.sourceEntityId,
@@ -55,7 +57,7 @@ export async function createLinkedTask(input: CreateLinkedTaskInput): Promise<vo
     // Legacy adoption: adopt an unkeyed historical task only when exactly
     // one record matches this event's module+entity+title+assignee.
     // Zero or ambiguous matches are left untouched — never guessed.
-    const legacyMatches = await prisma.task.findMany({
+    const legacyMatches = await db.task.findMany({
       where: {
         sourceModule: input.sourceModule,
         sourceEntityId: input.sourceEntityId,
@@ -68,13 +70,13 @@ export async function createLinkedTask(input: CreateLinkedTaskInput): Promise<vo
     });
     if (legacyMatches.length === 1) {
       // Race-safe conditional adoption: only update if still unkeyed.
-      const adopted = await prisma.task.updateMany({
+      const adopted = await db.task.updateMany({
         where: { id: legacyMatches[0].id, sourceEventKey: null },
         data: { sourceEventKey: input.sourceEventKey },
       });
       if (adopted.count === 1) return;
       // Another request keyed it first — fall through to the keyed check.
-      const again = await prisma.task.findFirst({
+      const again = await db.task.findFirst({
         where: {
           sourceModule: input.sourceModule,
           sourceEntityId: input.sourceEntityId,
@@ -95,7 +97,7 @@ export async function createLinkedTask(input: CreateLinkedTaskInput): Promise<vo
     }
   } else {
     // Legacy unkeyed dedup — title + assignee identify the task.
-    const existing = await prisma.task.findFirst({
+    const existing = await db.task.findFirst({
       where: {
         sourceModule: input.sourceModule,
         sourceEntityId: input.sourceEntityId,
@@ -122,7 +124,7 @@ export async function createLinkedTask(input: CreateLinkedTaskInput): Promise<vo
   }
 
   try {
-    await prisma.task.create({
+    await db.task.create({
       data: {
         title: input.title,
         description: input.description,
@@ -136,13 +138,14 @@ export async function createLinkedTask(input: CreateLinkedTaskInput): Promise<vo
         priority: input.priority ?? "MEDIUM",
       },
     });
+    return true;
   } catch (error) {
     // Race: another request created this event's task between our check
     // and insert. Treat as successful dedup only when the keyed task
     // actually exists; re-throw anything unrelated.
     const code = (error as { code?: string })?.code;
     if (code === "P2002" && input.sourceEventKey) {
-      const existing = await prisma.task.findFirst({
+      const existing = await db.task.findFirst({
         where: {
           sourceModule: input.sourceModule,
           sourceEntityId: input.sourceEntityId,
@@ -438,7 +441,12 @@ interface InOutRegisterLinkData {
   ccStaffIds?: string[];
 }
 
-export async function createInOutRegisterLinkedTasks(data: InOutRegisterLinkData): Promise<void> {
+export async function createInOutRegisterLinkedTasks(
+  data: InOutRegisterLinkData,
+  db: Prisma.TransactionClient = prisma,
+  recipients: Recipients = [],
+  assignmentChanged = true
+): Promise<void> {
   const tasks: CreateLinkedTaskInput[] = [];
   // Excel gives no task deadline — prefer the real reply-due date,
   // then the received date, never an invented offset.
@@ -488,10 +496,28 @@ export async function createInOutRegisterLinkedTasks(data: InOutRegisterLinkData
   }
 
   for (const task of tasks) {
-    await createLinkedTask(task);
+    const created = await createLinkedTask(task, db);
+    const userId = recipients.find(s => s.id === task.assignedToId)?.userId;
+    if (created && userId) {
+      await db.notification.create({ data: {
+        userId, type: "CUSTOM", module: "inOutRegister", entityId: data.inOutRegisterId,
+        title: task.title, message: "Open In-Out Register and search for the document number.",
+        priority: task.priority === "HIGH" ? "HIGH" : "LOW",
+      } });
+    }
+  }
+  if (assignmentChanged && !actionTaskApplies && data.actionSuggestedStaffId &&
+      !data.ccStaffIds?.includes(data.actionSuggestedStaffId)) {
+    const userId = recipients.find(s => s.id === data.actionSuggestedStaffId)?.userId;
+    if (userId) {
+      await db.notification.create({ data: {
+        userId, type: "CUSTOM", module: "inOutRegister", entityId: data.inOutRegisterId,
+        title: `For information: Doc #${data.documentRefNo}`,
+        message: "You were named on this register entry. No action task was created.",
+      } });
+    }
   }
 }
-
 
 // ─── Payment Schedule Linking ───
 

@@ -1,5 +1,7 @@
 "use server";
 
+import { registerRecipients, importRecipient } from "@/lib/in-out-recipients";
+import { createInOutRegisterLinkedTasks } from "./task-linking";
 import { prisma } from "@/lib/prisma";
 import { normalizeLocationName } from "@/lib/location-options";
 import { listTypeMasterNames, matchTypeMasterName } from "@/lib/service-type";
@@ -404,6 +406,7 @@ export async function importModule(
     } catch {
       dedupIndex = null;
     }
+    const recipients = parsed.module === "inOutRegister" ? await registerRecipients() : null;
     let typeMasterNames: string[] = [];
     if (SERVICE_TYPE_IMPORT_MODULES.has(parsed.module)) {
       try {
@@ -429,6 +432,9 @@ export async function importModule(
         }
 
         // Resolve relation fields by name lookup
+        if (recipients) {
+          importRecipient(recipients, row.actionSuggestedStaff, data, message => corrections.push(`Row ${rowNum}: ${message}`));
+        }
         await resolveRelations(parsed.module, data, row as Record<string, string>, corrections, rowNum - 1);
 
         // Skip rows whose natural key already exists in the database
@@ -928,7 +934,7 @@ export async function importModule(
                   `Row ${rowNum}: blank documentRefNo → serial "${cleanData.serialNo}"`
                 );
               }
-              await tx.inOutRegister.create({ data: cleanData as never }).catch(
+              const saved = await tx.inOutRegister.create({ data: cleanData as never }).catch(
                 (err) => {
                   if ((err as { code?: string })?.code === "P2002") {
                     const dup = new Error(
@@ -940,6 +946,12 @@ export async function importModule(
                   throw err;
                 }
               );
+              if (saved.actionSuggestedStaffId && recipients) {
+                await createInOutRegisterLinkedTasks({
+                  ...saved, inOutRegisterId: saved.id,
+                  documentRefNo: saved.documentRefNo || saved.serialNo || "",
+                }, tx, recipients);
+              }
             });
             break;
           }
@@ -1595,33 +1607,6 @@ const RELATION_RESOLVERS: Record<string, Record<string, RelationResolver>> = {
         }
       },
     },
-    actionSuggestedStaff: {
-      masterLabel: "Staff master",
-      lookup: async (name: string) => {
-        const clean = name.trim();
-        const s = await prisma.staff.findFirst({
-          where: {
-            OR: [
-              { name: { equals: clean, mode: "insensitive" } },
-              { employeeCode: { equals: clean, mode: "insensitive" } },
-              { previousEmployeeCode: { equals: clean, mode: "insensitive" } },
-            ],
-            isActive: true,
-          },
-        });
-        return s?.id ?? null;
-      },
-      fuzzyLookup: async (name: string) => {
-        const clean = name.trim();
-        const s = await prisma.staff.findFirst({
-          where: {
-            name: { contains: clean, mode: "insensitive" },
-            isActive: true,
-          },
-        });
-        return s?.id ?? null;
-      },
-    },
     receivedByStaff: {
       masterLabel: "Staff master",
       lookup: async (name: string) => {
@@ -2197,6 +2182,7 @@ export async function previewBulkImport(
       dedupIndex = null;
     }
 
+    const recipients = parsed.module === "inOutRegister" ? await registerRecipients() : null;
     let typeMasterNames: string[] = [];
     if (SERVICE_TYPE_IMPORT_MODULES.has(parsed.module)) {
       try {
@@ -2239,6 +2225,9 @@ export async function previewBulkImport(
           continue;
         }
 
+        if (recipients) {
+          importRecipient(recipients, row.actionSuggestedStaff, data, message => warnings.push(message));
+        }
         await previewResolveRelations(parsed.module, data, row as Record<string, string>, warnings);
 
         if (parsed.module === "projects") {
