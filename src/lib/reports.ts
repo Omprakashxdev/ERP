@@ -753,15 +753,18 @@ export async function runReport(
 
 // --- Report implementations ---
 
-function dateFilter(params?: { dateFrom?: Date; dateTo?: Date }): Record<string, { gte?: Date; lt?: Date }> {
+export function dateFilter(
+  params?: { dateFrom?: Date; dateTo?: Date },
+  field = "createdAt"
+): Record<string, { gte?: Date; lt?: Date }> {
   const filter: Record<string, { gte?: Date; lt?: Date }> = {};
   if (params?.dateFrom || params?.dateTo) {
-    filter.createdAt = {};
-    if (params?.dateFrom) filter.createdAt.gte = params.dateFrom;
+    filter[field] = {};
+    if (params?.dateFrom) filter[field].gte = params.dateFrom;
     if (params?.dateTo) {
       const to = new Date(params.dateTo);
       to.setDate(to.getDate() + 1);
-      filter.createdAt.lt = to;
+      filter[field].lt = to;
     }
   }
   return filter;
@@ -997,7 +1000,7 @@ async function runInOutPendingReply(params?: ReportFilterParams) {
 }
 
 async function runVehicleKm(params?: { dateFrom?: Date; dateTo?: Date }) {
-  const where = dateFilter(params);
+  const where = dateFilter(params, "journeyDate");
   const logs = await prisma.journeyLog.findMany({
     where,
     include: { vehicle: { select: { registrationNumber: true, make: true } } },
@@ -1021,7 +1024,7 @@ async function runVehicleKm(params?: { dateFrom?: Date; dateTo?: Date }) {
 }
 
 async function runVehicleExpense(params?: { dateFrom?: Date; dateTo?: Date }) {
-  const where = dateFilter(params);
+  const where = dateFilter(params, "journeyDate");
   const logs = await prisma.journeyLog.findMany({
     where,
     include: { vehicle: { select: { registrationNumber: true, make: true, model: true } } },
@@ -1484,7 +1487,7 @@ async function runTadaPendingApproval(_params?: { dateFrom?: Date; dateTo?: Date
 }
 
 async function runTaskStatus(params?: { dateFrom?: Date; dateTo?: Date }) {
-  const tasks = await prisma.task.findMany({ where: dateFilter(params), take: 1000 });
+  const tasks = await prisma.task.findMany({ where: dateFilter(params, "dueDate"), take: 1000 });
   const byStatus: Record<string, number> = {};
   for (const t of tasks) {
     byStatus[t.status] = (byStatus[t.status] ?? 0) + 1;
@@ -1500,9 +1503,8 @@ async function runTaskOverdue(params?: { dateFrom?: Date; dateTo?: Date }) {
   const now = new Date();
   const tasks = await prisma.task.findMany({
     where: {
-      ...dateFilter(params),
-      dueDate: { lt: now },
       status: { notIn: ["COMPLETED", "CANCELLED"] },
+      dueDate: { ...dateFilter(params, "dueDate").dueDate, lt: now },
     },
     include: {
       assignedTo: { select: { name: true, designation: true } },
@@ -1527,7 +1529,7 @@ async function runTaskOverdue(params?: { dateFrom?: Date; dateTo?: Date }) {
 async function runTaskAging(params?: { dateFrom?: Date; dateTo?: Date }) {
   const now = new Date();
   const tasks = await prisma.task.findMany({
-    where: { ...dateFilter(params), status: { notIn: ["COMPLETED", "CANCELLED"] } },
+    where: { ...dateFilter(params, "dueDate"), status: { notIn: ["COMPLETED", "CANCELLED"] } },
     take: 1000,
   });
   const buckets = { "0-7": 0, "8-15": 0, "16-30": 0, "30+": 0 };
@@ -1546,8 +1548,9 @@ async function runTaskAging(params?: { dateFrom?: Date; dateTo?: Date }) {
 
 // --- Vehicle Travelling Report (person wise, KM wise, city wise) ---
 
-async function runVehicleTravelling(_params?: { dateFrom?: Date; dateTo?: Date }) {
+async function runVehicleTravelling(params?: { dateFrom?: Date; dateTo?: Date }) {
   const logs = await prisma.journeyLog.findMany({
+    where: dateFilter(params, "journeyDate"),
     include: { vehicle: { select: { registrationNumber: true } } },
     orderBy: { journeyDate: "desc" },
     take: 500,
@@ -2533,7 +2536,7 @@ async function runTadaOverdueClaim(_params?: { dateFrom?: Date; dateTo?: Date },
 
 async function runTaskEmployee(params?: { dateFrom?: Date; dateTo?: Date }) {
   const tasks = await prisma.task.findMany({
-    where: dateFilter(params),
+    where: dateFilter(params, "dueDate"),
     include: { assignedTo: { select: { name: true } } },
     take: 1000,
   });
@@ -2557,7 +2560,7 @@ async function runTaskEmployee(params?: { dateFrom?: Date; dateTo?: Date }) {
 
 async function runTaskDepartment(params?: { dateFrom?: Date; dateTo?: Date }) {
   const tasks = await prisma.task.findMany({
-    where: dateFilter(params),
+    where: dateFilter(params, "dueDate"),
     include: { assignedTo: { select: { designation: true } } },
     take: 1000,
   });
@@ -2578,7 +2581,7 @@ async function runTaskDepartment(params?: { dateFrom?: Date; dateTo?: Date }) {
 // --- Task Priority Report ---
 
 async function runTaskPriority(params?: { dateFrom?: Date; dateTo?: Date }) {
-  const tasks = await prisma.task.findMany({ where: dateFilter(params), take: 1000 });
+  const tasks = await prisma.task.findMany({ where: dateFilter(params, "dueDate"), take: 1000 });
   const byPriority: Record<string, number> = {};
   for (const t of tasks) {
     byPriority[t.priority] = (byPriority[t.priority] ?? 0) + 1;
@@ -2593,7 +2596,7 @@ async function runTaskPriority(params?: { dateFrom?: Date; dateTo?: Date }) {
 
 async function runTaskCompletion(params?: { dateFrom?: Date; dateTo?: Date }) {
   const tasks = await prisma.task.findMany({
-    where: { ...dateFilter(params), status: "COMPLETED", completedAt: { not: null } },
+    where: { status: "COMPLETED", completedAt: { not: null, ...dateFilter(params, "completedAt").completedAt } },
     include: { assignedTo: { select: { name: true } } },
     take: 500,
     orderBy: { completedAt: "desc" },
@@ -2609,7 +2612,7 @@ async function runTaskCompletion(params?: { dateFrom?: Date; dateTo?: Date }) {
 
 async function runTaskAssignment(params?: { dateFrom?: Date; dateTo?: Date }) {
   const tasks = await prisma.task.findMany({
-    where: dateFilter(params),
+    where: dateFilter(params, "dueDate"),
     include: {
       assignedTo: { select: { name: true } },
       assignedBy: { select: { name: true } },
@@ -2658,7 +2661,7 @@ async function runTaskAssignment(params?: { dateFrom?: Date; dateTo?: Date }) {
 
 async function runTaskProjectWise(params?: { dateFrom?: Date; dateTo?: Date }) {
   const tasks = await prisma.task.findMany({
-    where: { ...dateFilter(params), projectId: { not: null } },
+    where: { ...dateFilter(params, "dueDate"), projectId: { not: null } },
     include: { project: { select: { name: true } } },
     take: 1000,
   });
@@ -2680,7 +2683,7 @@ async function runTaskProjectWise(params?: { dateFrom?: Date; dateTo?: Date }) {
 
 async function runTaskWiseEmployee(params?: { dateFrom?: Date; dateTo?: Date }) {
   const tasks = await prisma.task.findMany({
-    where: dateFilter(params),
+    where: dateFilter(params, "dueDate"),
     include: {
       assignedTo: { select: { name: true, designation: true } },
       assignedBy: { select: { name: true } },
@@ -2710,7 +2713,7 @@ async function runTaskWiseEmployee(params?: { dateFrom?: Date; dateTo?: Date }) 
 
 async function runTaskRework(params?: { dateFrom?: Date; dateTo?: Date }) {
   const tasks = await prisma.task.findMany({
-    where: { ...dateFilter(params), reworkCount: { gt: 0 } },
+    where: { ...dateFilter(params, "dueDate"), reworkCount: { gt: 0 } },
     include: { assignedTo: { select: { name: true, designation: true } } },
     take: 500,
   });
