@@ -94,6 +94,9 @@ interface InOutRegisterFormProps {
   allStaff?: { id: string; name: string; employeeCode?: string | null; isActive: boolean }[];
   modes?: { id: string; name: string }[];
   branchCodes?: { id: string; code: string; name: string }[];
+  isAdmin?: boolean;
+  currentUserStaff?: { id: string; name: string; employeeCode?: string | null } | null;
+  currentUserName?: string | null;
   mode: "create" | "edit";
   onClose: () => void;
 }
@@ -174,6 +177,9 @@ export function InOutRegisterForm({
   allStaff,
   modes = [],
   branchCodes = [],
+  isAdmin = true,
+  currentUserStaff = null,
+  currentUserName = null,
   mode,
   onClose,
 }: InOutRegisterFormProps) {
@@ -872,7 +878,27 @@ export function InOutRegisterForm({
 
                   <div className="space-y-1.5">
                     <Label htmlFor="receivedByStaffId">Received by (employee)</Label>
-                    {receiverOptions.length === 0 ? (
+                    {isAdmin === false ? (
+                      <>
+                        <div className="flex min-h-[38px] items-center justify-between rounded-md border border-zinc-300 bg-zinc-100 px-3 text-sm font-medium text-zinc-800">
+                          <span className="truncate">
+                            {mode === "edit"
+                              ? entry?.receivedByStaff?.name ??
+                                form.receivedByPersonName ??
+                                "—"
+                              : currentUserStaff
+                                ? `${currentUserStaff.name} (${currentUserStaff.employeeCode ?? "no code"})`
+                                : currentUserName ?? "Signed-in user"}
+                          </span>
+                          <Lock className="ml-2 h-3.5 w-3.5 shrink-0 text-zinc-500" />
+                        </div>
+                        <p className="text-xs text-zinc-500">
+                          {mode === "create" && !currentUserStaff
+                            ? "No linked staff profile — recorded under your signed-in account."
+                            : "Auto-detected from your signed-in account."}
+                        </p>
+                      </>
+                    ) : receiverOptions.length === 0 ? (
                       <p className="text-xs text-zinc-500 bg-zinc-50 border border-zinc-200 rounded-md px-3 py-2.5">
                         No employees available — add staff in Masters to link
                         this field. Manual entries on old records stay visible.

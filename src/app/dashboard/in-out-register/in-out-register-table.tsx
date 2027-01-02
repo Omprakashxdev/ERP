@@ -60,6 +60,9 @@ interface InOutRegisterTableProps {
   modes?: { id: string; name: string }[];
   branchCodes?: { id: string; code: string; name: string }[];
   canDelete?: boolean;
+  isAdmin?: boolean;
+  currentUserStaff?: { id: string; name: string; employeeCode?: string | null } | null;
+  currentUserName?: string | null;
 }
 
 function formatDate(value: Date | string | null | undefined): string {
@@ -153,6 +156,9 @@ export function InOutRegisterTable({
   modes,
   branchCodes,
   canDelete,
+  isAdmin,
+  currentUserStaff,
+  currentUserName,
 }: InOutRegisterTableProps) {
   const router = useRouter();
   const visibility = useColumnVisibility("in-out-register", INOUT_COLUMNS);
@@ -647,6 +653,9 @@ export function InOutRegisterTable({
           allStaff={allStaff}
           modes={modes}
           branchCodes={branchCodes}
+          isAdmin={isAdmin}
+          currentUserStaff={currentUserStaff}
+          currentUserName={currentUserName}
           mode="edit"
           onClose={() => setSelectedEntry(null)}
         />
@@ -663,6 +672,9 @@ export function InOutRegisterTable({
           allStaff={allStaff}
           modes={modes}
           branchCodes={branchCodes}
+          isAdmin={isAdmin}
+          currentUserStaff={currentUserStaff}
+          currentUserName={currentUserName}
           mode="create"
           onClose={() => {
             setCreateEntryOpen(false);

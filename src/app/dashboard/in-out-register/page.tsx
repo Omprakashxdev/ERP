@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { auth } from "@/lib/auth";
 import { hasPermissionWithOverrides } from "@/lib/authz";
 import { prisma } from "@/lib/prisma";
+import { resolveStaffForUser } from "@/lib/in-out-visibility";
 import { registerRecipients } from "@/lib/in-out-recipients";
 import { getInOutRegisters } from "@/lib/actions/in-out-register";
 import { serialize } from "@/lib/utils";
@@ -149,6 +150,11 @@ export default async function InOutRegisterPage({
     ? (entriesResult.data?.total ?? 0)
     : 0;
   const totalPages = Math.ceil(total / pageSize);
+  const linkedStaff =
+    session.user.role === "ADMIN" ? null : await resolveStaffForUser(session.user as never);
+  const currentUserStaff = linkedStaff
+    ? { id: linkedStaff.id, name: linkedStaff.name, employeeCode: linkedStaff.employeeCode }
+    : null;
 
   return (
     <div className="mx-auto max-w-7xl space-y-6">
@@ -202,6 +208,9 @@ export default async function InOutRegisterPage({
           modes={serialize(modes) as { id: string; name: string }[]}
           branchCodes={serialize(branchCodes) as { id: string; code: string; name: string }[]}
           canDelete={session.user.role === "ADMIN"}
+          isAdmin={session.user.role === "ADMIN"}
+          currentUserStaff={currentUserStaff}
+          currentUserName={session.user.name ?? null}
         />
       ) : (
         <Card className="shadow-sm">

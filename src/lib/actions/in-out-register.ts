@@ -12,7 +12,7 @@ import {
   InOutRegisterFilterInput,
 } from "@/lib/schemas/in-out-register";
 import { buildInOutRegisterWhere } from "@/lib/queries/in-out-register";
-import { buildInOutVisibilityWhere } from "@/lib/in-out-visibility";
+import { buildInOutVisibilityWhere, resolveStaffForUser } from "@/lib/in-out-visibility";
 import {
   withPermission,
   checkRateLimit,
@@ -201,6 +201,19 @@ export async function createInOutRegister(
 
     const recipients = await registerRecipients();
     validateRecipients(recipients, [data.actionSuggestedStaffId, ...(ccStaffIds ?? [])]);
+    if (user.role !== "ADMIN") {
+      const login = await prisma.user.findUnique({
+        where: { id: user.id },
+        select: { email: true, name: true },
+      });
+      const linked = await resolveStaffForUser({
+        id: user.id,
+        email: login?.email,
+        name: login?.name,
+        role: user.role as never,
+      });
+      data.receivedByStaffId = linked?.id ?? null;
+    }
     if (data.modeId) {
       const mode = await prisma.modeMaster.findUnique({
         where: { id: data.modeId },
@@ -360,6 +373,7 @@ export async function updateInOutRegister(
     // active employee; an unchanged saved link is preserved even if the
     // employee has since been deactivated. Passing null clears the link.
     if (
+      user.role === "ADMIN" &&
       data.receivedByStaffId !== undefined &&
       data.receivedByStaffId !== null &&
       data.receivedByStaffId !== existing.receivedByStaffId
@@ -460,6 +474,7 @@ export async function updateInOutRegister(
 
       // Ensure serialNo is immutable and cannot be changed on edit
       const { serialNo: _ignoredSerialNo, ...updateData } = data;
+      if (user.role !== "ADMIN") delete updateData.receivedByStaffId;
 
       // A direction flip away from inward clears any stored project link —
       // the field only exists on inward entries.
